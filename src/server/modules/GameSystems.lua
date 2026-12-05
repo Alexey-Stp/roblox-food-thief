@@ -188,6 +188,8 @@ end
 
 -- Hands saved food back once the character exists. Until then the entries
 -- stay in settings.pendingInventory so a save in the meantime keeps them.
+-- Entries that don't fit under the carry limit stay pending and are saved
+-- again, so they come back next session.
 local function restoreInventory(player, settings, inventory)
 	if type(inventory) ~= "table" or #inventory == 0 then
 		return
@@ -202,14 +204,14 @@ local function restoreInventory(player, settings, inventory)
 			return
 		end
 		local room = ToolUtil.freeFoodSlots(player, Config.MAX_FOOD_CARRIED)
+		local leftover = {}
 		for _, entry in ipairs(inventory) do
-			if room <= 0 then
-				break
-			end
 			-- Old saves stored plain names; new saves store metadata tables
 			local id = type(entry) == "table" and entry.id or entry
 			local ft = ToolUtil.findFoodType(Config.FOOD_TYPES, id)
-			if ft then
+			if ft and room <= 0 then
+				table.insert(leftover, entry)
+			elseif ft then
 				local opts = {}
 				if type(entry) == "table" then
 					local maxPrice =
@@ -222,7 +224,7 @@ local function restoreInventory(player, settings, inventory)
 				room = room - 1
 			end
 		end
-		settings.pendingInventory = nil
+		settings.pendingInventory = #leftover > 0 and leftover or nil
 	end)
 end
 

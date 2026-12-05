@@ -105,15 +105,20 @@ local function spawnWithLoop(EnemyAI, Config, name, position, level)
     return model, loop
 end
 
+-- Stops the loop at its second task.wait. Any other error in the loop
+-- fails the test instead of being swallowed.
+local STOP_AFTER_ONE_TICK = {}
 local function runOneTick(loop)
     local realWait = task.wait
     local calls = 0
     task.wait = function()
         calls = calls + 1
-        if calls > 1 then error("stop after one tick") end
+        if calls > 1 then error(STOP_AFTER_ONE_TICK) end
     end
-    pcall(loop)
+    local ok, err = pcall(loop)
     task.wait = realWait
+    assert.is_false(ok, "the AI loop returned instead of waiting for its next tick")
+    assert.equals(STOP_AFTER_ONE_TICK, err)
 end
 
 -- Spawn a creature, return the model and the torso Part

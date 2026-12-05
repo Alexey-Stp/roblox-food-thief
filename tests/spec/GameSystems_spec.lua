@@ -454,6 +454,35 @@ describe("GameSystems", function()
             assert.not_nil(GS)
         end)
 
+        it("keeps saved food that did not fit in the hands in later saves", function()
+            local Config = loadConfig()
+            Config.MAX_FOOD_CARRIED = 1 -- e.g. the cap was lowered since the save
+            local GS = loadGameSystems(Config)
+            local Players = game:GetService("Players")
+            storeData()["111"] = { inventory = { { id = "Pizza", price = 26, stored = 1 }, "Burger" } }
+
+            local restore
+            local realSpawn = task.spawn
+            task.spawn = function(fn) restore = fn end
+            local player = makeLivePlayer(111)
+            Players._onPlayerAdded(player)
+            task.spawn = realSpawn
+            restore()
+
+            assert.equals(1, #player.Backpack:GetChildren())
+            Players._onPlayerRemoving(player)
+
+            local saved = storeData()["111"].inventory
+            assert.equals(2, #saved)
+            local ids = {}
+            for _, entry in ipairs(saved) do
+                ids[type(entry) == "table" and entry.id or entry] = true
+            end
+            assert.is_true(ids.Pizza)
+            assert.is_true(ids.Burger)
+            assert.not_nil(GS)
+        end)
+
         it("trySpend refuses when money is insufficient", function()
             local GS = loadGameSystems()
             local player = makePlayer()

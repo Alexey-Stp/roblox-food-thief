@@ -23,6 +23,10 @@ local prizeBoxCooldowns = {}
 -- Per-player Food Multiplier jobs: [UserId] = { items = { foodType, ... }, readyAt = os.clock() }
 local multiplierJobs = {}
 
+-- Updates the machine's look from multiplierJobs; build() replaces this
+-- no-op once the machine exists
+local refreshMachineVisuals = function() end
+
 function BaseBuilder.init(gameSystems, config, remoteEvents)
 	GameSystems = gameSystems
 	Config = config
@@ -31,6 +35,7 @@ function BaseBuilder.init(gameSystems, config, remoteEvents)
 	Players.PlayerRemoving:Connect(function(player)
 		prizeBoxCooldowns[player.UserId] = nil
 		multiplierJobs[player.UserId] = nil
+		refreshMachineVisuals()
 	end)
 end
 
@@ -520,7 +525,7 @@ function BaseBuilder.build()
 	-- Machine visuals reflect whether ANY player has a job running. The
 	-- "Busy" attribute drives the light's pulse, animated on each client
 	-- (BaseEffects.client.lua) so the server never runs a cosmetic loop.
-	local function refreshMachineVisuals()
+	refreshMachineVisuals = function()
 		local busy = next(multiplierJobs) ~= nil
 		indicator:SetAttribute("Busy", busy)
 		indicator.BrickColor = busy and BrickColor.new("Bright yellow") or BrickColor.new("Lime green")

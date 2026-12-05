@@ -211,6 +211,20 @@ describe("BaseBuilder", function()
 			assert.is_false(light:GetAttribute("Busy"))
 		end)
 
+		it("is no longer busy when the only player with a job leaves", function()
+			local Config = setup()
+			local ToolUtil = loadToolUtil()
+			local player = makePlayer()
+			ToolUtil.makeFoodTool(Config.FOOD_TYPES[1]).Parent = player.Backpack
+			local light = game:GetService("CollectionService"):GetTagged("MultiplierLight")[1]
+
+			fire(findPrompt("CraftMachine"), player)
+			assert.is_true(light:GetAttribute("Busy"))
+
+			game:GetService("Players")._onPlayerRemoving(player)
+			assert.is_false(light:GetAttribute("Busy"))
+		end)
+
 		it("does not accept weapons", function()
 			local _ = setup()
 			local player = makePlayer()
