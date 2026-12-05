@@ -1,10 +1,11 @@
 -- ToolUtil.lua
--- Shared helpers for tool classification, food-tool construction and
--- server-initiated teleports. Stateless — safe to require from any module.
+-- Shared helpers for tool classification, food-tool construction, world
+-- food pickups, per-player toasts and server-initiated teleports.
+-- Stateless — safe to require from any module.
 --
--- Food tools are identified POSITIVELY by the handle attribute IsFood=true.
--- Never classify food by "is not a bat / carpet" — weapons and future tools
--- would be treated as food.
+-- Every tool is identified POSITIVELY by a handle attribute:
+-- IsFood, IsBat, IsCarpet or IsWeapon. Never classify a tool by its name or
+-- by "is not a bat / carpet" — weapons and future tools would be misread.
 
 local ToolUtil = {}
 
@@ -29,6 +30,14 @@ end
 
 function ToolUtil.isCarpet(item)
 	return handleAttr(item, "IsCarpet") == true
+end
+
+function ToolUtil.isBat(item)
+	return handleAttr(item, "IsBat") == true
+end
+
+function ToolUtil.isWeapon(item)
+	return handleAttr(item, "IsWeapon") == true
 end
 
 -- Every food tool the player holds: equipped first, then backpack.
@@ -71,6 +80,16 @@ function ToolUtil.countFood(player)
 	return #ToolUtil.getFoodTools(player)
 end
 
+-- How many more food tools the player may pick up under maxCarried
+-- (Config.MAX_FOOD_CARRIED). Bats, carpets and weapons don't count.
+function ToolUtil.freeFoodSlots(player, maxCarried)
+	return math.max(0, maxCarried - ToolUtil.countFood(player))
+end
+
+function ToolUtil.hasRoomForFood(player, maxCarried)
+	return ToolUtil.freeFoodSlots(player, maxCarried) > 0
+end
+
 -- Destroys every food tool the player holds; bats, carpets and weapons are kept.
 function ToolUtil.confiscateFood(player)
 	local tools = ToolUtil.getFoodTools(player)
@@ -81,8 +100,9 @@ function ToolUtil.confiscateFood(player)
 end
 
 function ToolUtil.hasCarpet(player)
-	local containers = { player.Character, player.Backpack }
-	for _, container in ipairs(containers) do
+	-- Explicit list: { nil, backpack } would stop ipairs before the backpack
+	-- while the player has no character (between death and respawn)
+	for _, container in ipairs({ player.Backpack or false, player.Character or false }) do
 		if container then
 			for _, item in ipairs(container:GetChildren()) do
 				if ToolUtil.isCarpet(item) then
@@ -156,7 +176,7 @@ function ToolUtil.makeFoodTool(foodType, opts)
 	return tool
 end
 
--- Reads a food tool's metadata into a plain table (for saving / dropping).
+-- Reads a food tool's metadata into a plain table (for selling / saving / dropping).
 function ToolUtil.readFoodData(tool)
 	local h = tool:FindFirstChild("Handle")
 	if not h then
@@ -164,10 +184,88 @@ function ToolUtil.readFoodData(tool)
 	end
 	return {
 		id = h:GetAttribute("FoodId") or tool.Name,
+		basePrice = h:GetAttribute("BaseSellPrice"),
 		price = h:GetAttribute("CurrentSellPrice"),
 		stored = h:GetAttribute("StoredAtLevel") or 0,
 		multiplied = h:GetAttribute("Multiplied") == true,
 	}
+end
+
+-- Fridge pricing: always computed from the base price, so bonuses never compound.
+--   floor(basePrice × (1 + bonusPerLevel × level))
+function ToolUtil.fridgePrice(basePrice, level, bonusPerLevel)
+	return math.floor(basePrice * (1 + bonusPerLevel * level))
+end
+
+-- -------------------------------------------------------------------------
+-- World food pickups (dropped food, air drops)
+-- -------------------------------------------------------------------------
+
+-- Spawns an unanchored, server-owned food Part with a pickup prompt. The first
+-- player with room receives ToolUtil.makeFoodTool(foodType, toolOpts); a
+-- player at the carry limit is told so and the food stays.
+-- opts: foodType, position, name, actionText, objectText, lifetime (seconds),
+--       maxCarried, size (default foodType.size), toolOpts, remoteEvents
+function ToolUtil.spawnFoodPickup(opts)
+	local foodType = opts.foodType
+
+	local part = Instance.new("Part")
+	part.Name = opts.name
+	part.Size = opts.size or foodType.size
+	part.BrickColor = foodType.color
+	part.Material = Enum.Material.SmoothPlastic
+	part.Position = opts.position
+	part.Anchored = false
+	part.CanCollide = true
+	ToolUtil.addFoodDecals(part, foodType)
+	part.Parent = workspace
+	ToolUtil.claimNetworkOwnership(part)
+
+	local pp = Instance.new("ProximityPrompt")
+	pp.ActionText = opts.actionText
+	pp.ObjectText = opts.objectText
+	pp.KeyboardKeyCode = Enum.KeyCode.E
+	pp.RequiresLineOfSight = false
+	pp.MaxActivationDistance = 8
+	pp.Parent = part
+
+	-- Two players can trigger in the same frame: only the first one gets it
+	local taken = false
+	pp.Triggered:Connect(function(player)
+		if taken or not part.Parent then
+			return
+		end
+		if not ToolUtil.hasRoomForFood(player, opts.maxCarried) then
+			ToolUtil.notify(opts.remoteEvents, player, "Your hands are full!")
+			return
+		end
+		taken = true
+
+		ToolUtil.makeFoodTool(foodType, opts.toolOpts).Parent = player.Backpack
+		part:Destroy()
+	end)
+
+	-- Safety despawn so food doesn't litter the map forever
+	task.delay(opts.lifetime, function()
+		if part.Parent then
+			part:Destroy()
+		end
+	end)
+	return part
+end
+
+-- -------------------------------------------------------------------------
+-- Player feedback
+-- -------------------------------------------------------------------------
+
+-- Per-player toast (shown by Hud). A ProximityPrompt's text is shared by
+-- everyone, so this is the only way to give one player text feedback.
+-- remoteEvents may be nil in specs that don't inject it.
+function ToolUtil.notify(remoteEvents, player, text)
+	local event = remoteEvents and remoteEvents.Notify
+	if event then
+		event:FireClient(player, text)
+	end
 end
 
 -- -------------------------------------------------------------------------

@@ -17,18 +17,8 @@ local RemoteEvents = nil
 local GIVE_RANGE = 12
 local DROPPED_FOOD_LIFETIME = 60
 
-local function notify(player, text)
-	if RemoteEvents and RemoteEvents.Notify then
-		RemoteEvents.Notify:FireClient(player, text)
-	end
-end
-
-local function canCarryMore(player)
-	return ToolUtil.countFood(player) < (Config.MAX_FOOD_CARRIED or math.huge)
-end
-
 -- -------------------------------------------------------------------------
--- Helper: recreate a food Part on the ground with a pickup prompt
+-- Helper: recreate a food tool on the ground as a pickup (keeps its price data)
 -- -------------------------------------------------------------------------
 local function spawnDroppedFood(foodTool, dropPos)
 	local handle = foodTool:FindFirstChild("Handle")
@@ -38,52 +28,18 @@ local function spawnDroppedFood(foodTool, dropPos)
 		return false
 	end
 
-	local part = Instance.new("Part")
-	part.Name = foodType.name .. "_Dropped"
-	part.Size = handle.Size
-	part.BrickColor = handle.BrickColor
-	part.Material = Enum.Material.SmoothPlastic
-	part.Position = dropPos
-	part.Anchored = false
-	part.CanCollide = true
-	ToolUtil.addFoodDecals(part, foodType)
-	part.Parent = workspace
-	ToolUtil.claimNetworkOwnership(part)
-
-	local pp = Instance.new("ProximityPrompt")
-	pp.ActionText = "Pick Up"
-	pp.ObjectText = foodType.name
-	pp.KeyboardKeyCode = Enum.KeyCode.E
-	pp.RequiresLineOfSight = false
-	pp.MaxActivationDistance = 8
-	pp.Parent = part
-
-	local taken = false
-	pp.Triggered:Connect(function(picker)
-		if taken or not part.Parent then
-			return
-		end
-		if not canCarryMore(picker) then
-			notify(picker, "Your hands are full!")
-			return
-		end
-		taken = true
-
-		ToolUtil.makeFoodTool(foodType, {
-			currentPrice = data.price,
-			storedAtLevel = data.stored,
-			multiplied = data.multiplied,
-		}).Parent =
-			picker.Backpack
-		part:Destroy()
-	end)
-
-	-- Safety despawn so dropped food doesn't litter the map forever
-	task.delay(DROPPED_FOOD_LIFETIME, function()
-		if part.Parent then
-			part:Destroy()
-		end
-	end)
+	ToolUtil.spawnFoodPickup({
+		foodType = foodType,
+		position = dropPos,
+		size = handle.Size,
+		name = foodType.name .. "_Dropped",
+		actionText = "Pick Up",
+		objectText = foodType.name,
+		toolOpts = { currentPrice = data.price, storedAtLevel = data.stored, multiplied = data.multiplied },
+		lifetime = DROPPED_FOOD_LIFETIME,
+		maxCarried = Config.MAX_FOOD_CARRIED,
+		remoteEvents = RemoteEvents,
+	})
 	return true
 end
 
@@ -120,13 +76,13 @@ function FoodInventory.init(remoteEvents, config)
 		if not foodTool then
 			return
 		end
-		if not canCarryMore(targetPlayer) then
-			notify(sender, targetPlayer.Name .. "'s hands are full!")
+		if not ToolUtil.hasRoomForFood(targetPlayer, Config.MAX_FOOD_CARRIED) then
+			ToolUtil.notify(RemoteEvents, sender, targetPlayer.Name .. "'s hands are full!")
 			return
 		end
 
 		foodTool.Parent = targetPlayer.Backpack
-		notify(targetPlayer, sender.Name .. " gave you " .. foodTool.Name)
+		ToolUtil.notify(RemoteEvents, targetPlayer, sender.Name .. " gave you " .. foodTool.Name)
 	end)
 
 	-- DropFood — no argument needed; server drops whatever food the player holds.

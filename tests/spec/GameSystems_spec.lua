@@ -1,7 +1,6 @@
 -- GameSystems_spec.lua
 -- Tests for score/stat logic and DataStore error handling in GameSystems.lua.
--- Each test re-requires the module with a fresh service state to avoid
--- bleed-through from the top-level DataStoreService call at module load.
+-- Each test re-requires and re-inits the module with a fresh service state.
 
 -- ---------------------------------------------------------------------------
 -- Helpers
@@ -45,11 +44,18 @@ local function makePlayer(name)
     return player
 end
 
--- Re-require GameSystems with a clean service environment.
-local function loadGameSystems()
+local function loadConfig()
+    package.loaded["src.server.modules.Config"] = nil
+    return require("src.server.modules.Config")
+end
+
+-- Re-require and init GameSystems with a clean service environment.
+local function loadGameSystems(config)
     resetServices()
     package.loaded["src.server.modules.GameSystems"] = nil
-    return require("src.server.modules.GameSystems")
+    local GS = require("src.server.modules.GameSystems")
+    GS.init(config or loadConfig())
+    return GS
 end
 
 -- ---------------------------------------------------------------------------
@@ -160,13 +166,32 @@ describe("GameSystems", function()
     end)
 
     -- -----------------------------------------------------------------------
-    -- onFoodSold
+    -- Score values come from Config
     -- -----------------------------------------------------------------------
-    describe("onFoodSold", function()
+    describe("score values", function()
+        it("uses Config.SCORE_STEAL / SCORE_STORE / SCORE_COLLECT", function()
+            local config = loadConfig()
+            config.SCORE_STEAL = 7
+            config.SCORE_STORE = 11
+            config.SCORE_COLLECT = 13
+            local GS = loadGameSystems(config)
+            local player = makePlayer()
+            GS.onFoodStolen(player)
+            GS.onFoodStored(player)
+            GS.onFoodCollected(player, 2)
+            local score = player:FindFirstChild("leaderstats"):FindFirstChild("Score")
+            assert.equals(7 + 11 + 26, score.Value)
+        end)
+    end)
+
+    -- -----------------------------------------------------------------------
+    -- addMoney
+    -- -----------------------------------------------------------------------
+    describe("addMoney", function()
         it("adds the given amount to Money", function()
             local GS = loadGameSystems()
             local player = makePlayer()
-            GS.onFoodSold(player, 75)
+            GS.addMoney(player, 75)
             local money = player:FindFirstChild("leaderstats"):FindFirstChild("Money")
             assert.equals(75, money.Value)
         end)
@@ -174,8 +199,8 @@ describe("GameSystems", function()
         it("accumulates across calls", function()
             local GS = loadGameSystems()
             local player = makePlayer()
-            GS.onFoodSold(player, 20)
-            GS.onFoodSold(player, 30)
+            GS.addMoney(player, 20)
+            GS.addMoney(player, 30)
             local money = player:FindFirstChild("leaderstats"):FindFirstChild("Money")
             assert.equals(50, money.Value)
         end)
@@ -183,7 +208,7 @@ describe("GameSystems", function()
         it("does not affect Score", function()
             local GS = loadGameSystems()
             local player = makePlayer()
-            GS.onFoodSold(player, 100)
+            GS.addMoney(player, 100)
             local score = player:FindFirstChild("leaderstats"):FindFirstChild("Score")
             assert.equals(0, score.Value)
         end)
@@ -200,7 +225,7 @@ describe("GameSystems", function()
             GS.onFoodStolen(player)      -- +1 FS, +10 Score
             GS.onFoodStored(player)      -- +25 Score
             GS.onFoodCollected(player, 2) -- +100 Score
-            GS.onFoodSold(player, 50)    -- +50 Money
+            GS.addMoney(player, 50)      -- +50 Money
 
             local ls    = player:FindFirstChild("leaderstats")
             assert.equals(1,   ls:FindFirstChild("Food Stolen").Value)
@@ -213,52 +238,51 @@ describe("GameSystems", function()
     -- DataStore resilience
     -- -----------------------------------------------------------------------
     describe("DataStore resilience", function()
-        it("loads without crash when DataStoreService.GetDataStore raises an error", function()
-            -- Inject a broken DataStoreService BEFORE the module loads
+        -- Makes DataStoreService:GetDataStore raise, like Studio without API access
+        local function breakDataStoreService()
             resetServices()
-            local brokenDSS = {
-                GetDataStore = function(_self, _key)
-                    error("DataStore unavailable in test")
-                end,
-            }
-            -- Override the service singleton directly
-            local Players = game:GetService("Players")
-            -- Patch DataStoreService to be the broken version
-            local _realGetService = getmetatable(game).__index
-            -- Temporarily install the broken service
-            rawset(game, "_brokenDSS", brokenDSS)
-            package.loaded["src.server.modules.GameSystems"] = nil
-
-            -- Replace game:GetService to return broken DSS for DataStoreService
-            local origMeta = getmetatable(game)
-            local origIndex = origMeta.__index
-            origMeta.__index = function(t, k)
-                if k == "GetService" then
-                    return function(_self, name)
-                        if name == "DataStoreService" then return brokenDSS end
-                        return origIndex(t, "GetService")(_self, name)
-                    end
-                end
-                return origIndex(t, k)
+            game:GetService("DataStoreService").GetDataStore = function(_self, _key)
+                error("DataStore unavailable in test")
             end
+        end
 
-            local ok, result = pcall(require, "src.server.modules.GameSystems")
+        it("requiring the module does not open the DataStore (no top-level side effects)", function()
+            resetServices()
+            local dss = game:GetService("DataStoreService")
+            local realGet = dss.GetDataStore
+            local opened = 0
+            dss.GetDataStore = function(self, key)
+                opened = opened + 1
+                return realGet(self, key)
+            end
+            package.loaded["src.server.modules.GameSystems"] = nil
+            local GS = require("src.server.modules.GameSystems")
+            assert.equals(0, opened)
 
-            -- Restore original metatable
-            origMeta.__index = origIndex
+            GS.init(loadConfig())
+            assert.equals(1, opened)
+        end)
 
-            assert.is_true(ok, "Module should load even when DataStore is broken: " .. tostring(result))
+        it("init does not crash when GetDataStore raises an error", function()
+            breakDataStoreService()
+            package.loaded["src.server.modules.GameSystems"] = nil
+            local GS = require("src.server.modules.GameSystems")
+            assert.has_no.errors(function()
+                GS.init(loadConfig())
+            end)
         end)
 
         it("stat functions still work when DataStore is unavailable", function()
-            local GS = loadGameSystems()
+            breakDataStoreService()
+            package.loaded["src.server.modules.GameSystems"] = nil
+            local GS = require("src.server.modules.GameSystems")
+            GS.init(loadConfig())
             local player = makePlayer()
-            -- Even with no real DataStore, score functions must work
             assert.has_no.errors(function()
                 GS.onFoodStolen(player)
                 GS.onFoodStored(player)
                 GS.onFoodCollected(player, 1)
-                GS.onFoodSold(player, 10)
+                GS.addMoney(player, 10)
             end)
             local score = player:FindFirstChild("leaderstats"):FindFirstChild("Score")
             assert.equals(85, score.Value)  -- 10 + 25 + 50
@@ -269,11 +293,6 @@ describe("GameSystems", function()
     -- Load / save lifecycle (data-loss protection)
     -- -----------------------------------------------------------------------
     describe("load / save lifecycle", function()
-        local function loadConfig()
-            package.loaded["src.server.modules.Config"] = nil
-            return require("src.server.modules.Config")
-        end
-
         -- A player Instance parented under Players (so it counts as "still in game")
         local function makeLivePlayer(userId)
             local Players = game:GetService("Players")
@@ -294,9 +313,8 @@ describe("GameSystems", function()
         end
 
         it("never overwrites saved data when the load failed", function()
-            local GS = loadGameSystems()
             local Config = loadConfig()
-            GS.init(Config)
+            local GS = loadGameSystems(Config)
             local Players = game:GetService("Players")
             local store = game:GetService("DataStoreService")._stores["PlayerData_v3"]
             store._data["555"] = { money = 9000, score = 1234 }
@@ -312,9 +330,8 @@ describe("GameSystems", function()
         end)
 
         it("loads stats and resets out-of-range WalkSpeed / JumpPower saves to defaults", function()
-            local GS = loadGameSystems()
             local Config = loadConfig()
-            GS.init(Config)
+            local GS = loadGameSystems(Config)
             local Players = game:GetService("Players")
             storeData()["777"] = {
                 money = 300,
@@ -337,9 +354,8 @@ describe("GameSystems", function()
         end)
 
         it("keeps legitimately purchased movement upgrades", function()
-            local GS = loadGameSystems()
             local Config = loadConfig()
-            GS.init(Config)
+            local GS = loadGameSystems(Config)
             local Players = game:GetService("Players")
             local bought = Config.DEFAULT_WALK_SPEED + Config.SPEED_BOOST
             storeData()["999"] = { walkSpeed = bought, jumpPower = Config.MAX_JUMP_POWER }
@@ -353,9 +369,8 @@ describe("GameSystems", function()
         end)
 
         it("saves cached settings and money after a successful load", function()
-            local GS = loadGameSystems()
             local Config = loadConfig()
-            GS.init(Config)
+            local GS = loadGameSystems(Config)
             local Players = game:GetService("Players")
             storeData()["888"] = { money = 10 }
 
@@ -370,6 +385,102 @@ describe("GameSystems", function()
             assert.equals(100, saved.money)
             assert.equals(Config.DEFAULT_WALK_SPEED + 8, saved.walkSpeed)
             assert.equals(2, saved.fridgeLevel)
+        end)
+
+        it("writes a save requested while another save is in flight, with the newer data", function()
+            local GS = loadGameSystems()
+            local Players = game:GetService("Players")
+            local store = game:GetService("DataStoreService")._stores["PlayerData_v3"]
+            store._data["444"] = { money = 10 }
+
+            local player = makeLivePlayer(444)
+            Players._onPlayerAdded(player)
+
+            -- While the first save is still writing, the player earns money and
+            -- another save is requested for them
+            local realUpdate = store.UpdateAsync
+            local nested = false
+            store.UpdateAsync = function(self, key, fn)
+                if not nested then
+                    nested = true
+                    GS.addMoney(player, 90)
+                    Players._onPlayerRemoving(player)
+                end
+                return realUpdate(self, key, fn)
+            end
+            Players._onPlayerRemoving(player)
+
+            assert.equals(100, storeData()["444"].money)
+        end)
+
+        it("keeps the saved inventory when the player leaves before it was restored", function()
+            local GS = loadGameSystems()
+            local Players = game:GetService("Players")
+            storeData()["333"] = {
+                inventory = { { id = "Pizza", price = 26, stored = 1, multiplied = false }, "Burger" },
+            }
+
+            -- The restore waits for the character; the mock's task.spawn never runs it
+            local player = makeLivePlayer(333)
+            Players._onPlayerAdded(player)
+            Players._onPlayerRemoving(player)
+
+            local saved = storeData()["333"].inventory
+            assert.equals(2, #saved)
+            assert.equals("Pizza", saved[1].id)
+            assert.equals(26, saved[1].price)
+            assert.equals("Burger", saved[2])
+            assert.not_nil(GS)
+        end)
+
+        it("does not save restored food twice", function()
+            local GS = loadGameSystems()
+            local Players = game:GetService("Players")
+            storeData()["222"] = { inventory = { { id = "Pizza", price = 26, stored = 1 } } }
+
+            local restore
+            local realSpawn = task.spawn
+            task.spawn = function(fn) restore = fn end
+            local player = makeLivePlayer(222)
+            Players._onPlayerAdded(player)
+            task.spawn = realSpawn
+            restore()
+
+            Players._onPlayerRemoving(player)
+
+            local saved = storeData()["222"].inventory
+            assert.equals(1, #saved)
+            assert.equals(26, saved[1].price)
+            assert.not_nil(GS)
+        end)
+
+        it("keeps saved food that did not fit in the hands in later saves", function()
+            local Config = loadConfig()
+            Config.MAX_FOOD_CARRIED = 1 -- e.g. the cap was lowered since the save
+            local GS = loadGameSystems(Config)
+            local Players = game:GetService("Players")
+            storeData()["111"] = { inventory = { { id = "Pizza", price = 26, stored = 1 }, "Burger" } }
+
+            local restore
+            local realSpawn = task.spawn
+            task.spawn = function(fn) restore = fn end
+            local player = makeLivePlayer(111)
+            Players._onPlayerAdded(player)
+            task.spawn = realSpawn
+            restore()
+
+            assert.equals(1, #player.Backpack:GetChildren())
+            Players._onPlayerRemoving(player)
+
+            local saved = storeData()["111"].inventory
+            assert.equals(2, #saved)
+            local ids = {}
+            for _, entry in ipairs(saved) do
+                ids[type(entry) == "table" and entry.id or entry] = true
+            end
+            assert.is_true(ids.Pizza)
+            assert.is_true(ids.Burger)
+            assert.not_nil(GS)
         end)
 
         it("trySpend refuses when money is insufficient", function()

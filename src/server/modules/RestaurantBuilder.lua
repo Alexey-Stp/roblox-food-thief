@@ -2,6 +2,8 @@
 -- Builds the world ground and the 3-floor Grand Hotel.
 -- Returns: hotel (Model), floorFoodPositions (table[floor][i] = {position, foodType})
 
+local ToolUtil = require(script.Parent.ToolUtil)
+
 local RestaurantBuilder = {}
 
 -- Door debounce timestamps (keyed by Part; cleaned up when door is destroyed)
@@ -370,14 +372,14 @@ local function createHotelDoor(position, rotation, parent, doorName, debounceTim
 	prompt.Parent = door
 
 	local doorOpen = false
-	doorCooldowns[door] = -math.huge
 	door.Destroying:Connect(function()
 		doorCooldowns[door] = nil
 	end)
 
 	prompt.Triggered:Connect(function()
 		local now = os.clock()
-		if now - doorCooldowns[door] < debounceTime then
+		local last = doorCooldowns[door]
+		if last and now - last < debounceTime then
 			return
 		end
 		doorCooldowns[door] = now
@@ -413,14 +415,14 @@ local function createFloorDoor(position, rotation, parent, doorName, debounceTim
 	prompt.Parent = door
 
 	local doorOpen = false
-	doorCooldowns[door] = -math.huge
 	door.Destroying:Connect(function()
 		doorCooldowns[door] = nil
 	end)
 
 	prompt.Triggered:Connect(function()
 		local now = os.clock()
-		if now - doorCooldowns[door] < debounceTime then
+		local last = doorCooldowns[door]
+		if last and now - last < debounceTime then
 			return
 		end
 		doorCooldowns[door] = now
@@ -551,13 +553,10 @@ local function buildLift(parent, Config, side)
 	servo.Parent = platform
 
 	-- Server simulates the lift so no client can own (and teleport) it
-	pcall(function()
-		platform:SetNetworkOwner(nil)
-	end)
+	ToolUtil.claimNetworkOwnership(platform)
 
 	addLabel(platform, Enum.NormalId.Top, side == "east" and "LIFT F1 ↔ F2" or "LIFT F2 ↔ F3", Color3.new(1, 1, 0))
 
-	liftCooldowns[platform] = -math.huge
 	platform.Destroying:Connect(function()
 		liftCooldowns[platform] = nil
 	end)
@@ -578,7 +577,8 @@ local function buildLift(parent, Config, side)
 			return
 		end
 		local now = os.clock()
-		if now - liftCooldowns[platform] < Config.LIFT_DEBOUNCE then
+		local last = liftCooldowns[platform]
+		if last and now - last < Config.LIFT_DEBOUNCE then
 			return
 		end
 		liftCooldowns[platform] = now

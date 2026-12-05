@@ -4,7 +4,10 @@
 -- Two kinds of carpet, both created ONLY through FlyingCarpet.giveCarpet():
 --   • Night carpet — one world pickup spawns at night near the restaurant and
 --     is revoked at dawn. Ownership is tied to the Tool's lifetime: if the
---     tool is destroyed (owner died, left, …) the world carpet respawns.
+--     tool is destroyed the world carpet respawns. The owner's character
+--     being removed (death, leaving) destroys the tool explicitly, because a
+--     carpet equipped at death stays in the old character, which Roblox does
+--     not always destroy.
 --   • Bonus carpet — awarded by chests (ChestSystem, SkyHotel); kept by day.
 -- A player can hold at most one carpet of either kind.
 --
@@ -123,7 +126,13 @@ function FlyingCarpet.giveCarpet(player, isNightCarpet)
 	if isNightCarpet then
 		nightCarpetTool = tool
 		nightCarpetOwner = player
+		local removingConn = player.CharacterRemoving:Connect(function()
+			if nightCarpetTool == tool then
+				tool:Destroy()
+			end
+		end)
 		tool.Destroying:Connect(function()
+			removingConn:Disconnect()
 			if nightCarpetTool == tool then
 				releaseNightCarpet()
 			end
@@ -168,7 +177,7 @@ spawnWorldCarpet = function()
 			return
 		end
 		if not FlyingCarpet.giveCarpet(player, true) then
-			RemoteEvents.Notify:FireClient(player, "You already have a carpet")
+			ToolUtil.notify(RemoteEvents, player, "You already have a carpet")
 			return
 		end
 		carpetPart = nil

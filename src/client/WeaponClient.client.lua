@@ -13,8 +13,6 @@ local Shared = ReplicatedStorage:WaitForChild("Shared")
 local eventsFolder = Shared:WaitForChild("Events")
 local ShootWeapon = eventsFolder:WaitForChild("ShootWeapon")
 
-local WEAPON_NAMES = { Pistol = true, Rifle = true }
-
 -- One Activated connection per tool lifetime (Activated only fires while equipped)
 local hookedTools = setmetatable({}, { __mode = "k" })
 
@@ -121,8 +119,14 @@ end
 -- -------------------------------------------------------------------------
 -- Hook a weapon tool's Activated event (once per tool)
 -- -------------------------------------------------------------------------
+-- Weapons are identified by their handle tag (set by ChestSystem), never by
+-- name; the name only picks the crosshair style and the server-side stats.
 local function isWeapon(item)
-	return item:IsA("Tool") and WEAPON_NAMES[item.Name] == true
+	if not item:IsA("Tool") then
+		return false
+	end
+	local handle = item:FindFirstChild("Handle")
+	return handle ~= nil and handle:GetAttribute("IsWeapon") == true
 end
 
 local function hookWeaponTool(tool)

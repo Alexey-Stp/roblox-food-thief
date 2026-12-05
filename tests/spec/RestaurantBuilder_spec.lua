@@ -494,4 +494,68 @@ describe("RestaurantBuilder", function()
 		end)
 	end)
 
+	-- -----------------------------------------------------------------------
+	-- Interaction debounces (os.clock starts near 0 on a fresh server)
+	-- -----------------------------------------------------------------------
+	describe("debounces", function()
+		local realClock = os.clock
+		local fakeTime = 0
+
+		before_each(function()
+			fakeTime = 0
+			os.clock = function()
+				return fakeTime
+			end
+		end)
+
+		after_each(function()
+			os.clock = realClock
+		end)
+
+		local function findPrompt(objectText)
+			return findAll(function(c)
+				return c.ClassName == "ProximityPrompt" and c.ObjectText == objectText
+			end)[1]
+		end
+
+		local function press(prompt)
+			prompt.Triggered._fire(prompt.Triggered, nil)
+		end
+
+		it("a door opens on the first press at clock 0 and ignores presses within DOOR_DEBOUNCE", function()
+			local Config = loadConfig()
+			local RB = loadBuilder()
+			RB.build(Config)
+			local prompt = findPrompt("Hotel Door")
+			local door = prompt.Parent
+
+			press(prompt)
+			assert.is_false(door.CanCollide)
+			press(prompt)
+			assert.is_false(door.CanCollide)
+
+			fakeTime = Config.DOOR_DEBOUNCE + 0.1
+			press(prompt)
+			assert.is_true(door.CanCollide)
+		end)
+
+		it("the lift moves on the first press at clock 0 and ignores presses within LIFT_DEBOUNCE", function()
+			local Config = loadConfig()
+			local RB = loadBuilder()
+			RB.build(Config)
+			local prompt = findPrompt("Hotel Lift")
+			local servo = prompt.Parent:FindFirstChild("LiftServo")
+
+			press(prompt)
+			local up = servo.TargetPosition
+			assert.is_true(up > 0)
+			press(prompt)
+			assert.equals(up, servo.TargetPosition)
+
+			fakeTime = Config.LIFT_DEBOUNCE + 0.1
+			press(prompt)
+			assert.equals(0, servo.TargetPosition)
+		end)
+	end)
+
 end)

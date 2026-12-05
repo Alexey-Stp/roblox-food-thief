@@ -293,6 +293,26 @@ describe("BatCombat", function()
 			assert.equals(100 - Config.BAT_DAMAGE, victimHumanoid.Health)
 		end)
 
+		it("ignores a swing from a tool named Bat that is not tagged IsBat", function()
+			local BatCombat = loadBatCombat()
+			local Config = loadConfig()
+			local Players = game:GetService("Players")
+			local remoteEvents = makeRemoteEvents()
+
+			local attacker, character = makeAttacker(Vector3.new(0, 0, 0))
+			local fakeBat = character:FindFirstChild("Bat")
+			fakeBat:FindFirstChild("Handle"):SetAttribute("IsBat", nil)
+			local victim, _, victimHumanoid = makeVictim("Victim2", Vector3.new(5, 0, 0))
+
+			Players._playerList = { attacker, victim }
+			Players._charMap[victim.Character] = victim
+
+			initBatCombat(BatCombat, remoteEvents, Config)
+			swing(remoteEvents, attacker)
+
+			assert.equals(100, victimHumanoid.Health)
+		end)
+
 		it("does not damage a player who is out of BAT_RANGE", function()
 			local BatCombat = loadBatCombat()
 			local Config = loadConfig()

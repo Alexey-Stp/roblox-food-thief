@@ -94,6 +94,33 @@ local function addFoodToCharacter(character, foodName)
     return tool
 end
 
+-- The mock's task.spawn is a no-op, so capture the creature's AI loop
+-- while it spawns; runOneTick then runs a single pass of it.
+local function spawnWithLoop(EnemyAI, Config, name, position, level)
+    local loop
+    local realSpawn = task.spawn
+    task.spawn = function(fn) loop = fn end
+    local model = EnemyAI.spawn(name, position, Config, level)
+    task.spawn = realSpawn
+    return model, loop
+end
+
+-- Stops the loop at its second task.wait. Any other error in the loop
+-- fails the test instead of being swallowed.
+local STOP_AFTER_ONE_TICK = {}
+local function runOneTick(loop)
+    local realWait = task.wait
+    local calls = 0
+    task.wait = function()
+        calls = calls + 1
+        if calls > 1 then error(STOP_AFTER_ONE_TICK) end
+    end
+    local ok, err = pcall(loop)
+    task.wait = realWait
+    assert.is_false(ok, "the AI loop returned instead of waiting for its next tick")
+    assert.equals(STOP_AFTER_ONE_TICK, err)
+end
+
 -- Spawn a creature, return the model and the torso Part
 local function spawnCreature(EnemyAI, Config, level)
     level = level or 1
@@ -340,6 +367,87 @@ describe("EnemyAI", function()
             local Config  = loadConfig()
             local model = spawnCreature(EnemyAI, Config, 1)
             assert.is_true(model:GetAttribute("IsCreature"))
+        end)
+    end)
+
+    -- -----------------------------------------------------------------------
+    -- Defeat and respawn
+    -- -----------------------------------------------------------------------
+    describe("defeat", function()
+        it("removes the body and respawns a fresh creature", function()
+            local EnemyAI = loadEnemyAI()
+            local Config  = loadConfig()
+            local model = spawnCreature(EnemyAI, Config, 1)
+            local humanoid = model:FindFirstChildOfClass("Humanoid")
+
+            humanoid.Died:_fire()
+
+            assert.is_nil(model.Parent)
+            local respawned = workspace:FindFirstChild("TestCreature")
+            assert.not_nil(respawned)
+            assert.are_not.equals(model, respawned)
+        end)
+    end)
+
+    -- -----------------------------------------------------------------------
+    -- Outdoor creatures guard the area around their spawn point
+    -- -----------------------------------------------------------------------
+    describe("outdoor guard area", function()
+        local SPAWN = Vector3.new(400, 5, 400) -- outside the hotel footprint
+
+        -- Spawns an outdoor bear, puts a food carrier at SPAWN + playerOffset
+        -- (and the bear at SPAWN + creatureOffset) and runs one AI tick.
+        local function tickWithThief(playerOffset, creatureOffset)
+            local EnemyAI = loadEnemyAI()
+            local Config  = loadConfig()
+            local Players = game:GetService("Players")
+            local model, loop = spawnWithLoop(EnemyAI, Config, "Prowler", SPAWN, 2)
+            if creatureOffset then
+                model:FindFirstChild("Torso").Position = SPAWN + creatureOffset
+            end
+            local humanoid = model:FindFirstChildOfClass("Humanoid")
+            local moves = {}
+            humanoid.MoveTo = function(_self, pos) table.insert(moves, pos) end
+
+            local player, _, _, backpack, hrp = makePlayer("Thief", SPAWN + playerOffset)
+            addFoodToBackpack(backpack)
+            table.insert(Players._playerList, player)
+
+            runOneTick(loop)
+            return humanoid, moves, hrp, Config
+        end
+
+        local function chasedTo(moves, position)
+            for _, pos in ipairs(moves) do
+                if pos == position then return true end
+            end
+            return false
+        end
+
+        it("chases a food carrier inside its guard radius", function()
+            local radius = loadConfig().CREATURE_GUARD_RADIUS
+            local humanoid, moves, hrp, Config = tickWithThief(Vector3.new(radius - 10, 0, 0))
+            assert.equals(Config.LEVEL_SPEEDS[2].chase, humanoid.WalkSpeed)
+            assert.is_true(chasedTo(moves, hrp.Position))
+        end)
+
+        it("ignores a food carrier in detection range but outside its guard radius", function()
+            local Config = loadConfig()
+            local offset = Config.CREATURE_GUARD_RADIUS + 10
+            assert.is_true(offset < Config.DETECTION_RANGE, "test needs the thief inside detection range")
+            local humanoid, moves, hrp = tickWithThief(Vector3.new(offset, 0, 0))
+            assert.equals(Config.LEVEL_SPEEDS[2].wander, humanoid.WalkSpeed)
+            assert.is_false(chasedTo(moves, hrp.Position))
+        end)
+
+        it("measures the guard area from the spawn point, not from where the creature is", function()
+            local radius = loadConfig().CREATURE_GUARD_RADIUS
+            -- Creature has followed someone to the edge; the thief is close to it
+            -- but outside the area around the spawn point
+            local humanoid, moves, hrp, Config =
+                tickWithThief(Vector3.new(radius + 10, 0, 0), Vector3.new(radius - 5, 0, 0))
+            assert.equals(Config.LEVEL_SPEEDS[2].wander, humanoid.WalkSpeed)
+            assert.is_false(chasedTo(moves, hrp.Position))
         end)
     end)
 

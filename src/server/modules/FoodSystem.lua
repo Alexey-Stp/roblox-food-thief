@@ -6,23 +6,15 @@ local ToolUtil = require(script.Parent.ToolUtil)
 
 local FoodSystem = {}
 
--- Injected from Main
+-- Injected from Main (RemoteEvents / GameSystems may be nil in specs)
 local RemoteEvents = nil
 local GameSystems = nil
 local Config = nil
-
-local DEFAULT_RESPAWN_TIME = 5
 
 function FoodSystem.init(remoteEvents, gameSystems, config)
 	RemoteEvents = remoteEvents
 	GameSystems = gameSystems
 	Config = config
-end
-
-local function notify(player, text)
-	if RemoteEvents and RemoteEvents.Notify then
-		RemoteEvents.Notify:FireClient(player, text)
-	end
 end
 
 local function createFood(foodType, position)
@@ -60,9 +52,8 @@ local function createFood(foodType, position)
 			return
 		end
 
-		local limit = Config and Config.MAX_FOOD_CARRIED
-		if limit and ToolUtil.countFood(player) >= limit then
-			notify(player, "Your hands are full! Sell or store food first.")
+		if not ToolUtil.hasRoomForFood(player, Config.MAX_FOOD_CARRIED) then
+			ToolUtil.notify(RemoteEvents, player, "Your hands are full! Sell or store food first.")
 			return
 		end
 		taken = true
@@ -86,8 +77,7 @@ local function createFood(foodType, position)
 
 		food:Destroy()
 
-		local respawnTime = (Config and Config.FOOD_RESPAWN_TIME) or DEFAULT_RESPAWN_TIME
-		task.delay(respawnTime, function()
+		task.delay(Config.FOOD_RESPAWN_TIME, function()
 			createFood(foodType, position)
 		end)
 	end)

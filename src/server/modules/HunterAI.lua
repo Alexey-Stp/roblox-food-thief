@@ -16,6 +16,7 @@ local Players = game:GetService("Players")
 local PathfindingService = game:GetService("PathfindingService")
 
 local ToolUtil = require(script.Parent.ToolUtil)
+local NpcUtil = require(script.Parent.NpcUtil)
 
 local HunterAI = {}
 
@@ -44,12 +45,7 @@ local function floorY()
 end
 
 local function insideHotelGroundFloor(position)
-	local c = Config.HOTEL_CENTER
-	local halfX = Config.HOTEL_SIZE.X / 2
-	local halfZ = Config.HOTEL_SIZE.Z / 2
-	return math.abs(position.X - c.X) < halfX
-		and math.abs(position.Z - c.Z) < halfZ
-		and position.Y < c.Y + Config.FLOOR_HEIGHT
+	return NpcUtil.insideHotelFootprint(Config, position) and position.Y < Config.HOTEL_CENTER.Y + Config.FLOOR_HEIGHT
 end
 
 -- -------------------------------------------------------------------------
@@ -146,7 +142,7 @@ local function stunPlayer(player, humanoid)
 	humanoid:SetAttribute("Stunned", true)
 	humanoid.WalkSpeed = 0
 	humanoid.JumpPower = 0
-	task.delay(Config.GUARD_STUN_TIME or 3, function()
+	task.delay(Config.GUARD_STUN_TIME, function()
 		if humanoid.Parent then
 			humanoid:SetAttribute("Stunned", nil)
 		end
@@ -267,7 +263,9 @@ local function stepGuard(model, data, torso, humanoid)
 		humanoid.WalkSpeed = Config.GUARD_PATROL_SPEED
 		-- Pick a new wander goal when the current one is reached or unreachable
 		local now = os.clock()
-		if (torso.Position - data.patrolGoal).Magnitude < 4 or now - (data.patrolSince or 0) > 10 then
+		local since = data.patrolSince
+		local stuck = since and now - since > 10
+		if (torso.Position - data.patrolGoal).Magnitude < 4 or stuck then
 			local c = Config.HOTEL_CENTER
 			local angle = math.random() * math.pi * 2
 			local radius = math.random(10, 50)
@@ -343,16 +341,8 @@ local function spawnGuard(name, pos)
 	end)
 
 	-- Defeated guards stop acting immediately and respawn later
-	humanoid.Died:Connect(function()
-		stop()
-		task.delay(3, function()
-			if model.Parent then
-				model:Destroy()
-			end
-		end)
-		task.delay(Config.GUARD_RESPAWN_TIME, function()
-			spawnGuard(name, pos)
-		end)
+	NpcUtil.respawnOnDeath(model, humanoid, Config.GUARD_RESPAWN_TIME, stop, function()
+		spawnGuard(name, pos)
 	end)
 
 	task.spawn(function()

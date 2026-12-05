@@ -4,9 +4,14 @@
 --        WalkSpeed, JumpPower, fridge level, and the persistent collectedFood set.
 --
 -- Data-safety rules:
+--   • Every DataStore call is wrapped in pcall (with retries for load/save).
 --   • A player's data is only saved after it was loaded successfully.
 --     If every load attempt fails, the session runs unsaved so the real
 --     record is never overwritten with defaults.
+--   • Saved food that has not been handed back yet (the restore waits for the
+--     character) is saved as-is, so leaving early never drops it.
+--   • A save requested while another save for the same player is writing is
+--     queued, and its newer snapshot is written as soon as that one finishes.
 --   • Movement settings are saved from the cached settings, never from the
 --     live Humanoid (which may be temporarily changed, e.g. by a guard stun).
 
@@ -17,34 +22,23 @@ local ToolUtil = require(script.Parent.ToolUtil)
 
 local GameSystems = {}
 
--- Config injected via init() — needed for FOOD_TYPES lookup during inventory restore
+-- Config injected via init() — score values, movement caps, FOOD_TYPES
 local Config = nil
-
--- Score values (overridden from Config in init; defaults keep the module usable standalone)
-local SCORE_STEAL = 10
-local SCORE_STORE = 25
-local SCORE_COLLECT = 50
 
 -- DataStore versioned key. v3 shape is backward compatible: inventory entries
 -- may be plain food names (old saves) or tables { id, price, stored, multiplied }.
 local DATA_STORE_KEY = "PlayerData_v3"
-local playerStore = nil
-
-local ok, store = pcall(function()
-	return DataStoreService:GetDataStore(DATA_STORE_KEY)
-end)
-if ok then
-	playerStore = store
-else
-	warn("[GameSystems] DataStore unavailable — progress will not persist: " .. tostring(store))
-end
+local playerStore = nil -- opened in init(); nil = session runs unsaved
 
 -- Per-player runtime settings keyed by UserId:
--- { walkSpeed, jumpPower, fridgeLevel, collectedFood = {}, loaded = bool }
+-- { walkSpeed, jumpPower, fridgeLevel, collectedFood = {}, loaded = bool,
+--   pendingInventory = saved entries not handed back yet (or nil) }
 local playerSettings = {}
 
 -- Saves currently in flight (UserId → true); BindToClose waits for these.
 local savesInFlight = {}
+-- Newest snapshot requested while a save was in flight (UserId → data)
+local queuedSaves = {}
 
 local HUMANOID_INIT_DELAY = 0.2
 local AUTO_SAVE_INTERVAL = 300
@@ -99,6 +93,10 @@ local function buildSaveData(player)
 	end
 
 	local inventory = {}
+	-- Saved food not handed back yet is still the player's
+	for _, entry in ipairs(settings.pendingInventory or {}) do
+		table.insert(inventory, entry)
+	end
 	for _, tool in ipairs(ToolUtil.getFoodTools(player)) do
 		local data = ToolUtil.readFoodData(tool)
 		if data then
@@ -132,26 +130,35 @@ local function savePlayer(player)
 	if not settings or not settings.loaded then
 		return
 	end
-	if savesInFlight[player.UserId] then
-		return
-	end
 
+	-- Snapshot now: the player may be gone by the time a queued save is written
 	local data = buildSaveData(player)
 	if not data then
 		return
 	end
 
-	savesInFlight[player.UserId] = true
-	local success, err = withRetries(SAVE_ATTEMPTS, function()
-		playerStore:UpdateAsync(tostring(player.UserId), function()
-			return data
-		end)
-	end)
-	savesInFlight[player.UserId] = nil
-
-	if not success then
-		warn("[GameSystems] Failed to save data for " .. player.Name .. ": " .. tostring(err))
+	local userId = player.UserId
+	if savesInFlight[userId] then
+		-- Written right after the save in flight; a newer request replaces it
+		queuedSaves[userId] = data
+		return
 	end
+
+	savesInFlight[userId] = true
+	while data do
+		local snapshot = data
+		local success, err = withRetries(SAVE_ATTEMPTS, function()
+			playerStore:UpdateAsync(tostring(userId), function()
+				return snapshot
+			end)
+		end)
+		if not success then
+			warn("[GameSystems] Failed to save data for " .. player.Name .. ": " .. tostring(err))
+		end
+		data = queuedSaves[userId]
+		queuedSaves[userId] = nil
+	end
+	savesInFlight[userId] = nil
 end
 
 -- Apply the cached WalkSpeed / JumpPower to a player's humanoid.
@@ -179,10 +186,15 @@ local function loadMovementValue(saved, default, max)
 	return clamp(saved, default, max)
 end
 
-local function restoreInventory(player, inventory)
+-- Hands saved food back once the character exists. Until then the entries
+-- stay in settings.pendingInventory so a save in the meantime keeps them.
+-- Entries that don't fit under the carry limit stay pending and are saved
+-- again, so they come back next session.
+local function restoreInventory(player, settings, inventory)
 	if type(inventory) ~= "table" or #inventory == 0 then
 		return
 	end
+	settings.pendingInventory = inventory
 	task.spawn(function()
 		if not player.Character then
 			player.CharacterAdded:Wait()
@@ -191,28 +203,28 @@ local function restoreInventory(player, inventory)
 		if not player.Parent then
 			return
 		end
-		local limit = Config.MAX_FOOD_CARRIED or math.huge
-		local given = 0
+		local room = ToolUtil.freeFoodSlots(player, Config.MAX_FOOD_CARRIED)
+		local leftover = {}
 		for _, entry in ipairs(inventory) do
-			if given >= limit then
-				break
-			end
 			-- Old saves stored plain names; new saves store metadata tables
 			local id = type(entry) == "table" and entry.id or entry
 			local ft = ToolUtil.findFoodType(Config.FOOD_TYPES, id)
-			if ft then
+			if ft and room <= 0 then
+				table.insert(leftover, entry)
+			elseif ft then
 				local opts = {}
 				if type(entry) == "table" then
 					local maxPrice =
-						math.floor(ft.sellPrice * (1 + Config.FRIDGE_BONUS_PER_LEVEL * Config.FRIDGE_MAX_LEVEL))
+						ToolUtil.fridgePrice(ft.sellPrice, Config.FRIDGE_MAX_LEVEL, Config.FRIDGE_BONUS_PER_LEVEL)
 					opts.currentPrice = type(entry.price) == "number" and clamp(entry.price, 0, maxPrice) or nil
 					opts.storedAtLevel = type(entry.stored) == "number" and entry.stored or 0
 					opts.multiplied = entry.multiplied == true
 				end
 				ToolUtil.makeFoodTool(ft, opts).Parent = player.Backpack
-				given = given + 1
+				room = room - 1
 			end
 		end
+		settings.pendingInventory = #leftover > 0 and leftover or nil
 	end)
 end
 
@@ -290,7 +302,7 @@ local function loadPlayer(player)
 			end
 		end
 
-		restoreInventory(player, data.inventory)
+		restoreInventory(player, settings, data.inventory)
 	end
 
 	settings.loaded = true
@@ -303,23 +315,20 @@ end
 
 function GameSystems.onFoodStolen(player)
 	addToStat(player, "Food Stolen", 1)
-	addToStat(player, "Score", SCORE_STEAL)
+	addToStat(player, "Score", Config.SCORE_STEAL)
 end
 
 function GameSystems.onFoodStored(player)
-	addToStat(player, "Score", SCORE_STORE)
+	addToStat(player, "Score", Config.SCORE_STORE)
 end
 
 function GameSystems.onFoodCollected(player, count)
-	addToStat(player, "Score", count * SCORE_COLLECT)
+	addToStat(player, "Score", count * Config.SCORE_COLLECT)
 end
 
 function GameSystems.addMoney(player, amount)
 	addToStat(player, "Money", amount)
 end
-
--- Kept for existing callers: selling food awards Money
-GameSystems.onFoodSold = GameSystems.addMoney
 
 -- Atomically checks and deducts Money. Returns true when the purchase succeeded.
 function GameSystems.trySpend(player, amount)
@@ -408,9 +417,16 @@ end
 
 function GameSystems.init(config)
 	Config = config
-	SCORE_STEAL = config.SCORE_STEAL or SCORE_STEAL
-	SCORE_STORE = config.SCORE_STORE or SCORE_STORE
-	SCORE_COLLECT = config.SCORE_COLLECT or SCORE_COLLECT
+
+	local opened, store = pcall(function()
+		return DataStoreService:GetDataStore(DATA_STORE_KEY)
+	end)
+	if opened then
+		playerStore = store
+	else
+		playerStore = nil
+		warn("[GameSystems] DataStore unavailable — progress will not persist: " .. tostring(store))
+	end
 
 	Players.PlayerAdded:Connect(loadPlayer)
 

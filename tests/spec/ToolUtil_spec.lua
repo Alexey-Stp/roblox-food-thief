@@ -126,5 +126,175 @@ describe("ToolUtil", function()
 			makeTaggedTool("FlyingCarpet", "IsCarpet").Parent = player.Backpack
 			assert.is_true(ToolUtil.hasCarpet(player))
 		end)
+
+		it("hasCarpet still checks the backpack while the player has no character", function()
+			local ToolUtil = loadToolUtil()
+			local player = makePlayer()
+			player.Character = nil
+			makeTaggedTool("FlyingCarpet", "IsCarpet").Parent = player.Backpack
+			assert.is_true(ToolUtil.hasCarpet(player))
+		end)
+	end)
+
+	describe("tool classification by tag", function()
+		it("isBat and isWeapon read the handle tag, not the tool name", function()
+			local ToolUtil = loadToolUtil()
+			assert.is_true(ToolUtil.isBat(makeTaggedTool("Stick", "IsBat")))
+			assert.is_false(ToolUtil.isBat(makeTaggedTool("Bat", nil)))
+			assert.is_true(ToolUtil.isWeapon(makeTaggedTool("Blaster", "IsWeapon")))
+			assert.is_false(ToolUtil.isWeapon(makeTaggedTool("Pistol", nil)))
+		end)
+	end)
+
+	describe("carry limit", function()
+		it("freeFoodSlots and hasRoomForFood count only food against the limit", function()
+			local Config = loadConfig()
+			local ToolUtil = loadToolUtil()
+			local player = makePlayer()
+			makeTaggedTool("Bat", "IsBat").Parent = player.Backpack
+			ToolUtil.makeFoodTool(Config.FOOD_TYPES[1]).Parent = player.Backpack
+
+			assert.equals(1, ToolUtil.freeFoodSlots(player, 2))
+			assert.is_true(ToolUtil.hasRoomForFood(player, 2))
+
+			ToolUtil.makeFoodTool(Config.FOOD_TYPES[2]).Parent = player.Character
+			assert.equals(0, ToolUtil.freeFoodSlots(player, 2))
+			assert.is_false(ToolUtil.hasRoomForFood(player, 2))
+		end)
+	end)
+
+	describe("fridgePrice", function()
+		it("applies the per-level bonus to the base price and rounds down", function()
+			local ToolUtil = loadToolUtil()
+			assert.equals(13, ToolUtil.fridgePrice(10, 1, 0.3))
+			assert.equals(22, ToolUtil.fridgePrice(10, 4, 0.3))
+			assert.equals(10, ToolUtil.fridgePrice(10, 0, 0.3))
+		end)
+	end)
+
+	describe("readFoodData", function()
+		it("includes the base price", function()
+			local Config = loadConfig()
+			local ToolUtil = loadToolUtil()
+			local ft = Config.FOOD_TYPES[1]
+			local data = ToolUtil.readFoodData(ToolUtil.makeFoodTool(ft, { currentPrice = 99 }))
+			assert.equals(ft.sellPrice, data.basePrice)
+			assert.equals(99, data.price)
+		end)
+	end)
+
+	describe("notify", function()
+		it("sends the text to that one player through the Notify event", function()
+			local ToolUtil = loadToolUtil()
+			local sent = {}
+			local re = {
+				Notify = {
+					FireClient = function(_self, player, text)
+						table.insert(sent, { player = player, text = text })
+					end,
+				},
+			}
+			local player = makePlayer()
+			ToolUtil.notify(re, player, "hello")
+			assert.equals(1, #sent)
+			assert.equals(player, sent[1].player)
+			assert.equals("hello", sent[1].text)
+		end)
+
+		it("does nothing when no RemoteEvents table was injected", function()
+			local ToolUtil = loadToolUtil()
+			assert.has_no.errors(function()
+				ToolUtil.notify(nil, makePlayer(), "hello")
+			end)
+		end)
+	end)
+
+	describe("spawnFoodPickup", function()
+		local function findPrompt(part)
+			for _, c in ipairs(part._children) do
+				if c.ClassName == "ProximityPrompt" then
+					return c
+				end
+			end
+			return nil
+		end
+
+		local function spawnPickup(ToolUtil, Config, overrides)
+			resetWorkspace()
+			local opts = {
+				foodType = Config.FOOD_TYPES[1],
+				position = Vector3.new(0, 5, 0),
+				name = "Pizza_Dropped",
+				actionText = "Pick Up",
+				objectText = "Pizza",
+				toolOpts = { currentPrice = 77, storedAtLevel = 3, multiplied = true },
+				lifetime = 60,
+				maxCarried = 2,
+			}
+			for k, v in pairs(overrides or {}) do
+				opts[k] = v
+			end
+			-- The mock runs task.delay immediately; hold the despawn timer instead
+			local realDelay = task.delay
+			task.delay = function() end
+			local part = ToolUtil.spawnFoodPickup(opts)
+			task.delay = realDelay
+			return part
+		end
+
+		it("gives the first player a food tool that keeps the price metadata", function()
+			local Config = loadConfig()
+			local ToolUtil = loadToolUtil()
+			local part = spawnPickup(ToolUtil, Config)
+			assert.equals(workspace, part.Parent)
+			assert.is_false(part.Anchored)
+
+			local player = makePlayer()
+			local prompt = findPrompt(part)
+			prompt.Triggered._fire(prompt.Triggered, player)
+
+			local tools = ToolUtil.getFoodTools(player)
+			assert.equals(1, #tools)
+			local data = ToolUtil.readFoodData(tools[1])
+			assert.equals(77, data.price)
+			assert.equals(3, data.stored)
+			assert.is_true(data.multiplied)
+			assert.is_nil(part.Parent)
+		end)
+
+		it("pays out only once when two players trigger it", function()
+			local Config = loadConfig()
+			local ToolUtil = loadToolUtil()
+			local part = spawnPickup(ToolUtil, Config)
+			local prompt = findPrompt(part)
+			local a, b = makePlayer(), makePlayer()
+			prompt.Triggered._fire(prompt.Triggered, a)
+			prompt.Triggered._fire(prompt.Triggered, b)
+			assert.equals(1, ToolUtil.countFood(a))
+			assert.equals(0, ToolUtil.countFood(b))
+		end)
+
+		it("refuses a player at the carry limit, tells them, and stays on the ground", function()
+			local Config = loadConfig()
+			local ToolUtil = loadToolUtil()
+			local notes = {}
+			local re = {
+				Notify = {
+					FireClient = function(_self, _player, text)
+						table.insert(notes, text)
+					end,
+				},
+			}
+			local part = spawnPickup(ToolUtil, Config, { maxCarried = 1, remoteEvents = re })
+			local player = makePlayer()
+			ToolUtil.makeFoodTool(Config.FOOD_TYPES[2]).Parent = player.Backpack
+
+			local prompt = findPrompt(part)
+			prompt.Triggered._fire(prompt.Triggered, player)
+
+			assert.equals(1, ToolUtil.countFood(player))
+			assert.equals(workspace, part.Parent)
+			assert.equals(1, #notes)
+		end)
 	end)
 end)

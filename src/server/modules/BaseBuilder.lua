@@ -14,11 +14,18 @@ local GameSystems = nil
 local Config = nil
 local RemoteEvents = nil
 
+-- Tag BaseEffects.client.lua uses to find the Food Multiplier status light
+local MULTIPLIER_LIGHT_TAG = "MultiplierLight"
+
 -- Per-player prize box cooldown timestamps
 local prizeBoxCooldowns = {}
 
 -- Per-player Food Multiplier jobs: [UserId] = { items = { foodType, ... }, readyAt = os.clock() }
 local multiplierJobs = {}
+
+-- Updates the machine's look from multiplierJobs; build() replaces this
+-- no-op once the machine exists
+local refreshMachineVisuals = function() end
 
 function BaseBuilder.init(gameSystems, config, remoteEvents)
 	GameSystems = gameSystems
@@ -28,13 +35,8 @@ function BaseBuilder.init(gameSystems, config, remoteEvents)
 	Players.PlayerRemoving:Connect(function(player)
 		prizeBoxCooldowns[player.UserId] = nil
 		multiplierJobs[player.UserId] = nil
+		refreshMachineVisuals()
 	end)
-end
-
-local function notify(player, text)
-	if RemoteEvents then
-		RemoteEvents.Notify:FireClient(player, text)
-	end
 end
 
 -- -------------------------------------------------------------------------
@@ -125,25 +127,20 @@ local function buildSellStand(baseModel, basePosition)
 		-- Only food is sold; bat, carpet and weapons are never touched
 		local tools = ToolUtil.getFoodTools(player)
 		if #tools == 0 then
-			notify(player, "You have no food to sell")
+			ToolUtil.notify(RemoteEvents, player, "You have no food to sell")
 			return
 		end
 
 		local totalEarned = 0
 		for _, tool in ipairs(tools) do
-			-- Prefer fridge-boosted CurrentSellPrice attribute; fall back to Config
-			local handle = tool:FindFirstChild("Handle")
-			local price = handle:GetAttribute("CurrentSellPrice")
-			if not price or price == 0 then
-				local ft = ToolUtil.findFoodType(Config.FOOD_TYPES, tool.Name)
-				price = ft and ft.sellPrice or 0
-			end
-			totalEarned = totalEarned + price
+			-- The price lives on the tool (fridge-boosted CurrentSellPrice),
+			-- never in the Config table
+			totalEarned = totalEarned + (ToolUtil.readFoodData(tool).price or 0)
 			tool:Destroy()
 		end
 
 		GameSystems.addMoney(player, totalEarned)
-		notify(player, "Sold " .. #tools .. " food for $" .. totalEarned)
+		ToolUtil.notify(RemoteEvents, player, "Sold " .. #tools .. " food for $" .. totalEarned)
 	end)
 end
 
@@ -190,11 +187,11 @@ local function buildShop(baseModel, basePosition)
 			end
 			local newWalk, newJump = computeBoost(walkSpeed, jumpPower)
 			if newWalk == walkSpeed and newJump == jumpPower then
-				notify(player, "Already at the maximum!")
+				ToolUtil.notify(RemoteEvents, player, "Already at the maximum!")
 				return
 			end
 			if not GameSystems.trySpend(player, cost) then
-				notify(player, "Need $" .. cost)
+				ToolUtil.notify(RemoteEvents, player, "Need $" .. cost)
 				return
 			end
 
@@ -205,7 +202,7 @@ local function buildShop(baseModel, basePosition)
 			if humanoid and not humanoid:GetAttribute("Stunned") then
 				GameSystems.applySettings(player)
 			end
-			notify(player, promptText .. " purchased!")
+			ToolUtil.notify(RemoteEvents, player, promptText .. " purchased!")
 		end)
 	end
 
@@ -365,14 +362,14 @@ local function buildPrizeBox(baseModel, basePosition)
 		if lastOpen and now - lastOpen < Config.PRIZE_BOX_COOLDOWN then
 			-- Per-player hint (a prompt's text is shared by everyone)
 			local remaining = math.ceil(Config.PRIZE_BOX_COOLDOWN - (now - lastOpen))
-			notify(player, "Prize box ready in " .. remaining .. "s")
+			ToolUtil.notify(RemoteEvents, player, "Prize box ready in " .. remaining .. "s")
 			return
 		end
 		prizeBoxCooldowns[player.UserId] = now
 
 		local reward = math.random(Config.PRIZE_BOX_MIN, Config.PRIZE_BOX_MAX)
 		GameSystems.addMoney(player, reward)
-		notify(player, "Prize box: +$" .. reward .. "!")
+		ToolUtil.notify(RemoteEvents, player, "Prize box: +$" .. reward .. "!")
 
 		-- Visual pop: brief bright flash
 		local origColor = box.BrickColor
@@ -499,6 +496,7 @@ function BaseBuilder.build()
 	indicator.Material = Enum.Material.Neon
 	indicator.Shape = Enum.PartType.Ball
 	indicator.Parent = baseModel
+	CollectionService:AddTag(indicator, MULTIPLIER_LIGHT_TAG)
 
 	local indicatorLight = Instance.new("PointLight")
 	indicatorLight.Color = Color3.new(0, 1, 0)
@@ -524,9 +522,12 @@ function BaseBuilder.build()
 	craftPrompt.MaxActivationDistance = 10
 	craftPrompt.Parent = craftMachine
 
-	-- Machine visuals reflect whether ANY player has a job running
-	local function refreshMachineVisuals()
+	-- Machine visuals reflect whether ANY player has a job running. The
+	-- "Busy" attribute drives the light's pulse, animated on each client
+	-- (BaseEffects.client.lua) so the server never runs a cosmetic loop.
+	refreshMachineVisuals = function()
 		local busy = next(multiplierJobs) ~= nil
+		indicator:SetAttribute("Busy", busy)
 		indicator.BrickColor = busy and BrickColor.new("Bright yellow") or BrickColor.new("Lime green")
 		indicatorLight.Color = busy and Color3.new(1, 1, 0) or Color3.new(0, 1, 0)
 		chamber.Transparency = busy and 0.1 or 0.3
@@ -534,7 +535,7 @@ function BaseBuilder.build()
 	end
 
 	local function collect(player, job)
-		local room = Config.MAX_FOOD_CARRIED - ToolUtil.countFood(player)
+		local room = ToolUtil.freeFoodSlots(player, Config.MAX_FOOD_CARRIED)
 		local given = 0
 		while given < room and #job.items > 0 do
 			local ft = table.remove(job.items)
@@ -546,9 +547,13 @@ function BaseBuilder.build()
 		end
 		if #job.items == 0 then
 			multiplierJobs[player.UserId] = nil
-			notify(player, "Collected " .. given .. " food from the multiplier")
+			ToolUtil.notify(RemoteEvents, player, "Collected " .. given .. " food from the multiplier")
 		else
-			notify(player, "Hands full! " .. #job.items .. " food still waiting in the multiplier")
+			ToolUtil.notify(
+				RemoteEvents,
+				player,
+				"Hands full! " .. #job.items .. " food still waiting in the multiplier"
+			)
 		end
 		refreshMachineVisuals()
 	end
@@ -558,7 +563,11 @@ function BaseBuilder.build()
 		if job then
 			local remaining = job.readyAt - os.clock()
 			if remaining > 0 then
-				notify(player, string.format("Your food is processing: %ds left", math.ceil(remaining)))
+				ToolUtil.notify(
+					RemoteEvents,
+					player,
+					string.format("Your food is processing: %ds left", math.ceil(remaining))
+				)
 			else
 				collect(player, job)
 			end
@@ -567,15 +576,14 @@ function BaseBuilder.build()
 
 		-- Multiplier output cannot be multiplied again (prevents exponential loops)
 		local tool = ToolUtil.findFoodTool(player, function(t)
-			return t:FindFirstChild("Handle"):GetAttribute("Multiplied") ~= true
+			return not ToolUtil.readFoodData(t).multiplied
 		end)
 		if not tool then
-			notify(player, "Insert stolen food (multiplied food can't be processed again)")
+			ToolUtil.notify(RemoteEvents, player, "Insert stolen food (multiplied food can't be processed again)")
 			return
 		end
 
-		local foodType =
-			ToolUtil.findFoodType(Config.FOOD_TYPES, tool:FindFirstChild("Handle"):GetAttribute("FoodId") or tool.Name)
+		local foodType = ToolUtil.findFoodType(Config.FOOD_TYPES, ToolUtil.readFoodData(tool).id)
 		if not foodType then
 			return
 		end
@@ -586,22 +594,15 @@ function BaseBuilder.build()
 			table.insert(items, foodType)
 		end
 		multiplierJobs[player.UserId] = { items = items, readyAt = os.clock() + Config.MULTIPLIER_TIME }
-		notify(player, foodType.name .. " inserted. Come back in " .. Config.MULTIPLIER_TIME .. "s")
+		ToolUtil.notify(
+			RemoteEvents,
+			player,
+			foodType.name .. " inserted. Come back in " .. Config.MULTIPLIER_TIME .. "s"
+		)
 		refreshMachineVisuals()
 	end)
 
-	-- Pulse the indicator while any job is running
-	task.spawn(function()
-		while craftMachine.Parent do
-			if next(multiplierJobs) then
-				indicator.Transparency = math.abs(math.sin(os.clock() * 3)) * 0.5
-			else
-				indicator.Transparency = 0
-			end
-			task.wait(0.2)
-		end
-	end)
-
+	refreshMachineVisuals()
 	return baseModel
 end
 

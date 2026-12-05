@@ -42,8 +42,17 @@ local function loadSwingAnimation(character)
 	end
 end
 
+-- Tools are identified by their handle tag (set by BatCombat), never by name
+local function isBatTool(item)
+	if not item:IsA("Tool") then
+		return false
+	end
+	local handle = item:FindFirstChild("Handle")
+	return handle ~= nil and handle:GetAttribute("IsBat") == true
+end
+
 local function hookBatTool(tool)
-	if tool.Name ~= "Bat" or not tool:IsA("Tool") or hookedTools[tool] then
+	if not isBatTool(tool) or hookedTools[tool] then
 		return
 	end
 	hookedTools[tool] = true

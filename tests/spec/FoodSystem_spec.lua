@@ -5,6 +5,11 @@
 -- Helpers
 -- ---------------------------------------------------------------------------
 
+local function loadConfig()
+    package.loaded["src.server.modules.Config"] = nil
+    return require("src.server.modules.Config")
+end
+
 local function loadFoodSystem()
     package.loaded["src.server.modules.FoodSystem"] = nil
     resetWorkspace()
@@ -203,7 +208,7 @@ describe("FoodSystem", function()
 
         local function setupAndTrigger(player)
             local FS = loadFoodSystem()
-            FS.init(mockRemoteEvents, mockGameSystems)
+            FS.init(mockRemoteEvents, mockGameSystems, loadConfig())
             local ft = makeFoodType()
             FS.spawnAll({ { { foodType = ft, position = Vector3.new(0, 5, 0) } } })
 
@@ -295,9 +300,10 @@ describe("FoodSystem", function()
             assert.equals(10, handle:GetAttribute("CurrentSellPrice"))
         end)
 
-        it("does not error when init was not called (no RemoteEvents/GameSystems)", function()
+        it("does not error without RemoteEvents or GameSystems", function()
             local FS = loadFoodSystem()
-            -- No FS.init() call — RemoteEvents and GameSystems are nil
+            -- Only Config is injected — RemoteEvents and GameSystems are nil
+            FS.init(nil, nil, loadConfig())
             local ft = makeFoodType()
             FS.spawnAll({ { { foodType = ft, position = Vector3.new(0, 5, 0) } } })
 
