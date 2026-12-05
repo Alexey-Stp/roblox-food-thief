@@ -25,51 +25,19 @@ local inFlight = false
 local function dropFood(planePos)
 	local ft = Config.FOOD_TYPES[math.random(1, #Config.FOOD_TYPES)]
 
-	-- Horizontal scatter so drops feel natural
-	local dropPos = planePos + Vector3.new(math.random(-6, 6), -8, math.random(-6, 6))
-
-	local part = Instance.new("Part")
-	part.Name = ft.name .. "_AirDrop"
-	part.Size = ft.size
-	part.BrickColor = ft.color
-	part.Material = Enum.Material.SmoothPlastic
-	part.Position = dropPos
-	part.Anchored = false
-	part.CanCollide = true
-	ToolUtil.addFoodDecals(part, ft)
-	part.Parent = Workspace
-	ToolUtil.claimNetworkOwnership(part)
-
-	local pp = Instance.new("ProximityPrompt")
-	pp.ActionText = "Collect"
-	pp.ObjectText = ft.name .. " (Air Drop!)"
-	pp.KeyboardKeyCode = Enum.KeyCode.E
-	pp.RequiresLineOfSight = false
-	pp.MaxActivationDistance = 8
-	pp.Parent = part
-
-	local taken = false
-	pp.Triggered:Connect(function(player)
-		if taken or not part.Parent then
-			return
-		end
-		if ToolUtil.countFood(player) >= Config.MAX_FOOD_CARRIED then
-			RemoteEvents.Notify:FireClient(player, "Your hands are full!")
-			return
-		end
-		taken = true
-
-		-- Air-drop food gives no stealth Score (it's freely available)
-		-- but can be sold / stored like any other food.
-		ToolUtil.makeFoodTool(ft).Parent = player.Backpack
-		part:Destroy()
-	end)
-
-	task.delay(Config.AIRPLANE_FOOD_DESPAWN, function()
-		if part.Parent then
-			part:Destroy()
-		end
-	end)
+	-- Air-drop food gives no stealth Score (it's freely available)
+	-- but can be sold / stored like any other food.
+	ToolUtil.spawnFoodPickup({
+		foodType = ft,
+		-- Horizontal scatter so drops feel natural
+		position = planePos + Vector3.new(math.random(-6, 6), -8, math.random(-6, 6)),
+		name = ft.name .. "_AirDrop",
+		actionText = "Collect",
+		objectText = ft.name .. " (Air Drop!)",
+		lifetime = Config.AIRPLANE_FOOD_DESPAWN,
+		maxCarried = Config.MAX_FOOD_CARRIED,
+		remoteEvents = RemoteEvents,
+	})
 end
 
 -- -------------------------------------------------------------------------

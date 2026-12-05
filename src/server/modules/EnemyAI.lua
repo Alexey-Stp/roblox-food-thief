@@ -6,6 +6,7 @@ local Players = game:GetService("Players")
 local Debris = game:GetService("Debris")
 
 local ToolUtil = require(script.Parent.ToolUtil)
+local NpcUtil = require(script.Parent.NpcUtil)
 
 local EnemyAI = {}
 
@@ -334,25 +335,25 @@ local BUILDERS = { buildWolf, buildBear, buildOccultist }
 local OUTDOOR_ROAM_MIN = 10 -- studs from spawn point (outdoor creatures)
 local OUTDOOR_ROAM_MAX = 40
 
-local function insideHotelFootprint(Config, position)
-	local center = Config.HOTEL_CENTER
-	return math.abs(position.X - center.X) < Config.HOTEL_SIZE.X / 2
-		and math.abs(position.Z - center.Z) < Config.HOTEL_SIZE.Z / 2
+local function horizontalDistance(a, b)
+	return Vector3.new(a.X - b.X, 0, a.Z - b.Z).Magnitude
 end
 
 -- Two behaviour modes, chosen from the spawn position:
 --   • Hotel creatures (spawned inside the footprint) patrol their floor and
 --     only notice players on that floor inside the hotel.
 --   • Outdoor creatures (WorldPopulation: buildings, open map) guard the area
---     around their spawn point and notice players at roughly their height.
+--     around their spawn point: they only notice players at roughly their
+--     height within CREATURE_GUARD_RADIUS of the spawn point, so a thief who
+--     leaves the area is dropped and the creature wanders back home.
 local function makeBehaviour(Config, startPosition, level)
-	if insideHotelFootprint(Config, startPosition) then
+	if NpcUtil.insideHotelFootprint(Config, startPosition) then
 		local floorY = Config.HOTEL_CENTER.Y + (level - 1) * Config.FLOOR_HEIGHT + 1
 		return {
 			homeY = floorY,
 			canSee = function(position)
 				return math.abs(position.Y - floorY) < Config.FLOOR_HEIGHT * 0.6
-					and insideHotelFootprint(Config, position)
+					and NpcUtil.insideHotelFootprint(Config, position)
 			end,
 			pickGoal = function()
 				local angle = math.random() * math.pi * 2
@@ -367,7 +368,8 @@ local function makeBehaviour(Config, startPosition, level)
 		homeY = startPosition.Y,
 		canSee = function(position)
 			return math.abs(position.Y - startPosition.Y) < Config.FLOOR_HEIGHT * 0.6
-				and not insideHotelFootprint(Config, position)
+				and horizontalDistance(position, startPosition) <= Config.CREATURE_GUARD_RADIUS
+				and not NpcUtil.insideHotelFootprint(Config, position)
 		end,
 		pickGoal = function()
 			local angle = math.random() * math.pi * 2
@@ -400,22 +402,11 @@ function EnemyAI.spawn(creatureName, startPosition, Config, level)
 	end)
 
 	-- Death → remove the body, respawn a fresh creature later
-	if humanoid.Died then
-		humanoid.Died:Connect(function()
-			if not alive then
-				return
-			end
-			alive = false
-			task.delay(3, function()
-				if waiter.Parent then
-					waiter:Destroy()
-				end
-			end)
-			task.delay(Config.CREATURE_RESPAWN_TIME or 20, function()
-				EnemyAI.spawn(creatureName, startPosition, Config, level)
-			end)
-		end)
-	end
+	NpcUtil.respawnOnDeath(waiter, humanoid, Config.CREATURE_RESPAWN_TIME, function()
+		alive = false
+	end, function()
+		EnemyAI.spawn(creatureName, startPosition, Config, level)
+	end)
 
 	-- Touch: damage + food confiscation + knockback
 	torso.Touched:Connect(function(hit)
@@ -508,7 +499,7 @@ function EnemyAI.spawn(creatureName, startPosition, Config, level)
 							wanderGoal.Z
 						)).Magnitude
 						< 4
-				if not wanderGoal or reached or now - wanderSince > (Config.CREATURE_WANDER_TIMEOUT or 6) then
+				if not wanderGoal or reached or now - wanderSince > Config.CREATURE_WANDER_TIMEOUT then
 					wanderGoal = behaviour.pickGoal()
 					wanderSince = now
 					humanoid:MoveTo(wanderGoal)

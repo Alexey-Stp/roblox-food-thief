@@ -7,7 +7,8 @@
 --   [R] (hold)   Upgrade Fridge — spends Money to raise the player's level
 --
 -- Storing rules (anti-farm):
---   • An item's price is recomputed from its BaseSellPrice, never compounded:
+--   • An item's price is recomputed from its BaseSellPrice, never compounded
+--     (ToolUtil.fridgePrice):
 --       finalPrice = floor(basePrice * (1 + FRIDGE_BONUS_PER_LEVEL * level))
 --   • An item is only processed when its StoredAtLevel is below the player's
 --     level, so re-storing the same item does nothing.
@@ -39,17 +40,9 @@ function RefrigeratorSystem.upgradeCost(level)
 	return math.floor(Config.FRIDGE_UPGRADE_BASE_COST * level ^ 1.5)
 end
 
-function RefrigeratorSystem.applyBonus(basePrice, level)
-	return math.floor(basePrice * (1 + Config.FRIDGE_BONUS_PER_LEVEL * level))
-end
-
 -- -------------------------------------------------------------------------
 -- Helpers
 -- -------------------------------------------------------------------------
-local function notify(player, text)
-	RemoteEvents.Notify:FireClient(player, text)
-end
-
 local function passesDebounce(player)
 	local now = os.clock()
 	local last = lastInteract[player.UserId]
@@ -72,16 +65,13 @@ local function storeFood(player)
 	local count, totalBase, totalFinal, newItems = 0, 0, 0, 0
 
 	for _, tool in ipairs(ToolUtil.getFoodTools(player)) do
-		local handle = tool:FindFirstChild("Handle")
-		local storedAt = handle:GetAttribute("StoredAtLevel") or 0
+		local data = ToolUtil.readFoodData(tool)
+		local storedAt = data.stored
 		if storedAt < level then
-			local basePrice = handle:GetAttribute("BaseSellPrice")
-			if not basePrice then
-				local ft = ToolUtil.findFoodType(Config.FOOD_TYPES, tool.Name)
-				basePrice = ft and ft.sellPrice or 0
-			end
-			local finalPrice = RefrigeratorSystem.applyBonus(basePrice, level)
+			local basePrice = data.basePrice or 0
+			local finalPrice = ToolUtil.fridgePrice(basePrice, level, Config.FRIDGE_BONUS_PER_LEVEL)
 
+			local handle = tool:FindFirstChild("Handle")
 			handle:SetAttribute("CurrentSellPrice", finalPrice)
 			handle:SetAttribute("StoredAtLevel", level)
 
@@ -96,14 +86,14 @@ local function storeFood(player)
 	end
 
 	if count == 0 then
-		notify(player, "No food to store — everything is already chilled at Lv " .. level)
+		ToolUtil.notify(RemoteEvents, player, "No food to store — everything is already chilled at Lv " .. level)
 		return
 	end
 
 	local label = count == 1 and "1 item" or (count .. " items")
 	RemoteEvents.FridgeStoredFeedback:FireClient(player, label, totalBase, totalFinal - totalBase, totalFinal)
 	if newItems > 0 then
-		notify(player, "+" .. (newItems * (Config.SCORE_STORE or 25)) .. " Score")
+		ToolUtil.notify(RemoteEvents, player, "+" .. (newItems * Config.SCORE_STORE) .. " Score")
 	end
 end
 
@@ -114,18 +104,18 @@ local function upgradeFridge(player)
 
 	local level = GameSystems.getFridgeLevel(player)
 	if level >= Config.FRIDGE_MAX_LEVEL then
-		notify(player, "Your fridge is already at MAX level")
+		ToolUtil.notify(RemoteEvents, player, "Your fridge is already at MAX level")
 		return
 	end
 
 	local cost = RefrigeratorSystem.upgradeCost(level)
 	if not GameSystems.trySpend(player, cost) then
-		notify(player, "Need $" .. cost .. " to upgrade your fridge")
+		ToolUtil.notify(RemoteEvents, player, "Need $" .. cost .. " to upgrade your fridge")
 		return
 	end
 
 	GameSystems.setFridgeLevel(player, level + 1)
-	notify(player, "Fridge upgraded to Lv " .. (level + 1) .. "!")
+	ToolUtil.notify(RemoteEvents, player, "Fridge upgraded to Lv " .. (level + 1) .. "!")
 end
 
 -- -------------------------------------------------------------------------

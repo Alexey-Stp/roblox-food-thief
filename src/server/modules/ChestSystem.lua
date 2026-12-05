@@ -12,6 +12,8 @@
 local Players = game:GetService("Players")
 local TweenService = game:GetService("TweenService")
 
+local ToolUtil = require(script.Parent.ToolUtil)
+
 local ChestSystem = {}
 
 local Config = nil
@@ -130,7 +132,7 @@ local function giveLoot(player, lootName)
 	-- Carpet is rare and limited to one per player; otherwise heal instead
 	if lootName == "MagicCarpet" then
 		if FlyingCarpet.giveCarpet(player, false) then
-			RemoteEvents.Notify:FireClient(player, "You found a Magic Carpet!")
+			ToolUtil.notify(RemoteEvents, player, "You found a Magic Carpet!")
 			return
 		end
 		lootName = "HealingFood"
@@ -140,7 +142,7 @@ local function giveLoot(player, lootName)
 		if humanoid and humanoid.Health > 0 then
 			humanoid.Health = math.min(humanoid.Health + 50, humanoid.MaxHealth)
 		end
-		RemoteEvents.Notify:FireClient(player, "Healing food: +50 HP")
+		ToolUtil.notify(RemoteEvents, player, "Healing food: +50 HP")
 	elseif lootName == "Pistol" then
 		local tool = buildPistol()
 		tool.Parent = player.Backpack
@@ -268,9 +270,10 @@ local function handleShot(player, toolName, aimDir)
 		return
 	end
 
-	-- Confirm player has the weapon equipped
+	-- Confirm the player has that weapon equipped. The IsWeapon tag decides
+	-- it is a weapon; the name only selects its stats (WEAPON_DAMAGE, …)
 	local equipped = char:FindFirstChildOfClass("Tool")
-	if not equipped or equipped.Name ~= toolName then
+	if not ToolUtil.isWeapon(equipped) or equipped.Name ~= toolName then
 		return
 	end
 

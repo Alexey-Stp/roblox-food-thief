@@ -24,9 +24,10 @@ local GiveFood = eventsFolder:WaitForChild("GiveFood")
 local DropFood = eventsFolder:WaitForChild("DropFood")
 local FridgeStoredFeedback = eventsFolder:WaitForChild("FridgeStoredFeedback")
 
--- Debounce to avoid double-firing
-local lastGive = -math.huge
-local lastDrop = -math.huge
+-- Debounce to avoid double-firing (os.clock timestamps; nil = never pressed)
+local KEY_DEBOUNCE = 0.5
+local lastGive = nil
+local lastDrop = nil
 
 -- -------------------------------------------------------------------------
 -- Find the nearest player within give range (12 studs)
@@ -160,7 +161,7 @@ UserInputService.InputBegan:Connect(function(input, processed)
 	-- G key → drop equipped food
 	if input.KeyCode == Enum.KeyCode.G then
 		local now = os.clock()
-		if now - lastDrop < 0.5 then
+		if lastDrop and now - lastDrop < KEY_DEBOUNCE then
 			return
 		end
 		lastDrop = now
@@ -169,7 +170,7 @@ UserInputService.InputBegan:Connect(function(input, processed)
 	-- F key → give food to nearest player
 	elseif input.KeyCode == Enum.KeyCode.F then
 		local now = os.clock()
-		if now - lastGive < 0.5 then
+		if lastGive and now - lastGive < KEY_DEBOUNCE then
 			return
 		end
 		lastGive = now

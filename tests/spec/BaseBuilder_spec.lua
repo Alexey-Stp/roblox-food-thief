@@ -192,6 +192,25 @@ describe("BaseBuilder", function()
 			assert.equals(outputs, #player.Backpack._children)
 		end)
 
+		it("publishes the busy state on the status light for clients to animate", function()
+			local Config = setup()
+			local ToolUtil = loadToolUtil()
+			local player = makePlayer()
+			ToolUtil.makeFoodTool(Config.FOOD_TYPES[1]).Parent = player.Backpack
+			local prompt = findPrompt("CraftMachine")
+			-- Clients find the light through its tag
+			local light = game:GetService("CollectionService"):GetTagged("MultiplierLight")[1]
+			assert.not_nil(light)
+			assert.is_false(light:GetAttribute("Busy"))
+
+			fire(prompt, player)
+			assert.is_true(light:GetAttribute("Busy"))
+
+			fakeTime = fakeTime + Config.MULTIPLIER_TIME + 1
+			fire(prompt, player)
+			assert.is_false(light:GetAttribute("Busy"))
+		end)
+
 		it("does not accept weapons", function()
 			local _ = setup()
 			local player = makePlayer()

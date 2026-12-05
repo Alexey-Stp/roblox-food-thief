@@ -14,6 +14,8 @@
 local Players = game:GetService("Players")
 local StarterPack = game:GetService("StarterPack")
 
+local ToolUtil = require(script.Parent.ToolUtil)
+
 local BatCombat = {}
 
 local Config = nil
@@ -139,7 +141,7 @@ function BatCombat.init(remoteEvents, config)
 			return
 		end
 		local equipped = char:FindFirstChildWhichIsA("Tool")
-		if not equipped or equipped.Name ~= "Bat" then
+		if not ToolUtil.isBat(equipped) then
 			return
 		end
 

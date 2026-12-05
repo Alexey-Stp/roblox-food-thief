@@ -116,6 +116,34 @@ Enum = setmetatable({}, {
 })
 
 -- ---------------------------------------------------------------------------
+-- Signals
+-- ---------------------------------------------------------------------------
+
+-- Generic RBXScriptSignal stand-in. Tests fire it with signal:_fire(...).
+local function makeSignal()
+    local handlers = {}
+    local signal = {}
+    function signal:Connect(fn)
+        table.insert(handlers, fn)
+        local conn = {}
+        function conn:Disconnect()
+            for i, h in ipairs(handlers) do
+                if h == fn then table.remove(handlers, i); break end
+            end
+        end
+        return conn
+    end
+    function signal:Wait() end
+    function signal:_fire(...)
+        local copy = {}
+        for i, h in ipairs(handlers) do copy[i] = h end
+        for _, h in ipairs(copy) do h(...) end
+    end
+    return signal
+end
+_G.makeSignal = makeSignal
+
+-- ---------------------------------------------------------------------------
 -- Instance factory
 -- ---------------------------------------------------------------------------
 
@@ -195,7 +223,22 @@ function Instance.new(className)
         return self.ClassName == cls
     end
 
+    function inst:FindFirstAncestorOfClass(cls)
+        local node = rawget(self, "_parent")
+        while node do
+            if node.ClassName == cls then return node end
+            node = rawget(node, "_parent")
+        end
+        return nil
+    end
+
+    -- Like Roblox: Destroying fires on the instance and every descendant,
+    -- and the whole subtree is unparented.
     function inst:Destroy()
+        self.Destroying:_fire()
+        for _, child in ipairs(self:GetChildren()) do
+            if child.Destroy then child:Destroy() end
+        end
         if self._parent then
             local siblings = self._parent._children
             for i, s in ipairs(siblings) do
@@ -272,6 +315,11 @@ function Instance.new(className)
             rawset(self, "Health", math.max(0, rawget(self, "Health") - amount))
         end
         inst.MoveTo = function(_self, _) end
+        inst.Died = makeSignal()
+
+    elseif className == "Player" then
+        inst.CharacterAdded = makeSignal()
+        inst.CharacterRemoving = makeSignal()
 
     elseif className == "ProximityPrompt" then
         local triggerHandlers = {}
@@ -336,17 +384,9 @@ function Instance.new(className)
         end
     end
 
-    -- Destroying signal — available on all instances (especially Model)
-    local destroyHandlers = {}
-    inst.Destroying = {
-        Connect = function(_, fn)
-            table.insert(destroyHandlers, fn)
-            return { Disconnect = function() end }
-        end,
-        _fire = function(_)
-            for _, fn in ipairs(destroyHandlers) do fn() end
-        end,
-    }
+    -- Destroying / AncestryChanged signals — available on all instances
+    inst.Destroying = makeSignal()
+    inst.AncestryChanged = makeSignal()
 
     -- Model: PrimaryPart property
     if className == "Model" then
@@ -542,8 +582,15 @@ function workspace:GetPartBoundsInRadius(center, radius, _params)
     return result
 end
 
+-- Raycast — returns whatever the test put in workspace._raycastResult
+-- ({ Instance = part, Position = … }) or nil for a miss.
+function workspace:Raycast(_origin, _direction, _params)
+    return self._raycastResult
+end
+
 function _G.resetWorkspace()
     workspace._children = {}
+    workspace._raycastResult = nil
 end
 
 -- ---------------------------------------------------------------------------

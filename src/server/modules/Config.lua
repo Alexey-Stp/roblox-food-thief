@@ -207,6 +207,9 @@ Config.GUARD_STUN_TIME = 3 -- seconds a caught player is frozen
 -- -------------------------------------------------------------------------
 Config.CREATURE_RESPAWN_TIME = 20 -- seconds before a defeated creature returns
 Config.CREATURE_WANDER_TIMEOUT = 6 -- seconds before picking a new wander goal
+-- Outdoor creatures only chase food carriers within this many studs of their
+-- spawn point, so they give up instead of following a thief across the map
+Config.CREATURE_GUARD_RADIUS = 60
 
 -- -------------------------------------------------------------------------
 -- Flying carpet (night reward)

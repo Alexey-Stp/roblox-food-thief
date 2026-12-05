@@ -216,7 +216,13 @@ local function buildHealingFoods(parent)
 		pp.MaxActivationDistance = 6
 		pp.Parent = foodPart
 
+		-- Two players can trigger in the same frame: only the first one eats
+		local eaten = false
 		pp.Triggered:Connect(function(player)
+			if eaten then
+				return
+			end
+			eaten = true
 			-- Disable immediately to prevent any player from eating while respawning
 			pp.Enabled = false
 			foodPart.Transparency = 0.9
@@ -236,6 +242,7 @@ local function buildHealingFoods(parent)
 					foodPart.Transparency = 0
 					glow.Transparency = 0
 					pp.Enabled = true
+					eaten = false
 				end
 			end)
 		end)
@@ -289,7 +296,8 @@ local function buildChest(parent)
 		local now = os.clock()
 		local last = chestCooldowns[player.UserId]
 		if last and now - last < Config.SKY_HOTEL_CHEST_COOLDOWN then
-			RemoteEvents.Notify:FireClient(
+			ToolUtil.notify(
+				RemoteEvents,
 				player,
 				"Chest ready in " .. math.ceil(Config.SKY_HOTEL_CHEST_COOLDOWN - (now - last)) .. "s"
 			)
@@ -300,7 +308,8 @@ local function buildChest(parent)
 		GameSystems.addMoney(player, Config.SKY_HOTEL_CHEST_REWARD)
 		-- Independent of the night carpet; works during daytime. One per player.
 		local gotCarpet = FlyingCarpet.giveCarpet(player, false)
-		RemoteEvents.Notify:FireClient(
+		ToolUtil.notify(
+			RemoteEvents,
 			player,
 			"+$" .. Config.SKY_HOTEL_CHEST_REWARD .. (gotCarpet and " and a Flying Carpet!" or "")
 		)
