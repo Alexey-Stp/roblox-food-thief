@@ -77,7 +77,7 @@ local RemoteEvents = {
 	Notify = getOrCreate(eventsFolder, "Notify", "RemoteEvent"),
 	-- Client → Server: the player picked a language in Settings ("en" / "ru");
 	-- the server saves it and sets the "Language" Player attribute
-	-- (SettingsUI.client → GameSystems)
+	-- (SettingsUI.client → LanguageSystem → GameSystems.setLanguage)
 	SetLanguage = getOrCreate(eventsFolder, "SetLanguage", "RemoteEvent"),
 	-- Server → All Clients: airplane flight parameters; clients animate the model
 	-- (AirplaneSystem → AirplaneClient)

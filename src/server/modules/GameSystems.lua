@@ -69,10 +69,6 @@ local LOAD_ATTEMPTS = 3
 local SAVE_ATTEMPTS = 3
 local MAX_COOLDOWN = 86400 -- seconds: no saved cooldown runs longer than a day
 local MAX_COOLDOWN_KEY = 64 -- characters
-local LANGUAGE_COOLDOWN = 1 -- seconds between language changes (SetLanguage remote)
-
--- SetLanguage debounce stamps (UserId → os.clock)
-local languageStamps = {}
 
 -- -------------------------------------------------------------------------
 -- Internal helpers
@@ -619,14 +615,9 @@ end
 -- Public API — language
 -- -------------------------------------------------------------------------
 
--- The language the player picked in Settings, or nil while they follow their
--- Roblox locale (read the language to use with Locale.of(player))
-function GameSystems.getLanguage(player)
-	local settings = playerSettings[player.UserId]
-	return settings and settings.language
-end
-
--- Applies and saves a language pick ("en" / "ru"). Returns true when applied.
+-- Applies and saves a language pick ("en" / "ru"), from the Settings buttons
+-- (LanguageSystem). Returns true when applied. Read the language to use with
+-- Locale.of(player).
 function GameSystems.setLanguage(player, lang)
 	local settings = playerSettings[player.UserId]
 	if not settings or not Locale.isSupported(lang) then
@@ -707,23 +698,8 @@ end
 -- Lifecycle
 -- -------------------------------------------------------------------------
 
--- remoteEvents is optional (specs that only test stats leave it out)
-function GameSystems.init(config, remoteEvents)
+function GameSystems.init(config)
 	Config = config
-
-	-- Settings → language buttons. Only a supported language string counts.
-	local setLanguage = remoteEvents and remoteEvents.SetLanguage
-	if setLanguage then
-		setLanguage.OnServerEvent:Connect(function(player, lang)
-			if type(lang) ~= "string" or not Locale.isSupported(lang) then
-				return
-			end
-			if ToolUtil.onCooldown(languageStamps, player.UserId, LANGUAGE_COOLDOWN) then
-				return
-			end
-			GameSystems.setLanguage(player, lang)
-		end)
-	end
 
 	local opened, store = pcall(function()
 		return DataStoreService:GetDataStore(DATA_STORE_KEY)
@@ -740,7 +716,6 @@ function GameSystems.init(config, remoteEvents)
 	Players.PlayerRemoving:Connect(function(player)
 		savePlayer(player)
 		playerSettings[player.UserId] = nil
-		languageStamps[player.UserId] = nil
 	end)
 
 	game:BindToClose(function()

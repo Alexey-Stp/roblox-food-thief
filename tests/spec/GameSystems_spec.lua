@@ -853,7 +853,6 @@ describe("GameSystems", function()
             game:GetService("Players")._onPlayerAdded(player)
 
             assert.equals("ru", player:GetAttribute("Language"))
-            assert.is_nil(GS.getLanguage(player))
             game:GetService("Players")._onPlayerRemoving(player)
             assert.is_nil(store()._data["2001"].language)
         end)
@@ -866,14 +865,15 @@ describe("GameSystems", function()
             assert.equals("en", player:GetAttribute("Language"))
         end)
 
-        it("restores a saved choice over the locale guess", function()
-            local GS = loadGameSystems()
+        it("restores a saved choice over the locale guess, and keeps saving it", function()
+            loadGameSystems()
             store()._data["2003"] = { language = "en" }
             local player = makeLivePlayer(2003, "ru-ru")
             game:GetService("Players")._onPlayerAdded(player)
 
             assert.equals("en", player:GetAttribute("Language"))
-            assert.equals("en", GS.getLanguage(player))
+            game:GetService("Players")._onPlayerRemoving(player)
+            assert.equals("en", store()._data["2003"].language)
         end)
 
         it("saves an explicit choice", function()
@@ -900,11 +900,12 @@ describe("GameSystems", function()
             game:GetService("Players")._onPlayerAdded(player)
 
             assert.equals("ru", player:GetAttribute("Language"))
-            assert.equals("ru", GS.getLanguage(player))
+            game:GetService("Players")._onPlayerRemoving(player)
+            assert.equals("ru", store()._data["2005"].language)
         end)
 
         it("ignores a malformed saved language", function()
-            local GS = loadGameSystems()
+            loadGameSystems()
             store()._data["2006"] = { language = "xx" }
             store()._data["2007"] = { language = 5 }
             local a = makeLivePlayer(2006, "ru-ru")
@@ -913,8 +914,9 @@ describe("GameSystems", function()
             game:GetService("Players")._onPlayerAdded(b)
 
             assert.equals("ru", a:GetAttribute("Language"))
-            assert.is_nil(GS.getLanguage(a))
             assert.equals("en", b:GetAttribute("Language"))
+            game:GetService("Players")._onPlayerRemoving(a)
+            assert.is_nil(store()._data["2006"].language)
         end)
 
         it("refuses unsupported languages", function()
@@ -926,58 +928,6 @@ describe("GameSystems", function()
             assert.is_false(GS.setLanguage(player, "fr"))
             assert.is_false(GS.setLanguage(player, nil))
             assert.equals("en", player:GetAttribute("Language"))
-        end)
-
-        describe("SetLanguage remote", function()
-            local realClock
-            local now
-
-            before_each(function()
-                realClock = os.clock
-                now = 1000
-                os.clock = function() return now end
-            end)
-
-            after_each(function()
-                os.clock = realClock
-            end)
-
-            local function setup(userId)
-                resetServices()
-                package.loaded["src.server.modules.GameSystems"] = nil
-                local GS = require("src.server.modules.GameSystems")
-                local RemoteEvents = require("src.shared.RemoteEvents")
-                GS.init(loadConfig(), RemoteEvents)
-                store()._data[tostring(userId)] = {}
-                local player = makeLivePlayer(userId)
-                game:GetService("Players")._onPlayerAdded(player)
-                return GS, RemoteEvents.SetLanguage, player
-            end
-
-            it("applies a valid choice", function()
-                local GS, remote, player = setup(2101)
-                remote.OnServerEvent:_fire(player, "ru")
-                assert.equals("ru", player:GetAttribute("Language"))
-                assert.equals("ru", GS.getLanguage(player))
-            end)
-
-            it("ignores anything but a supported language string", function()
-                local _, remote, player = setup(2102)
-                remote.OnServerEvent:_fire(player, "xx")
-                remote.OnServerEvent:_fire(player, { "ru" })
-                remote.OnServerEvent:_fire(player, nil)
-                assert.equals("en", player:GetAttribute("Language"))
-            end)
-
-            it("is debounced", function()
-                local _, remote, player = setup(2103)
-                remote.OnServerEvent:_fire(player, "ru")
-                remote.OnServerEvent:_fire(player, "en")
-                assert.equals("ru", player:GetAttribute("Language"), "too soon")
-                now = now + 2
-                remote.OnServerEvent:_fire(player, "en")
-                assert.equals("en", player:GetAttribute("Language"))
-            end)
         end)
     end)
 

@@ -37,12 +37,14 @@ local WorldPopulation = safeRequire(modules.WorldPopulation, "WorldPopulation")
 local ChristmasDecor = safeRequire(modules.ChristmasDecor, "ChristmasDecor")
 local QuestSystem = safeRequire(modules.QuestSystem, "QuestSystem")
 local ChristmasMystery = safeRequire(modules.ChristmasMystery, "ChristmasMystery")
+local LanguageSystem = safeRequire(modules.LanguageSystem, "LanguageSystem")
 
--- 1. Init scoring and DataStore first (players may have already joined);
--- it also handles the Settings language pick (SetLanguage)
-GameSystems.init(Config, RemoteEvents)
+-- 1. Init scoring and DataStore first (players may have already joined)
+GameSystems.init(Config)
 
 -- 2. Wire RemoteEvents and dependencies into subsystems
+-- The Settings language buttons; GameSystems applies and saves the choice
+LanguageSystem.init(RemoteEvents, GameSystems)
 FoodSystem.init(RemoteEvents, GameSystems, Config)
 EnemyAI.init(RemoteEvents, GameSystems)
 BaseBuilder.init(GameSystems, Config, RemoteEvents)
