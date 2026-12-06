@@ -25,31 +25,37 @@ The user asked: "all messages should be in Russian if it is selected in settings
 
 - **[Strings.lua](../../../src/shared/Strings.lua):** one entry per key, both languages side by side (`["notify.sold"] = { en = "Sold {n} food for ${money}", ru = "Продано еды: {n} — ${money}" }`). Every `en` value is byte-for-byte the English the game showed before, so existing specs kept passing. Namespaces: `notify`, `prompt`, `label`, `hud`, `quest`, `letters`, `mystery`, `clock`, `fridge`, `carpet`, `settings`, `tool`, `ui`, `lift`, `food.<FoodId>`, `creature.<kind>`, `npc.<name>`.
 - **[StoryContentRu.lua](../../../src/shared/StoryContentRu.lua):** a Russian overlay with only the text fields of `StoryContent`. Record lists are keyed by `id`; maps and line arrays mirror the English shape. Ids, triggers, flags, icons and pixel art live only in `StoryContent`.
-- **`StoryContent.CHILD_FORMS`** (`nom, gen, dat, acc, ins, pre, caps`) gives the child's name per case; the overlay has "Агата / Агаты / Агате / Агату / Агатой / Агате / АГАТА". `CHILD_NAME` stays Latin "Agata", because it is also the account matcher in `MysteryRules.isChild`.
-- The mystery templates use named placeholders (`{sleeps}`, `{found}`, `{total}`) instead of `%s` / `%d`, so one formatter serves every template.
+- **`StoryContent.CHILD_FORMS`** (`nom, gen, dat, acc, ins, pre, caps`) gives the child's name per case. The overlay looks its forms up by `CHILD_NAME` ("Agata" → "Агата / Агаты / Агате / Агату / Агатой / Агате / АГАТА"); a name with no row shows in Latin, and a spec fails until the row is added. `CHILD_NAME` stays Latin "Agata", because it is also the account matcher in `MysteryRules.isChild`.
+- The mystery templates use named params (`{found}`, `{total}`) instead of `%s` / `%d`, and inline the count of sleeps as `{@mystery.sleeps}`, so callers pass only `n` and one formatter serves every template.
 
-### [Locale.lua](../../../src/shared/Locale.lua)
+### [Locale.lua](../../../src/shared/Locale.lua): the text rules
 
-Stateless; free of Roblox services apart from CollectionService, so it runs under busted.
-- **`Locale.of(player)`:** the `Language` attribute when supported, else `Locale.guess(player.LocaleId)`, else `"en"`. The client uses it too, so the first frame is right before the attribute replicates.
-- **`Locale.t(lang, key, params)` / `Locale.format(template, lang, params)`.** A `story.` key is a path into the localized story (a segment is a field, a list index or a record id; a list of lines reads as one text with blank lines between). Placeholders: `{name}`; a param value `"@key"` resolves that key in the same language with the same params; `{n|one|other}` plurals (Russian one / few / many: 1 ночь · 2 ночи · 5 ночей · 11 ночей · 21 ночь); `{@key}` inline references, which pick a case (`"Письмо №{n} для {@story.CHILD_FORMS.gen}"`). Missing Russian falls back to English; an unknown key returns itself; `food.` / `npc.` / `creature.` keys fall back to the id.
-- **`Locale.story(lang, base)`:** a merged copy of the story (cached per base and language, weak keys); English returns the base itself.
-- **Stamps:** `stamp` / `stampPrompt` / `stampKeys` write the English text into the property, the key attributes, one `Arg_<name>` per param (stale ones cleared) and the `Localized` tag. `unstamp` removes them; `show(label, spec)` stamps a `{ key, args }` spec or shows plain text unstamped. `render(instance, lang)` rewrites stamped properties, writing only when the text differs.
+Stateless and pure: no Roblox service, instance or enum (a spec checks), so it runs under busted.
+- **`Locale.of(player)`:** the `Language` attribute when supported, else `Locale.guess(player.LocaleId)`, else `"en"`. The client uses it too, so the first frame is right before the attribute replicates. `Locale.onChange(player, fn)` runs `fn` on a change.
+- **`Locale.t(lang, key, params)` / `Locale.format(template, lang, params)`.** A `story.` key is a path into the localized story (a segment is a field, a list index or a record id; a list of lines reads as one text with blank lines between). Placeholders: `{name}`; a param made with `Locale.ref(key)` resolves that key in the same language with the same params; `{n|one|other}` plurals (Russian one / few / many: 1 ночь · 2 ночи · 5 ночей · 11 ночей · 21 ночь); `{@key}` inline references, which pick a case (`"Письмо №{n} для {@story.CHILD_FORMS.gen}"`) or a fixed phrase (`{@mystery.sleeps}`). Missing Russian falls back to English; an unknown key returns itself.
+- **`Locale.story(lang, base)`:** a merged copy of the story (cached per base and language, weak keys); English returns the base itself. **`Locale.record(lang, base, listName, record)`:** one record (a step, a letter) in a language, found by id, or the record itself.
+- **`Locale.npcKey(name)`:** `npc.<name without its trailing number>`.
+
+### [LocaleStamp.lua](../../../src/shared/LocaleStamp.lua): text on instances
+
+- **Stamps:** `stamp` / `stampPrompt` / `stampKeys` write the English text into the property, the key attributes, one `Arg_<name>` per param (stale ones cleared) and the `Localized` tag. `unstamp` removes them; `show(label, spec)` stamps a `{ key, params }` spec or shows plain text unstamped; `paramsOf` reads the stored params. `render(instance, lang)` rewrites stamped properties, writing only when the text differs.
 
   | Attribute | Class | Property |
   |---|---|---|
   | `TextKey` | TextLabel / TextButton | `Text` |
   | `TextKey` | Tool | `Name` |
-  | `TextKey` | Humanoid | `DisplayName` |
   | `TipKey` | Tool | `ToolTip` |
   | `ActionKey` | ProximityPrompt | `ActionText` |
   | `ObjectKey` | ProximityPrompt | `ObjectText` |
+  | `NameKey` | Humanoid | `DisplayName` (empty in English) |
 
-- **`Locale.font(lang, font)`** swaps fonts with no Cyrillic letters (FredokaOne → GothamBlack, Kalam → Gotham) in Russian.
+- **`stampName(humanoid, name)`** sets `NameKey = Locale.npcKey(name)` when that key exists. English leaves `DisplayName` empty, so the tag is the model's own name exactly as before ("Guard_Officer Rex", "AmbientDog"); other languages show the translation.
+- **`LocaleStamp.font(lang, font)`** swaps fonts with no Cyrillic letters (FredokaOne → GothamBlack, Kalam → Gotham) in Russian.
 
 ### Language state and the Settings button
 
-- **GameSystems** (following the `activePet` pattern): `loadPlayer` publishes the `Language` attribute from the LocaleId guess at once. A saved `language` is applied on load unless the player chose during the load window. `buildSaveData` writes `language` only after an explicit choice, so a player who never chose keeps following their Roblox setting. `setLanguage` / `getLanguage`; `GameSystems.init(config, remoteEvents)` connects `SetLanguage`, which accepts only supported strings and is debounced with `ToolUtil.onCooldown`. The DataStore key stays `PlayerData_v3` (an added field).
+- **GameSystems** (following the `activePet` pattern): `loadPlayer` publishes the `Language` attribute from the LocaleId guess at once. A saved `language` is applied on load unless the player chose during the load window. `buildSaveData` writes `language` only after an explicit choice, so a player who never chose keeps following their Roblox setting. `GameSystems.setLanguage` applies and saves a choice.
+- **[LanguageSystem](../../../src/server/modules/LanguageSystem.lua)** connects `SetLanguage`: it accepts only supported strings, debounces with `ToolUtil.onCooldown`, clears the stamp when the player leaves, and calls `GameSystems.setLanguage`. The DataStore key stays `PlayerData_v3` (an added field).
 - **[SettingsUI.client.lua](../../../src/client/SettingsUI.client.lua):** a 32×32 "⚙" at `(0,186,0,8)` beside the clock opens a parchment panel. The language buttons always show their own names and the "Язык / Language" line is bilingual, so a player can find the way back from either language. Clicking fires `SetLanguage`; the panel marks what the attribute says.
 
 ### Text for one player (server)
@@ -62,30 +68,30 @@ Stateless; free of Roblox services apart from CollectionService, so it runs unde
 ### Shared world text (stamped on the server, rendered per client)
 
 - **[Localizer.client.lua](../../../src/client/Localizer.client.lua)** watches every `Localized` instance (CollectionService also reports tags added locally) and renders it on arrival, on `AttributeChanged`, on a change to a stamped property (the server re-stamped it) and on the local player's `Language` change. It sets `AutoLocalize = false` and swaps fonts, remembering each label's original font across unstamp / restamp.
-- Server sites: `BuildUtil.makePrompt` takes `actionKey` / `objectKey` / `args`; `BuildUtil.addLabel` takes `{ key, args }`; direct prompt and label sites in BaseBuilder, RestaurantBuilder, RefrigeratorSystem, ChestSystem, FlyingCarpet, FoodSystem, ChristmasDecor, MysteryModels and SkyCastle stamp. Runtime toggles (lights, doors, hotel lift direction, the multiplier sign, the leaderboard rows via `Arg_rows`, the mystery sign) re-stamp keys.
-- **LiftUtil** takes Strings keys for `title` and stop labels and stamps `lift.go_to` / `lift.call` with `@` refs to them. Text that is no key shows as it is, so LiftUtil_spec's plain labels still read "Go to Library".
-- **Tools:** `makeFoodTool` stamps `food.<id>`; bat, carpet, pistol and rifle get `TextKey` + `TipKey`. The server still sees English names; WeaponClient sends the `WeaponId` attribute, never the (translated) tool name.
-- **NPC tags:** EnemyAI, HunterAI and AmbientCreatures stamp the Humanoid with `npc.<name without trailing digits>` when that key exists.
+- Server sites: `BuildUtil.makePrompt` takes `actionKey` / `objectKey` / `params`; `BuildUtil.addLabel` takes a `{ key, params }` spec; direct prompt and label sites in BaseBuilder, RestaurantBuilder, RefrigeratorSystem, ChestSystem, FlyingCarpet, FoodSystem, ChristmasDecor, MysteryModels and SkyCastle stamp. Runtime toggles (lights, doors, hotel lift direction, the multiplier sign, the leaderboard rows via `Arg_rows`, the mystery sign) re-stamp keys.
+- **LiftUtil** takes Strings keys for `title` and stop labels and stamps `lift.go_to` / `lift.call` with `Locale.ref`s to them. Text that is no key shows as it is, so LiftUtil_spec's plain labels still read "Go to Library".
+- **Tools:** `makeFoodTool` stamps `food.<id>`; bat, carpet, pistol and rifle get `TextKey` + `TipKey`. The server sees the English names but never identifies a tool by name: WeaponClient sends the `WeaponId` attribute and ChestSystem checks the equipped gun's `WeaponId`.
+- **NPC tags:** EnemyAI, HunterAI and AmbientCreatures call `LocaleStamp.stampName`.
 - **Local relabels change keys, never text:** LetterUI marks read letters with `prompt.read_again` / `prompt.letter_read`; FridgeClient stamps the per-player fridge prompts and billboard. The fridge upgrade action uses `{next}` because a prompt's action and object text share one arg table.
 
 ### Client UI
 
-QuestUI, LetterUI and MysteryPage stamp their labels with keys and story paths (`Locale.show`), so text already open follows a language switch; MysteryPage redraws its RichText suspects board on change. Hud, DayNightUI (24-hour clock in Russian), FridgeClient's popup and FlyingCarpetClient's banners format text with `Locale.t` each time they draw.
+QuestUI, LetterUI and MysteryPage stamp their labels with keys and story paths (`LocaleStamp.show`), so text already open follows a language switch; MysteryPage redraws its RichText suspects board on change. Hud, DayNightUI (24-hour clock in Russian), FridgeClient's popup and FlyingCarpetClient's banners format text with `Locale.t` each time they draw; Hud and DayNightUI also redraw at once on a language change.
 
 ### Russian writing rules
 
 - Insert nouns with "label: value" phrasing ("В подарке: {food}") to avoid case and gender agreement.
 - Use the plural syntax for every count.
-- No gendered verbs about the player ("Найдено письмо…", not "Ты нашёл").
+- No gendered verbs or adjectives about the player ("Найдено письмо…", not "Ты нашёл"). Pip's letters are read by every player, so they follow this too. Only the mystery finale lines that the child alone sees may address her as a girl.
 - Lua string functions count bytes (a Cyrillic letter is 2) and `string.upper` leaves Cyrillic unchanged.
 
 ### Guard rails
 
-- **Locale_spec:** formatting, plurals, fallbacks, `of` precedence, story merge, stamps, render, unstamp / show, fonts.
-- **StoryContent_spec:** every English text field has an overlay entry and no unknown keys; placeholders match; the Pip secret and child's-name rules hold in Russian.
-- **Localization_spec:** every literal key in `src/` resolves; every Strings entry has both languages, the same `{params}`, 2 / 3 plural forms, references that resolve, and formats with no placeholder left.
-- **Config_spec:** every food, creature kind and hotel creature name has a Strings entry.
-- **GameSystems_spec, QuestSystem_spec, ChristmasMystery_spec, MysteryRules_spec:** the language state, and Russian toasts / dialogue / stamps.
+- **Locale_spec:** formatting, plurals, fallbacks, `of` precedence, story merge, `record`, `ref`, `npcKey`, and that Locale stays pure. **LocaleStamp_spec:** stamps, name tags, render, unstamp / show, fonts.
+- **StoryContent_spec:** every English text field has an overlay entry and no unknown keys; placeholders match; the Pip secret and child's-name rules hold in Russian; the current `CHILD_NAME` has Russian forms; letters, quests and dialogue never give the reader a gender.
+- **Localization_spec:** every literal key in `src/` resolves; no `@` reference is built by hand; every Strings entry has both languages, the same `{params}`, 2 / 3 plural forms, references that resolve, and formats with no placeholder left.
+- **Config_spec, HunterAI_spec, SkyCastle_spec, WorldPopulation_spec, AmbientCreatures_spec:** every food, creature kind and NPC name has a Strings entry; NPC tags keep their English names.
+- **GameSystems_spec, LanguageSystem_spec, QuestSystem_spec, ChristmasMystery_spec, ChestSystem_spec:** the language state and the remote, Russian toasts / dialogue / stamps, guns identified by `WeaponId`.
 
 ## Out of scope
 
@@ -97,7 +103,7 @@ QuestUI, LetterUI and MysteryPage stamp their labels with keys and story paths (
 ## Verification
 
 - **Automated:** `busted`, `selene src/`, `./stylua.exe --check src/`, `./rojo.exe build default.project.json -o game.rbxl`.
-- **Studio play-test** (`./rojo.exe serve`, Test with 2 players):
+- **Studio play-test** (`./rojo.exe serve`, Test with 2 players). **Not run yet:** busted can't load client scripts or Roblox rendering, so all of these checks, including 7 (the ru-RU locale guess) and 8 (Cyrillic fonts), are still to do before merging.
   1. ⚙ → Русский: HUD, quest tracker, clock, letters and mystery tabs switch at once.
   2. Toasts in Russian: sell food, buy a boost, try a sealed letter, try the present before Christmas Eve.
   3. Prompts, signs, the Keeper billboard, the Christmas card, hotbar food names and NPC tags are Russian for player 1 and English for player 2 at the same time.
@@ -105,5 +111,19 @@ QuestUI, LetterUI and MysteryPage stamp their labels with keys and story paths (
   5. Pistol and rifle still fire with Russian tool names.
   6. Rejoin: Russian is remembered.
   7. Studio test locale ru-RU with no saved choice starts in Russian (note it if `Player.LocaleId` isn't readable on the server; the button still works).
-  8. Titles and letters render Cyrillic cleanly; adjust the `Locale.font` map if not.
+  8. Titles and letters render Cyrillic cleanly; adjust the `LocaleStamp.font` map if not.
+  9. NPC tags read as before in English ("Guard_Officer Rex", "AmbientDog") and are translated in Russian.
 - **Manual:** in Creator Hub → Localization, keep Automatic Translation off for this experience.
+
+## Changes after code review
+
+A two-axis review (standards and spec) found 18 issues; each fix landed as its own commit, test first:
+- Guns are identified by `WeaponId`, not the translated tool name; the id fallback is gone (an unknown key shows as itself).
+- `LocaleStamp` split from `Locale`; `@` references go through `Locale.ref`; text specs and prompt props use `params`.
+- The sleeps count is an inline `{@mystery.sleeps}` reference; `MysteryRules` is pure again; `Locale.record` replaced two copies of the record lookup.
+- `LanguageSystem` owns the `SetLanguage` remote; `GameSystems.getLanguage` (unused) is removed.
+- NPC tags keep their English names (`NameKey`); every NPC name source is tested; the unused `Config.CREATURE_KINDS[*].label` is removed.
+- Pip's letters are gender-neutral in Russian; the child's Russian forms follow `CHILD_NAME`.
+- Hud and DayNightUI follow a language change at once.
+
+The original three commits were not written test-first and can't be rewritten honestly; the review fixes above were.

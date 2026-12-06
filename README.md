@@ -105,6 +105,7 @@ src/
 │   └── modules/
 │       ├── Config.lua              all constants & food type definitions
 │       ├── GameSystems.lua         leaderboard, money, DataStore persistence
+│       ├── LanguageSystem.lua      the ⚙ language buttons (SetLanguage): validates, debounces, hands to GameSystems
 │       ├── RestaurantBuilder.lua   hotel construction (floors, lifts, doors, exterior staircase)
 │       ├── FoodSystem.lua          food spawning & E-key pickup
 │       ├── EnemyAI.lua             creature kinds: sight, search, telegraphed attacks, fliers, ghost theft, rewards
@@ -145,7 +146,8 @@ src/
 └── shared/
     ├── RemoteEvents.lua            centralised RemoteEvent definitions
     ├── BuildUtil.lua               part / label / block-art helpers (server + client)
-    ├── Locale.lua                  translation helper: language choice, templates, plurals, stamps
+    ├── Locale.lua                  translation helper: language choice, templates, plurals, story overlay
+    ├── LocaleStamp.lua             stamps prompts, signs, tools and NPC tags with keys each client renders
     ├── Strings.lua                 every UI string in English and Russian, side by side
     ├── StoryContent.lua            all story text and block-art pictures — edit to change the story
     └── StoryContentRu.lua          the story's Russian text (same ids, text fields only)
@@ -192,7 +194,7 @@ Required GitHub secrets for the publish pipeline:
 ["food.Taco"] = { en = "Taco", ru = "Тако" },
 ```
 
-No other code changes required (a spec fails if step 3 is missing).
+Those two entries are all a new food needs (a spec fails if step 3 is missing).
 
 ## Creature Skins & Textures
 
@@ -224,7 +226,7 @@ All story text lives in [src/shared/StoryContent.lua](src/shared/StoryContent.lu
 - The Castle Keeper's hint for a step is the dialogue `hint_<step id>`. Steps without one get `keeper_idle`.
 - Every letter has an `anchor`: the spot it lies at. `Main.server.lua` passes each built spot to `QuestSystem.registerLetters`.
 - A letter with `requiresFlag` can't be read until the player has that story flag (the treasure room letter waits for the Shadow Knight); its `sealedText` is the toast shown until then.
-- `StoryContent.CHILD_NAME` is the name the letters and the Christmas card are addressed to. The published place is public, so anyone who plays can read it.
+- `StoryContent.CHILD_NAME` is the name the letters and the Christmas card are addressed to. The published place is public, so anyone who plays can read it. Its Russian forms (one per grammatical case) are in `StoryContentRu`, keyed by the name: renaming the child needs a row there too (a spec checks).
 - The Russian story is [src/shared/StoryContentRu.lua](src/shared/StoryContentRu.lua): the same ids with Russian text. A changed or new English line needs its Russian line too; `StoryContent_spec` fails on a text field with no translation.
 
 ## Languages
