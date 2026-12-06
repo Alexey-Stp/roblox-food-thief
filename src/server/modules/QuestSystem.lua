@@ -66,6 +66,14 @@ local function payReward(player, reward)
 end
 
 -- Flag prefix for the saved progress of a unique-counted step
+-- Whether a quest event (kind, id) counts for a step's trigger
+local function matches(trigger, kind, id)
+	if trigger.kind ~= kind then
+		return false
+	end
+	return trigger.id == nil or trigger.id == id
+end
+
 local function uniquePrefix(step)
 	return step.id .. ":"
 end
@@ -143,10 +151,32 @@ function QuestSystem.showDialogue(player, key)
 	end
 end
 
--- A step whose doneIfFlag the player already has (e.g. the key was picked
--- up before the step came up) is done the moment it becomes current.
+-- A step the player already proved before it came up is done the moment it
+-- becomes current: its doneIfFlag is set (the key was picked up early), or a
+-- unique step already has all its saved progress (every beacon lit early).
 local function alreadyDone(player, step)
-	return step.doneIfFlag ~= nil and GameSystems.hasStoryFlag(player, step.doneIfFlag)
+	if step.doneIfFlag ~= nil and GameSystems.hasStoryFlag(player, step.doneIfFlag) then
+		return true
+	end
+	return step.trigger.unique == true and uniqueProgress(player, step) >= (step.trigger.count or 1)
+end
+
+-- Unique progress is saved for later steps too, so a beacon lit before
+-- "Light the Beacons" comes up still counts once it does.
+local function recordLaterUniqueProgress(player, current, kind, id)
+	if id == nil then
+		return
+	end
+	for _, step in ipairs(StoryContent.QUESTS) do
+		if
+			step ~= current
+			and step.trigger.unique
+			and matches(step.trigger, kind, id)
+			and not GameSystems.hasStoryFlag(player, step.id)
+		then
+			GameSystems.addStoryFlag(player, uniquePrefix(step) .. tostring(id))
+		end
+	end
 end
 
 local function completeStep(player, step)
@@ -172,13 +202,6 @@ local function completeStep(player, step)
 	QuestSystem.sendUpdate(player, step.title)
 end
 
-local function matches(trigger, kind, id)
-	if trigger.kind ~= kind then
-		return false
-	end
-	return trigger.id == nil or trigger.id == id
-end
-
 -- Counts one quest event for the player's current step.
 function QuestSystem.handleEvent(player, kind, id)
 	-- Progress isn't known until the saved flags are in
@@ -186,6 +209,7 @@ function QuestSystem.handleEvent(player, kind, id)
 		return
 	end
 	local step = QuestSystem.currentStep(player)
+	recordLaterUniqueProgress(player, step, kind, id)
 	if not step or not matches(step.trigger, kind, id) then
 		return
 	end

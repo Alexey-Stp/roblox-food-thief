@@ -25,6 +25,7 @@ local Players = game:GetService("Players")
 local Lighting = game:GetService("Lighting")
 
 local ToolUtil = require(script.Parent.ToolUtil)
+local LiftUtil = require(script.Parent.LiftUtil)
 
 local FlyingCarpet = {}
 
@@ -221,7 +222,7 @@ local function validatePlayer(player, now)
 	local char = player.Character
 	local hrp = char and char:FindFirstChild("HumanoidRootPart")
 	-- Lifts (LiftUtil) move riders faster and higher than a carpet may
-	if not hrp or not ridingCarpet(char) or player:GetAttribute("RidingLift") then
+	if not hrp or not ridingCarpet(char) or player:GetAttribute(LiftUtil.RIDING_ATTRIBUTE) then
 		samples[player] = nil
 		return
 	end

@@ -165,7 +165,7 @@ All story text lives in [src/shared/StoryContent.lua](src/shared/StoryContent.lu
 
 - A quest step is done when its `id` is saved in the player's story flags, so **never rename a released step or letter id**. New steps can be added anywhere in the chain.
 - `trigger = { kind, id?, count?, unique? }` says what completes a step. The kinds are listed in `StoryContent.TRIGGER_KINDS`, and systems report them with `ToolUtil.questEvent`.
-- `doneIfFlag` marks a step the player may have done before it came up (the library key can be found early). When the step becomes current and the player already has that story flag, it completes at once.
+- Players can get ahead of the story: riding the Sky Elevator and finding the library key set story flags named in `StoryContent.FLAGS`, and a step's `doneIfFlag` completes it at once when it comes up. Beacons lit early count for "Light the Beacons" the same way.
 - The Castle Keeper's hint for a step is the dialogue `hint_<step id>`. Steps without one get `keeper_idle`.
 - Every letter has an `anchor`: the spot it lies at. `Main.server.lua` passes each built spot to `QuestSystem.registerLetters`.
 - `StoryContent.CHILD_NAME` is the name the letters and the Christmas card are addressed to. The published place is public, so anyone who plays can read it.

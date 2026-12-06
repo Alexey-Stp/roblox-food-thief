@@ -27,6 +27,20 @@ describe("StoryContent", function()
             end
         end)
 
+        it("keeps world flags in the kind:id shape, apart from step and progress flags", function()
+            local S = load()
+            for name, flag in pairs(S.FLAGS) do
+                local kind = string.match(flag, "^(%a+):[%w_]+$")
+                assert.truthy(kind, name .. " should look like kind:id")
+                assert.is_true(S.TRIGGER_KINDS[kind], name .. ": unknown kind " .. tostring(kind))
+            end
+            -- Unique progress is saved as "stepId:id": a step named like a
+            -- kind could collide with a world flag
+            for _, step in ipairs(S.QUESTS) do
+                assert.is_nil(S.TRIGGER_KINDS[step.id], step.id .. " is also a trigger kind")
+            end
+        end)
+
         it("gives every step a title, text and a known trigger kind", function()
             local S = load()
             for _, step in ipairs(S.QUESTS) do

@@ -750,7 +750,7 @@ local function buildLibraryAndGallery(parent)
 		position = rel(westInner + 1, fy + 5.5, -27),
 		actionText = "Use the library key",
 		objectText = "Strange Bookshelf",
-		flag = "key:library",
+		flag = StoryContent.FLAGS.LIBRARY_KEY,
 		lockedText = "🔒 This bookshelf has a tiny golden keyhole... You need the library key!",
 		destination = roomCentre + Vector3.new(3, 3.5, 0),
 		visitId = "library_secret",
@@ -946,7 +946,7 @@ local function buildThroneRoom(parent)
 		color = Color3.fromRGB(70, 40, 25),
 		actionText = "Open the treasure door",
 		objectText = "Treasure Room",
-		flag = "defeat_boss",
+		flag = StoryContent.FLAGS.BOSS_DEFEATED,
 		lockedText = "🔒 Sealed by dark magic... Only defeating the Shadow Knight can open this door!",
 		destination = treasureCentre + Vector3.new(0, 3.5, 3),
 		visitId = "treasure_room",
@@ -1178,7 +1178,7 @@ local function buildStoreroom(parent)
 		MaxActivationDistance = 6,
 	})
 	keyPrompt.Triggered:Connect(function(player)
-		if GameSystems.addStoryFlag(player, "key:library") then
+		if GameSystems.addStoryFlag(player, StoryContent.FLAGS.LIBRARY_KEY) then
 			notify(player, "🗝 You found the library key! The library is on the castle's second floor.")
 		else
 			notify(player, "You already have the library key.")
@@ -1247,6 +1247,8 @@ local function buildSkyElevator(parent)
 		onArrive = function(stopIndex, riders)
 			if stopIndex == 2 then
 				for _, player in ipairs(riders) do
+					-- Remembered whatever the current quest: it opens the Sky Portal
+					GameSystems.addStoryFlag(player, StoryContent.FLAGS.RODE_SKY_ELEVATOR)
 					ToolUtil.questEvent(RemoteEvents, player, "ride", "sky_elevator")
 				end
 			end
@@ -1259,7 +1261,7 @@ local function buildSkyElevator(parent)
 		Config.SKY_PORTAL_POS,
 		"✨ SKY PORTAL",
 		rel(-30, 4, 40),
-		"ride_elevator",
+		StoryContent.FLAGS.RODE_SKY_ELEVATOR,
 		"✨ The Sky Portal wakes up after your first ride in the Sky Elevator!"
 	)
 	return elevator, skyPortal, Vector3.new(e.X + 13, 3.3, e.Z - 14)
@@ -1283,6 +1285,19 @@ function SkyCastle.init(config, gameSystems, flyingCarpet, remoteEvents, storyCo
 end
 
 -- Builds everything and returns refs for Main / QuestSystem / later phases.
+-- One { min, max } box per keep floor, inside the walls, floor to ceiling
+local function keepFloorBounds()
+	local bounds = {}
+	for i, y in ipairs(SkyCastle.FLOOR_Y) do
+		local top = SkyCastle.FLOOR_Y[i + 1] or ROOF_Y
+		bounds[i] = {
+			min = rel(KEEP.xMin + KEEP_WALL, y, KEEP.zMin + KEEP_WALL),
+			max = rel(KEEP.xMax - KEEP_WALL, top, KEEP.zMax - KEEP_WALL),
+		}
+	end
+	return bounds
+end
+
 function SkyCastle.build()
 	centre = Config.SKY_CASTLE_CENTER
 	G = Config.SKY_CASTLE_Y + 2
@@ -1356,6 +1371,15 @@ function SkyCastle.build()
 		},
 		portals = { sky = skyPortal, home = homePortal },
 		floors = { G, G + SkyCastle.FLOOR_Y[2], G + SkyCastle.FLOOR_Y[3] },
+		-- Walkable boxes (min/max corners) for things that roam the castle:
+		-- each keep floor inside its walls, and the yard inside the curtain wall
+		-- (which also holds the keep; test floorBounds first)
+		floorBounds = keepFloorBounds(),
+		courtyard = {
+			min = rel(-CURTAIN + 2, 0, -CURTAIN + 2),
+			max = rel(CURTAIN - 2, SkyCastle.FLOOR_Y[2], CURTAIN - 2),
+		},
+		gate = rel(0, 0, CURTAIN),
 		arenaCentre = throne.arenaCentre,
 		-- StoryContent letter anchors built here (QuestSystem.registerLetters)
 		letterAnchors = {

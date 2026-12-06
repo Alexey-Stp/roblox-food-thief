@@ -142,6 +142,24 @@ local KEY_HUNT = {
     },
 }
 
+-- A unique step that comes up after another one
+local EARLY_BEACONS = {
+    {
+        id = "warm_up",
+        title = "Warm Up",
+        text = "Steal once.",
+        trigger = { kind = "steal" },
+        reward = { money = 5 },
+    },
+    {
+        id = "light_beacons",
+        title = "Light the Beacons",
+        text = "Light two beacons.",
+        trigger = { kind = "beacon", count = 2, unique = true },
+        reward = { money = 40 },
+    },
+}
+
 local BEACONS = {
     {
         id = "light_beacons",
@@ -363,6 +381,44 @@ describe("QuestSystem", function()
     -- Steps already proven (doneIfFlag)
     -- -----------------------------------------------------------------------
     describe("steps the player already did", function()
+        it("remembers a beacon lit before its step comes up", function()
+            local env = setup(EARLY_BEACONS)
+            local player = join(611)
+            event(env, player, "beacon", "west_tower")
+            assert.equals(0, stat(player, "Money"))
+
+            steal(env, player)
+            local update = lastUpdate(env)
+            assert.equals("light_beacons", update.step.id)
+            assert.equals(1, update.step.progress)
+
+            event(env, player, "beacon", "east_tower")
+            assert.equals(45, stat(player, "Money"))
+        end)
+
+        it("completes a unique step at once when all of it was done early", function()
+            local env = setup(EARLY_BEACONS)
+            local player = join(612)
+            event(env, player, "beacon", "west_tower")
+            event(env, player, "beacon", "east_tower")
+            steal(env, player)
+
+            assert.is_true(env.GameSystems.hasStoryFlag(player, "light_beacons"))
+            assert.equals(45, stat(player, "Money"))
+            assert.is_nil(lastUpdate(env).step)
+        end)
+
+        it("counts a Sky Elevator ride taken before the ride quest", function()
+            local env = setup()
+            local rode = env.StoryContent.FLAGS.RODE_SKY_ELEVATOR
+            local player = join(613, { story = { "first_steal", rode } })
+            event(env, player, "sell")
+
+            assert.is_true(env.GameSystems.hasStoryFlag(player, "ride_elevator"))
+            assert.equals(30 + 50, stat(player, "Money"))
+            assert.equals("meet_keeper", lastUpdate(env).step.id)
+        end)
+
         it("completes the next step at once when its flag is already earned", function()
             local env = setup(KEY_HUNT)
             local player = join(601, { story = { "key:library" } })

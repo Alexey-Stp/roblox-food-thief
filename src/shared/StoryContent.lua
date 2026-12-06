@@ -36,12 +36,14 @@ StoryContent.CHRISTMAS_CARD = {
 --   id     : only this specific thing counts (e.g. visit "sky_castle")
 --   count  : how many times (default 1)
 --   unique : count different ids only (e.g. 3 different beacons); progress
---            is saved, so it survives leaving the game
+--            is saved, so it survives leaving the game, and it counts even
+--            before the step comes up (a beacon lit early is remembered)
 -- reward = { money, score }
 -- veteranSkip : players who already stole food before quests existed skip it
 -- completeDialogue : DIALOGUE key shown when the step is done
--- doneIfFlag : a story flag that already proves the step (an item picked up
---              before the step came up); the step completes as soon as it is current
+-- doneIfFlag : a story flag that already proves the step (one of FLAGS, set
+--              by the world even before the step came up); the step
+--              completes as soon as it is current
 -- -------------------------------------------------------------------------
 StoryContent.TRIGGER_KINDS = {
 	steal = true, -- stole food from a hotel table (FoodSystem)
@@ -56,6 +58,16 @@ StoryContent.TRIGGER_KINDS = {
 	boss = true, -- defeated the boss (id = boss)
 	treasure = true, -- opened the treasure (id = treasure)
 }
+
+-- Story flags the world sets as things happen, whatever the current quest
+-- step. They use the "kind:id" shape of quest events, so they never clash
+-- with a step id (step ids have no ':'). Saved ids: never rename one.
+local FLAGS = {
+	RODE_SKY_ELEVATOR = "ride:sky_elevator", -- reached the castle in the Sky Elevator
+	LIBRARY_KEY = "item:library_key", -- picked up the library key
+	BOSS_DEFEATED = "boss:shadow_knight", -- helped defeat the Shadow Knight (Phase 4)
+}
+StoryContent.FLAGS = FLAGS
 
 StoryContent.QUESTS = {
 	{
@@ -79,6 +91,7 @@ StoryContent.QUESTS = {
 		title = "Up, Up and Away!",
 		text = "Find the glass Sky Elevator behind the hotel and ride it all the way up to the castle in the clouds.",
 		trigger = { kind = "ride", id = "sky_elevator" },
+		doneIfFlag = FLAGS.RODE_SKY_ELEVATOR, -- rode up before this step came up
 		reward = { money = 50, score = 50 },
 		completeDialogue = "castle_arrival",
 	},
@@ -103,7 +116,7 @@ StoryContent.QUESTS = {
 		title = "The Lost Library Key",
 		text = "The Keeper lost his library key in the castle yard. Look inside the old storeroom: you may need your bat to move the crates!",
 		trigger = { kind = "item", id = "library_key" },
-		doneIfFlag = "key:library", -- picked up earlier: done as soon as the step comes up
+		doneIfFlag = FLAGS.LIBRARY_KEY, -- picked up earlier: done as soon as the step comes up
 		reward = { money = 60, score = 60 },
 		completeDialogue = "keeper_library",
 	},

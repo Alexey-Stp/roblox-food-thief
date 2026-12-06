@@ -221,12 +221,33 @@ describe("SkyCastle", function()
 			assert.equals(env.refs.floors[3], stops[3].y)
 		end)
 
+		it("returns walkable bounds for each keep floor and the yard", function()
+			local env = build()
+			local refs = env.refs
+			assert.equals(3, #refs.floorBounds)
+			for i, box in ipairs(refs.floorBounds) do
+				assert.equals(refs.floors[i], box.min.Y, "floor " .. i)
+				assert.is_true(box.max.X > box.min.X and box.max.Y > box.min.Y and box.max.Z > box.min.Z)
+			end
+			local function inside(box, pos)
+				return pos.X >= box.min.X and pos.X <= box.max.X and pos.Z >= box.min.Z and pos.Z <= box.max.Z
+			end
+			local keeper = env.model:FindFirstChild("CastleKeeper"):FindFirstChild("Robe").Position
+			assert.is_true(inside(refs.floorBounds[1], keeper), "the Keeper stands in the Great Hall")
+			assert.is_true(inside(refs.courtyard, refs.gate - Vector3.new(0, 0, 4)), "just inside the gate")
+			assert.is_false(inside(refs.floorBounds[1], refs.gate))
+		end)
+
 		it("reports a ride to the top for every rider", function()
 			local env = build()
 			local e = env.Config.SKY_ELEVATOR_POS
 			local rider = makePlayer(Vector3.new(e.X, 3, e.Z))
-			makePlayer(Vector3.new(e.X + 40, 3, e.Z)) -- waiting outside
+			local waiting = makePlayer(Vector3.new(e.X + 40, 3, e.Z))
 			env.refs.elevator.moveTo(2)
+
+			local rode = env.StoryContent.FLAGS.RODE_SKY_ELEVATOR
+			assert.is_true(env.flags[rider][rode], "remembered for the Sky Portal")
+			assert.is_nil(env.flags[waiting])
 
 			local rides = questEvents(env, "ride")
 			assert.equals(1, #rides)
@@ -242,7 +263,7 @@ describe("SkyCastle", function()
 			assert.is_false(teleported(player))
 			assert.is_true(hasNote(env, "Sky Portal"))
 
-			env.flags[player] = { ride_elevator = true }
+			env.flags[player] = { [env.StoryContent.FLAGS.RODE_SKY_ELEVATOR] = true }
 			pad.Touched:_fire(hrp)
 			assert.is_true(teleported(player))
 		end)
@@ -266,7 +287,7 @@ describe("SkyCastle", function()
 			assert.is_false(teleported(player))
 			assert.is_true(hasNote(env, "library key"))
 
-			env.flags[player] = { ["key:library"] = true }
+			env.flags[player] = { [env.StoryContent.FLAGS.LIBRARY_KEY] = true }
 			env.refs.doors.library.Triggered:_fire(player)
 			assert.is_true(teleported(player))
 			assert.equals("library_secret", questEvents(env, "visit")[1].id)
@@ -278,7 +299,7 @@ describe("SkyCastle", function()
 			env.refs.doors.treasure.Triggered:_fire(player)
 			assert.is_false(teleported(player))
 
-			env.flags[player] = { defeat_boss = true }
+			env.flags[player] = { [env.StoryContent.FLAGS.BOSS_DEFEATED] = true }
 			env.refs.doors.treasure.Triggered:_fire(player)
 			assert.is_true(teleported(player))
 		end)
@@ -298,7 +319,7 @@ describe("SkyCastle", function()
 			env.refs.keyPrompt.Triggered:_fire(player)
 			env.refs.keyPrompt.Triggered:_fire(player)
 
-			assert.is_true(env.flags[player]["key:library"])
+			assert.is_true(env.flags[player][env.StoryContent.FLAGS.LIBRARY_KEY])
 			assert.is_true(hasNote(env, "found the library key"))
 			assert.is_true(hasNote(env, "already have"))
 			local items = questEvents(env, "item")
