@@ -10,8 +10,8 @@ PvE heist game on Roblox. Players sneak into the Grand Hotel, steal food from 3 
 ## Gameplay Loop
 
 1. Enter the hotel → steal food from tables (press **E**)
-2. Evade floor creatures (Wolves → Bears → Occultists) and **Hunter Guards** (blue-uniform NPCs)
-3. Fight back with the **Bat** (always in your backpack) — knock out guards and creatures (they respawn later)
+2. Evade floor creatures (Wolves → Bears → Occultists) and **Hunter Guards** (blue-uniform NPCs). Creatures see you only in line of sight, or hear you within 12 studs; lose them behind a wall and they search where they last saw you
+3. Fight back with the **Bat** (always in your backpack) — knock out guards and creatures (they respawn later). Creatures show a health bar and pay everyone who helped defeat them
 4. Return to base → sell food at the Market Stall for Money
 5. Store food in your personal **Fridge** (levels 1–10, saved between sessions) to boost its sell value before cashing out
 6. Give food to teammates (**F** key near a player) or drop it (**G** key) for coordination
@@ -46,6 +46,14 @@ PvE heist game on Roblox. Players sneak into the Grand Hotel, steal food from 3 
 
 Use the lift platforms (press **E** on the lift) or the exterior staircase (east wall) to travel between floors.
 
+### Fighting creatures
+
+- **Watch for the "!"**: before a creature attacks it stops, its eyes flare and a red **!** appears over its head. Step out of reach or behind a wall before it strikes and the attack misses.
+- **A landed attack** costs HP (wolf 10, bear 15, occultist 20), pushes you back and knocks **one** food item out of your hands. The food lands behind you with its price intact, so you can pick it back up.
+- **Hit first**: a bat hit stuns a creature for a moment and cancels a wind-up. Hitting a creature makes it come after you, food or not.
+- **Rewards**: when a creature is defeated, everyone who hit it in the last 10 seconds gets the full reward (see Scoring). Only hits from inside the creature's own area count.
+- **Safe spots**: creatures leave you alone next to Pip's letters and the Christmas Mystery's animals, and while a dialogue or a letter is open (a few seconds, at most once every 20 s). Hunter Guards respect the reading time too.
+
 ## Scoring & Economy
 
 | Action                          | Reward                            |
@@ -61,6 +69,7 @@ Use the lift platforms (press **E** on the lift) or the exterior staircase (east
 | Finish a quest step             | Money + Score (set per step in `StoryContent.QUESTS`) |
 | Find one of Pip's letters       | +$15, +25 Score (first time only) |
 | Open the Sky Castle carpet chest | +$50 and a Flying Carpet (once every 30 s per player) |
+| Defeat a wolf / bear / occultist | +$10 / $20 / $35 and +5 / 10 / 15 Score, for everyone who hit it in the last 10 s |
 
 You can carry at most 25 food items. The shop won't charge you once you're at the speed / jump cap (`Config.MAX_WALK_SPEED` / `MAX_JUMP_POWER`). Food from the **Food Multiplier** can't be multiplied again.
 
@@ -89,7 +98,7 @@ src/
 │       ├── GameSystems.lua         leaderboard, money, DataStore persistence
 │       ├── RestaurantBuilder.lua   hotel construction (floors, lifts, doors, exterior staircase)
 │       ├── FoodSystem.lua          food spawning & E-key pickup
-│       ├── EnemyAI.lua             wolf / bear / occultist patrol + chase AI
+│       ├── EnemyAI.lua             creature kinds: sight, search, telegraphed attacks, rewards
 │       ├── BaseBuilder.lua         safe base, fridges, shop, sell stand
 │       ├── DayNight.lua            day/night cycle & lighting
 │       ├── BatCombat.lua           server-validated bat PvP weapon
@@ -105,9 +114,11 @@ src/
 │       ├── ChristmasDecor.lua      seasonal tree, presents, snowmen, lights (Config.SEASONAL_THEME)
 │       ├── QuestSystem.lua         Castle Keeper quest chain + Pip's hidden letters
 │       ├── LiftUtil.lua            multi-stop glass elevator builder
+│       ├── NpcUtil.lua             NPC helpers: fair damage, safe spots, line of sight, paths
 │       └── ToolUtil.lua            food-tool factory, IsFood checks, teleports
 ├── client/
 │   ├── Effects.client.lua          hit flash, sparkle FX, bat hit sound
+│   ├── CreatureFX.client.lua       creature wind-up "!", strike flash, hit sparks (local only)
 │   ├── FlyingCarpetClient.client.lua  carpet flight input (WASD + Space/Shift)
 │   ├── FridgeClient.client.lua     per-player fridge display, give/drop keys
 │   ├── Hud.client.lua              heads-up display + notification toasts
