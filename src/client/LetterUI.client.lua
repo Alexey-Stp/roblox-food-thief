@@ -226,15 +226,44 @@ listTitle.TextSize = 26
 listTitle.TextColor3 = BERRY
 listTitle.Parent = listFrame
 
+-- The rows scroll, so the tabs, hint and Close button fit on short screens
+local ROW_HEIGHT = 32
+local ROW_GAP = 6
+local ROWS_HEIGHT = #StoryContent.LETTERS * (ROW_HEIGHT + ROW_GAP) - ROW_GAP
+local FIXED_HEIGHT = 250 -- tabs, title, hint, Close, padding and the top bar inset
+
+local rowList = Instance.new("ScrollingFrame")
+rowList.Name = "Rows"
+rowList.LayoutOrder = 1
+rowList.Size = UDim2.new(1, 0, 0, ROWS_HEIGHT)
+rowList.CanvasSize = UDim2.new(0, 0, 0, 0)
+rowList.AutomaticCanvasSize = Enum.AutomaticSize.Y
+rowList.ScrollBarThickness = 6
+rowList.ScrollBarImageColor3 = Color3.fromRGB(150, 105, 60)
+rowList.BackgroundTransparency = 1
+rowList.BorderSizePixel = 0
+rowList.Parent = listFrame
+
+local rowLayout = Instance.new("UIListLayout")
+rowLayout.SortOrder = Enum.SortOrder.LayoutOrder
+rowLayout.Padding = UDim.new(0, ROW_GAP)
+rowLayout.Parent = rowList
+
+local function fitRows()
+	local camera = workspace.CurrentCamera
+	local screenHeight = camera and camera.ViewportSize.Y or 0
+	rowList.Size = UDim2.new(1, 0, 0, math.clamp(screenHeight - FIXED_HEIGHT, ROW_HEIGHT * 2, ROWS_HEIGHT))
+end
+
 local rows = {} -- [n] = TextButton
 
 local openLetter -- forward declaration (rows open letters)
 
 for n, letter in ipairs(StoryContent.LETTERS) do
-	local row = button(listFrame, "", Color3.fromRGB(235, 220, 185))
+	local row = button(rowList, "", Color3.fromRGB(235, 220, 185))
 	row.Name = "Letter_" .. n
 	row.LayoutOrder = n
-	row.Size = UDim2.new(1, 0, 0, 32)
+	row.Size = UDim2.new(1, -8, 0, ROW_HEIGHT) -- room for the scroll bar
 	row.TextSize = 16
 	row.TextXAlignment = Enum.TextXAlignment.Left
 	row.TextColor3 = INK
@@ -390,6 +419,7 @@ showTab = function(tab)
 	else
 		mysteryPage.frame.Visible = false
 		refreshList()
+		fitRows()
 		listFrame.Visible = true
 		if not wasOpen then
 			popIn(listScale)
@@ -428,13 +458,28 @@ end)
 -- -------------------------------------------------------------------------
 -- Letter scrolls in the world: mark the ones this player has read
 -- -------------------------------------------------------------------------
+local waitingForPrompt = {} -- [part] = true while a listener waits for its prompt
+
 local function markLetterPart(part)
 	local letterId = part:GetAttribute("LetterId")
 	if not found[letterId] then
 		return
 	end
 	local prompt = part:FindFirstChild("LetterPrompt")
-	if prompt and prompt:IsA("ProximityPrompt") then
+	if not prompt then
+		-- The prompt can replicate after the tagged part: mark it when it arrives
+		if not waitingForPrompt[part] then
+			waitingForPrompt[part] = true
+			local connection
+			connection = part.ChildAdded:Connect(function(child)
+				if child.Name == "LetterPrompt" then
+					connection:Disconnect()
+					waitingForPrompt[part] = nil
+					markLetterPart(part)
+				end
+			end)
+		end
+	elseif prompt:IsA("ProximityPrompt") then
 		prompt.ActionText = "Read again"
 		prompt.ObjectText = ("Letter #%d (read ✓)"):format(part:GetAttribute("LetterNumber") or 0)
 	end
@@ -450,13 +495,7 @@ local function markAllLetterParts()
 	end
 end
 
-CollectionService:GetInstanceAddedSignal(LETTER_TAG):Connect(function(part)
-	-- The prompt can replicate just after the tagged part
-	task.spawn(function()
-		part:WaitForChild("LetterPrompt", 5)
-		markLetterPart(part)
-	end)
-end)
+CollectionService:GetInstanceAddedSignal(LETTER_TAG):Connect(markLetterPart)
 
 -- -------------------------------------------------------------------------
 -- Server events
