@@ -22,6 +22,34 @@ end
 
 -- Builds a fresh server. opts.themeOff = no seasonal theme;
 -- opts.decor = build ChristmasDecor first (the tree, presents and card).
+-- Starts recording: every FireClient in env.sent[name] as { player, payload },
+-- every FireAllClients in env.broadcasts (the mystery must never broadcast)
+local function recordSends(env)
+    env.sent = { ShowDialogue = {}, MysteryUpdate = {}, PlayFinale = {}, Notify = {} }
+    env.broadcasts = {}
+    for name in pairs(env.sent) do
+        env.RemoteEvents[name].FireClient = function(_self, player, payload)
+            table.insert(env.sent[name], { player = player, payload = payload })
+        end
+        env.RemoteEvents[name].FireAllClients = function(_self, payload)
+            table.insert(env.broadcasts, { name = name, payload = payload })
+        end
+    end
+end
+
+-- Every recorded targeted send went to player; returns how many there were
+local function allSentTo(env, player)
+    local count = 0
+    for name, list in pairs(env.sent) do
+        for _, entry in ipairs(list) do
+            count = count + 1
+            assert.equals(player, entry.player, name .. " went to someone else")
+        end
+    end
+    assert.same({}, env.broadcasts, "nothing is broadcast")
+    return count
+end
+
 local function setup(opts)
     opts = opts or {}
     resetServices()
@@ -47,13 +75,8 @@ local function setup(opts)
         RemoteEvents = RemoteEvents,
         GameSystems = GameSystems,
         ChristmasMystery = ChristmasMystery,
-        sent = { ShowDialogue = {}, MysteryUpdate = {}, PlayFinale = {}, Notify = {} },
     }
-    for name in pairs(env.sent) do
-        RemoteEvents[name].FireClient = function(_self, player, payload)
-            table.insert(env.sent[name], { player = player, payload = payload })
-        end
-    end
+    recordSends(env)
 
     GameSystems.init(Config)
     env.quest = {
@@ -529,22 +552,17 @@ describe("ChristmasMystery", function()
             local env = setup()
             local agata = join(217, "AgataPlay45")
             join(218, "Bob")
-            env.sent = { ShowDialogue = {}, MysteryUpdate = {}, PlayFinale = {}, Notify = {} }
-            for name in pairs(env.sent) do
-                env.RemoteEvents[name].FireClient = function(_self, player, payload)
-                    table.insert(env.sent[name], { player = player, payload = payload })
-                end
-            end
-            talk(env, agata, "dog")
-            talk(env, agata, "dog")
-            local count = 0
-            for _, list in pairs(env.sent) do
-                for _, entry in ipairs(list) do
-                    count = count + 1
-                    assert.equals(agata, entry.player)
-                end
-            end
-            assert.is_true(count >= 3)
+
+            recordSends(env)
+            talk(env, agata, "dog") -- first visit: the clue
+            assert.is_true(allSentTo(env, agata) >= 3)
+            assert.equals(1, #env.sent.ShowDialogue)
+
+            recordSends(env)
+            talk(env, agata, "dog") -- repeat visit: greeted again by name
+            allSentTo(env, agata)
+            assert.equals(1, #env.sent.ShowDialogue)
+            assert.equals(env.M.greetings.againChild, last(env, "ShowDialogue").lines[1])
         end)
 
         it("sends clues read-only after the season", function()
@@ -622,15 +640,6 @@ describe("ChristmasMystery", function()
 
         local function allClues(env, player)
             flag(env, player, "dog", "snowman", "cat", "bunny", "owl", "reindeer")
-        end
-
-        local function resetSent(env)
-            env.sent = { ShowDialogue = {}, MysteryUpdate = {}, PlayFinale = {}, Notify = {} }
-            for name in pairs(env.sent) do
-                env.RemoteEvents[name].FireClient = function(_self, player, payload)
-                    table.insert(env.sent[name], { player = player, payload = payload })
-                end
-            end
         end
 
         it("refuses before all clues are found", function()
@@ -859,16 +868,9 @@ describe("ChristmasMystery", function()
             local agata = join(312, "AgataPlay45")
             join(313, "Bob")
             allClues(env, agata)
-            resetSent(env)
+            recordSends(env)
             open(env, agata)
-            local count = 0
-            for _, list in pairs(env.sent) do
-                for _, entry in ipairs(list) do
-                    count = count + 1
-                    assert.equals(agata, entry.player)
-                end
-            end
-            assert.is_true(count >= 3)
+            assert.is_true(allSentTo(env, agata) >= 3)
         end)
     end)
 end)

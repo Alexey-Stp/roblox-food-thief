@@ -229,6 +229,7 @@ describe("StoryContent", function()
             local M = load().MYSTERY
             local known, times = {}, {}
             for _, suspect in ipairs(M.suspects) do
+                assert.is_nil(known[suspect.id], "two suspects share the id " .. tostring(suspect.id))
                 known[suspect.id] = true
                 times[suspect.id] = 0
             end

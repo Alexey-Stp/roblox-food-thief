@@ -301,8 +301,10 @@ describe("Config", function()
                 local spot = Config.MYSTERY_SPOTS[id]
                 assert.not_nil(spot, id)
                 assert.not_nil(spot.pos.X, id)
+                -- Facing straight along X or Z: MysteryModels sizes parts for a cardinal face
+                local x, z = math.abs(spot.face.X), math.abs(spot.face.Z)
                 assert.equals(0, spot.face.Y, id)
-                assert.is_true(math.abs(spot.face.Magnitude - 1) < 0.01, id)
+                assert.is_true((x == 1 and z == 0) or (x == 0 and z == 1), id .. " faces a diagonal")
             end
         end)
 
@@ -333,8 +335,10 @@ describe("Config", function()
             end
         end)
 
-        it("starts with no child UserIds and pays one public finale reward", function()
-            assert.equals(0, #Config.MYSTERY_CHILD_USER_IDS)
+        it("lists child UserIds as positive whole numbers and pays one public finale reward", function()
+            for _, userId in ipairs(Config.MYSTERY_CHILD_USER_IDS) do
+                assert.is_true(type(userId) == "number" and userId > 0 and userId % 1 == 0, tostring(userId))
+            end
             assert.same({ money = 20, score = 25 }, Config.MYSTERY_CLUE_REWARD)
             assert.is_true(Config.MYSTERY_FINALE_REWARD.money > 0)
             assert.is_nil(Config.MYSTERY_CHILD_REWARD, "one public reward for everyone")

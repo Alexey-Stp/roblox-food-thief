@@ -106,7 +106,7 @@ describe("MysteryRules", function()
             },
             clues = {
                 { id = "a", evidence = "small", rulesOut = "elf" },
-                { id = "b", evidence = "wings" },
+                { id = "b", evidence = "wings", rulesOut = "ghost" },
             },
         }
 
@@ -115,8 +115,9 @@ describe("MysteryRules", function()
             assert.equals("elf", board.suspects[1].id)
             assert.equals("Elf", board.suspects[1].name)
             assert.is_true(board.suspects[1].ruledOut)
-            assert.is_false(board.suspects[2].ruledOut)
+            assert.is_false(board.suspects[2].ruledOut, "b isn't found, so Ghost is still a suspect")
             assert.same({ "small" }, board.evidence)
+            assert.is_true(R.board(mystery, { a = true, b = true }).suspects[2].ruledOut)
         end)
 
         it("lists evidence in story order", function()
