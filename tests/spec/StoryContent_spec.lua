@@ -88,11 +88,9 @@ describe("StoryContent", function()
             end
         end)
 
-        it("pays non-negative rewards", function()
+        it("leaves reward tuning to Config.QUEST_REWARDS", function()
             for _, step in ipairs(load().QUESTS) do
-                local reward = step.reward or {}
-                assert.is_true((reward.money or 0) >= 0, step.id)
-                assert.is_true((reward.score or 0) >= 0, step.id)
+                assert.is_nil(step.reward, step.id)
             end
         end)
     end)
@@ -147,10 +145,8 @@ describe("StoryContent", function()
             assert.truthy(string.find(S.LETTERS[1].body, S.CHILD_NAME, 1, true))
         end)
 
-        it("pays a small reward for each letter", function()
-            local reward = load().LETTER_REWARD
-            assert.is_true(reward.money > 0)
-            assert.is_true(reward.score > 0)
+        it("leaves the letter reward to Config.LETTER_REWARD", function()
+            assert.is_nil(load().LETTER_REWARD)
         end)
     end)
 

@@ -18,7 +18,12 @@ local function setup(quests)
     fresh("src.shared.BuildUtil")
     local StoryContent = fresh("src.shared.StoryContent")
     if quests then
+        -- Test chains keep each reward next to its step; the game keeps them in Config
         StoryContent.QUESTS = quests
+        Config.QUEST_REWARDS = {}
+        for _, step in ipairs(quests) do
+            Config.QUEST_REWARDS[step.id] = step.reward
+        end
     end
     local RemoteEvents = fresh("src.shared.RemoteEvents")
     local GameSystems = fresh("src.server.modules.GameSystems")
@@ -665,8 +670,8 @@ describe("QuestSystem", function()
             local prompt = part:FindFirstChild("LetterPrompt")
 
             prompt.Triggered:_fire(player)
-            assert.equals(env.StoryContent.LETTER_REWARD.money, stat(player, "Money"))
-            assert.equals(env.StoryContent.LETTER_REWARD.score, stat(player, "Score"))
+            assert.equals(env.Config.LETTER_REWARD.money, stat(player, "Money"))
+            assert.equals(env.Config.LETTER_REWARD.score, stat(player, "Score"))
             assert.is_true(hasNote(env, "letter #1"))
             assert.same({ "letter_1" }, env.letters)
             local update = lastUpdate(env)
@@ -674,13 +679,13 @@ describe("QuestSystem", function()
             assert.same({ "letter_1" }, update.letters.ids)
 
             prompt.Triggered:_fire(player)
-            assert.equals(env.StoryContent.LETTER_REWARD.money, stat(player, "Money"), "no second reward")
+            assert.equals(env.Config.LETTER_REWARD.money, stat(player, "Money"), "no second reward")
             assert.same({ "letter_1", "letter_1" }, env.letters, "re-reading opens it again")
         end)
 
         it("does not open or pay a letter before the player's progress has loaded", function()
             local env = setup()
-            assert.is_true(env.StoryContent.LETTER_REWARD.money > 0)
+            assert.is_true(env.Config.LETTER_REWARD.money > 0)
             store()._data["712"] = { letters = { "letter_1" } }
             local player = makePlayer(712)
             local realGet = store().GetAsync
@@ -725,7 +730,7 @@ describe("QuestSystem", function()
             part:FindFirstChild("LetterPrompt").Triggered:_fire(player)
 
             assert.is_true(env.GameSystems.hasStoryFlag(player, "read_pip"))
-            assert.equals(env.StoryContent.LETTER_REWARD.money + 5, stat(player, "Money"))
+            assert.equals(env.Config.LETTER_REWARD.money + 5, stat(player, "Money"))
         end)
 
         it("returns nil for an unknown letter id", function()

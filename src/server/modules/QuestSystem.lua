@@ -178,8 +178,9 @@ local function completeStep(player, step)
 	if not GameSystems.addStoryFlag(player, step.id) then
 		return
 	end
-	GameSystems.payReward(player, step.reward)
-	local money = step.reward and step.reward.money
+	local reward = Config.QUEST_REWARDS[step.id]
+	GameSystems.payReward(player, reward)
+	local money = reward and reward.money
 	notify(player, "✅ Quest complete: " .. step.title .. (money and (" (+$" .. money .. ")") or ""))
 	if step.completeDialogue then
 		QuestSystem.showDialogue(player, step.completeDialogue, true)
@@ -276,7 +277,7 @@ function QuestSystem.readLetter(player, letterId, position)
 		return
 	end
 	if GameSystems.recordLetterFound(player, letterId) then
-		GameSystems.payReward(player, StoryContent.LETTER_REWARD)
+		GameSystems.payReward(player, Config.LETTER_REWARD)
 		local letters = lettersPayload(player)
 		notify(player, ("✉ You found Pip's letter #%d! (%d/%d)"):format(info.number, letters.found, letters.total))
 		if position then

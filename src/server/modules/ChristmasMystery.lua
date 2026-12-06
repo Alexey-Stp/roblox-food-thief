@@ -258,7 +258,6 @@ end
 -- The Christmas Eve present, Pip's finale and the keepsake
 -- -------------------------------------------------------------------------
 
-local GIFT_FOOD = "Gingerbread" -- everyone but the child also gets one
 local SPARKLE_NAME = "MysteryStarSparkle"
 
 -- Makes sure a player who earned the keepsake has exactly one sparkle on
@@ -291,7 +290,7 @@ function ChristmasMystery.applyKeepsake(player, character)
 end
 
 local function giveGiftFood(player)
-	local foodType = ToolUtil.findFoodType(Config.FOOD_TYPES, GIFT_FOOD)
+	local foodType = ToolUtil.findFoodType(Config.FOOD_TYPES, Config.MYSTERY_GIFT_FOOD)
 	if not foodType then
 		return
 	end

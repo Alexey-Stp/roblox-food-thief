@@ -420,9 +420,10 @@ Config.MYSTERY_FINALE_AT = 1798066800 -- Unix time (UTC)
 Config.MYSTERY_UTC_OFFSET_HOURS = 1 -- "sleeps" are counted at her midnight
 Config.MYSTERY_CHILD_USER_IDS = {} -- safety net: her username already contains CHILD_NAME
 Config.MYSTERY_CLUE_REWARD = { money = 20, score = 25 } -- each clue, once
--- Everyone who solves it, the child included (plus a Gingerbread). One value for
--- all: leaderstats are public, so a bigger reward would single her out.
+-- Everyone who solves it, the child included (plus MYSTERY_GIFT_FOOD). One value
+-- for all: leaderstats are public, so a bigger reward would single her out.
 Config.MYSTERY_FINALE_REWARD = { money = 500, score = 500 }
+Config.MYSTERY_GIFT_FOOD = "Gingerbread" -- a giftOnly FOOD_TYPES name; money instead when hands are full
 Config.MYSTERY_TALK_COOLDOWN = 2 -- seconds between talks (and present opens) per player
 -- Where the animals, the Mystery Present and the countdown sign stand.
 -- pos = base of the model, face = the way it looks (horizontal unit vector).
@@ -438,8 +439,19 @@ Config.MYSTERY_SPOTS = {
 }
 
 -- -------------------------------------------------------------------------
--- Pip's letters (text in StoryContent; QuestSystem places them)
+-- Quests and Pip's letters (text in StoryContent; QuestSystem pays and places)
 -- -------------------------------------------------------------------------
+-- Reward for finishing each step, by StoryContent.QUESTS step id
+Config.QUEST_REWARDS = {
+	first_steal = { money = 20, score = 20 },
+	first_sell = { money = 30, score = 30 },
+	ride_elevator = { money = 50, score = 50 },
+	meet_keeper = { money = 25, score = 25 },
+	light_beacons = { money = 75, score = 75 },
+	find_key = { money = 60, score = 60 },
+	clear_castle = { money = 100, score = 100 },
+}
+Config.LETTER_REWARD = { money = 15, score = 25 } -- the first time each letter is read
 -- Letter 1 hangs on the Christmas card; without the theme it floats here, at the base
 Config.LETTER_1_FALLBACK_POS = Vector3.new(474, 4, 20)
 

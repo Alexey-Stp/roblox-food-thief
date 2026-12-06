@@ -333,12 +333,46 @@ describe("Config", function()
             end
         end)
 
-        it("starts with no child UserIds, and pays the child more", function()
+        it("starts with no child UserIds and pays one public finale reward", function()
             assert.equals(0, #Config.MYSTERY_CHILD_USER_IDS)
             assert.same({ money = 20, score = 25 }, Config.MYSTERY_CLUE_REWARD)
             assert.is_true(Config.MYSTERY_FINALE_REWARD.money > 0)
             assert.is_nil(Config.MYSTERY_CHILD_REWARD, "one public reward for everyone")
             assert.is_true(Config.MYSTERY_TALK_COOLDOWN > 0)
+        end)
+    end)
+
+    describe("story rewards", function()
+        local StoryContent = require("src.shared.StoryContent")
+
+        it("pays every quest step, and only quest steps", function()
+            local ids = {}
+            for _, step in ipairs(StoryContent.QUESTS) do
+                ids[step.id] = true
+                local reward = Config.QUEST_REWARDS[step.id]
+                assert.is_table(reward, step.id)
+                assert.is_true(reward.money > 0, step.id)
+                assert.is_true(reward.score > 0, step.id)
+            end
+            for id in pairs(Config.QUEST_REWARDS) do
+                assert.is_true(ids[id] == true, "no quest step called " .. id)
+            end
+        end)
+
+        it("pays a small reward for each of Pip's letters", function()
+            assert.is_true(Config.LETTER_REWARD.money > 0)
+            assert.is_true(Config.LETTER_REWARD.score > 0)
+        end)
+
+        it("gives a gift-only treat at the mystery finale", function()
+            local found
+            for _, ft in ipairs(Config.FOOD_TYPES) do
+                if ft.name == Config.MYSTERY_GIFT_FOOD then
+                    found = ft
+                end
+            end
+            assert.is_table(found, "no food type called " .. tostring(Config.MYSTERY_GIFT_FOOD))
+            assert.is_true(found.giftOnly)
         end)
     end)
 

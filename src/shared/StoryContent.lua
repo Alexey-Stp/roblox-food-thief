@@ -39,7 +39,7 @@ StoryContent.CHRISTMAS_CARD = {
 --   unique : count different ids only (e.g. 3 different beacons); progress
 --            is saved, so it survives leaving the game, and it counts even
 --            before the step comes up (a beacon lit early is remembered)
--- reward = { money, score }
+-- (rewards are tuning: Config.QUEST_REWARDS[id])
 -- tip    : one line in the Keeper's voice; the mystery's animals pass it on
 -- veteranSkip : players who already stole food before quests existed skip it
 -- completeDialogue : DIALOGUE key shown when the step is done
@@ -78,7 +78,6 @@ StoryContent.QUESTS = {
 		text = "Sneak into the Grand Hotel and grab food from a table (press E). Watch out for the wolves!",
 		tip = "Sneak into the Grand Hotel and grab food from a table!",
 		trigger = { kind = "steal" },
-		reward = { money = 20, score = 20 },
 		veteranSkip = true,
 	},
 	{
@@ -87,7 +86,6 @@ StoryContent.QUESTS = {
 		text = "Run back to your base and sell your food at the yellow Market Stall.",
 		tip = "Sell your food at the yellow Market Stall at your base.",
 		trigger = { kind = "sell" },
-		reward = { money = 30, score = 30 },
 		veteranSkip = true,
 	},
 	{
@@ -97,7 +95,6 @@ StoryContent.QUESTS = {
 		tip = "Ride the glass Sky Elevator behind the hotel up to my castle.",
 		trigger = { kind = "ride", id = "sky_elevator" },
 		doneIfFlag = FLAGS.RODE_SKY_ELEVATOR, -- rode up before this step came up
-		reward = { money = 50, score = 50 },
 		completeDialogue = "castle_arrival",
 	},
 	{
@@ -106,7 +103,6 @@ StoryContent.QUESTS = {
 		text = "Walk through the castle gate and find the Castle Keeper in the Great Hall. Say hello (press E)!",
 		tip = "Come and say hello to me in the castle's Great Hall.",
 		trigger = { kind = "talk", id = "keeper" },
-		reward = { money = 25, score = 25 },
 		completeDialogue = "keeper_beacons",
 	},
 	{
@@ -115,7 +111,6 @@ StoryContent.QUESTS = {
 		text = "Ride the lifts to the top of the castle's three towers and light every beacon.",
 		tip = "Light the beacons on top of the castle's three towers.",
 		trigger = { kind = "beacon", count = 3, unique = true },
-		reward = { money = 75, score = 75 },
 		completeDialogue = "keeper_key",
 	},
 	{
@@ -125,7 +120,6 @@ StoryContent.QUESTS = {
 		tip = "My library key is in the old storeroom. Your bat can move the crates!",
 		trigger = { kind = "item", id = "library_key" },
 		doneIfFlag = FLAGS.LIBRARY_KEY, -- picked up earlier: done as soon as the step comes up
-		reward = { money = 60, score = 60 },
 		completeDialogue = "keeper_library",
 	},
 	{
@@ -134,7 +128,6 @@ StoryContent.QUESTS = {
 		text = "Knights, ghosts and bats have moved into the Sky Castle. Defeat 5 of them in the courtyard, the library, the gallery or around the towers.",
 		tip = "Knights, ghosts and bats are making a mess of my castle. Chase five of them out!",
 		trigger = { kind = "defeated", id = "castle", count = 5 },
-		reward = { money = 100, score = 100 },
 		completeDialogue = "keeper_castle_clear",
 	},
 }
@@ -242,7 +235,6 @@ StoryContent.DIALOGUE = {
 -- world (placed by the module that builds that spot). Each letter's riddle
 -- points to the next one.
 -- -------------------------------------------------------------------------
-StoryContent.LETTER_REWARD = { money = 15, score = 25 }
 StoryContent.LETTER_SIGNATURE = "Your friend, " .. StoryContent.PIP_NAME .. " the cloud dragon"
 
 local NAME = StoryContent.CHILD_NAME
