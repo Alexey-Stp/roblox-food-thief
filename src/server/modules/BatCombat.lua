@@ -4,7 +4,7 @@
 -- performs its own spatial scan so exploiters cannot fake targets or bypass cooldowns.
 --
 -- Damage targets (all server-validated, all found by one spatial query):
---   1. Other players (PvP, when Config.PVP_ENABLED)
+--   1. Other players (PvP, when Config.PVP_ENABLED; never in the Sky Castle)
 --   2. NPCs: Hunter guards (Models named "Guard_*") and floor creatures
 --      (Models with the IsCreature attribute)
 --   3. Parts named "Door" or "Wall" inside any Model named "Castle"
@@ -176,7 +176,9 @@ function BatCombat.init(remoteEvents, config)
 			local otherChar = part.Parent
 			if otherChar then
 				local other = Players:GetPlayerFromCharacter(otherChar)
-				if other and other ~= player and not hitPlayers[other] then
+				-- No PvP in the Sky Castle: neither player may be inside it
+				local safe = ToolUtil.inSafeZone(Config, part.Position) or ToolUtil.inSafeZone(Config, myHRP.Position)
+				if other and other ~= player and not hitPlayers[other] and not safe then
 					local humanoid = otherChar:FindFirstChildOfClass("Humanoid")
 					if humanoid and humanoid.Health > 0 then
 						hitPlayers[other] = true

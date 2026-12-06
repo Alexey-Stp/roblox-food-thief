@@ -196,9 +196,9 @@ local function makeCastle(wallPosition, doorPosition)
 	door:SetAttribute("Health", 100)
 	door.Parent = castleModel
 
-	-- Parent into a SkyHotel model that lives in workspace (matches production layout)
+	-- Parent into a SkyCastle model that lives in workspace (matches production layout)
 	local skyModel = Instance.new("Model")
-	skyModel.Name = "SkyHotel"
+	skyModel.Name = "SkyCastle"
 	castleModel.Parent = skyModel
 	skyModel.Parent = workspace
 
@@ -329,6 +329,24 @@ describe("BatCombat", function()
 			swing(remoteEvents, attacker)
 
 			-- Should be untouched
+			assert.equals(100, victimHumanoid.Health)
+		end)
+
+		it("never hurts a player inside the Sky Castle", function()
+			local BatCombat = loadBatCombat()
+			local Config = loadConfig()
+			local Players = game:GetService("Players")
+			local remoteEvents = makeRemoteEvents()
+
+			local attacker = makeAttacker(Vector3.new(0, 302, 200))
+			local victim, _, victimHumanoid = makeVictim("CastleGuest", Vector3.new(5, 302, 200))
+
+			Players._playerList = { attacker, victim }
+			Players._charMap[victim.Character] = victim
+
+			initBatCombat(BatCombat, remoteEvents, Config)
+			swing(remoteEvents, attacker)
+
 			assert.equals(100, victimHumanoid.Health)
 		end)
 	end)

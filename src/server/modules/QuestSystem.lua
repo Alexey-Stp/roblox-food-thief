@@ -6,6 +6,7 @@
 -- step is the first one that is not done. Progress arrives as events:
 --   • FoodStolenServer (FoodSystem)            → ("steal")
 --   • QuestEvent bus, via ToolUtil.questEvent  → (kind, id) from any system
+--   • the Castle Keeper's Talk prompt (registerKeeper) → ("talk", "keeper")
 -- Only the current step counts an event. Rewards are paid exactly once,
 -- because completing a step adds its flag first.
 --
@@ -142,6 +143,12 @@ function QuestSystem.showDialogue(player, key)
 	end
 end
 
+-- A step whose doneIfFlag the player already has (e.g. the key was picked
+-- up before the step came up) is done the moment it becomes current.
+local function alreadyDone(player, step)
+	return step.doneIfFlag ~= nil and GameSystems.hasStoryFlag(player, step.doneIfFlag)
+end
+
 local function completeStep(player, step)
 	-- The flag goes first: a second event for the same step can't pay twice
 	if not GameSystems.addStoryFlag(player, step.id) then
@@ -150,13 +157,17 @@ local function completeStep(player, step)
 	payReward(player, step.reward)
 	local money = step.reward and step.reward.money
 	notify(player, "✅ Quest complete: " .. step.title .. (money and (" (+$" .. money .. ")") or ""))
-
-	local nextStep = QuestSystem.currentStep(player)
-	if nextStep then
-		notify(player, "📜 New quest: " .. nextStep.title)
-	end
 	if step.completeDialogue then
 		QuestSystem.showDialogue(player, step.completeDialogue)
+	end
+
+	local nextStep = QuestSystem.currentStep(player)
+	if nextStep and alreadyDone(player, nextStep) then
+		completeStep(player, nextStep)
+		return
+	end
+	if nextStep then
+		notify(player, "📜 New quest: " .. nextStep.title)
 	end
 	QuestSystem.sendUpdate(player, step.title)
 end
@@ -198,6 +209,31 @@ function QuestSystem.handleEvent(player, kind, id)
 	else
 		notify(player, ("📜 %s: %d/%d"):format(step.title, progress, goal))
 		QuestSystem.sendUpdate(player)
+	end
+end
+
+-- The Castle Keeper: talking completes a "talk keeper" step, otherwise he
+-- gives a hint for the current step (DIALOGUE hint_<step id>).
+function QuestSystem.talkToKeeper(player)
+	if not GameSystems.isDataReady(player) then
+		return
+	end
+	local step = QuestSystem.currentStep(player)
+	if step and matches(step.trigger, "talk", "keeper") then
+		QuestSystem.handleEvent(player, "talk", "keeper")
+		return
+	end
+	local key = "keeper_done"
+	if step then
+		key = StoryContent.DIALOGUE["hint_" .. step.id] and ("hint_" .. step.id) or "keeper_idle"
+	end
+	QuestSystem.showDialogue(player, key)
+end
+
+-- Main calls this with the Keeper's "Talk" prompt once the castle is built.
+function QuestSystem.registerKeeper(prompt)
+	if prompt then
+		prompt.Triggered:Connect(QuestSystem.talkToKeeper)
 	end
 end
 
@@ -314,7 +350,12 @@ local function onDataReady(player)
 	if fresh then
 		QuestSystem.showDialogue(player, veteran and "welcome_back" or "welcome")
 	end
-	QuestSystem.sendUpdate(player)
+	local step = QuestSystem.currentStep(player)
+	if step and alreadyDone(player, step) then
+		completeStep(player, step) -- sends the update itself
+	else
+		QuestSystem.sendUpdate(player)
+	end
 end
 
 function QuestSystem.init(remoteEvents, config, gameSystems, storyContent)

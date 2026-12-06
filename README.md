@@ -17,17 +17,17 @@ PvE heist game on Roblox. Players sneak into the Grand Hotel, steal food from 3 
 6. Give food to teammates (**F** key near a player) or drop it (**G** key) for coordination
 7. At night: grab the **Flying Carpet** near the restaurant entrance to fly over walls (one carpet per player)
 8. Watch the sky — **Airplanes** occasionally fly over and drop free food
-9. Step on the purple **Sky Hotel** teleporter (behind the hotel) to reach the castle in the sky: healing food, a bonus chest and breakable walls
+9. Ride the glass **Sky Elevator** (behind the hotel) up to the **Sky Castle**: a Great Hall with healing food and a carpet chest, a library, a picture gallery, a throne room, and three towers with their own lifts and beacons. Nobody can hurt other players in the castle. After your first ride, the purple **Sky Portal** next to the elevator takes you straight up, and the **Home** portal in the courtyard takes you back down
 10. Scores, money, upgrades, fridge level and carried food persist between sessions via DataStore
 11. **Christmas** 🎄: snow everywhere, a giant twinkling tree between the hotel and the base, presents to open (press **E**), snowmen, candy canes and a card from Pip the little cloud dragon
-12. **Quests** 📜: the Castle Keeper gives you a chain of quests (tracker on the left) that pay Money and Score
+12. **Quests** 📜: a chain of quests (tracker on the left) that pay Money and Score: steal, sell, ride the Sky Elevator, meet the Castle Keeper, light the three tower beacons, and find the lost library key. Talk to the Keeper (press **E**) for a hint about your current quest
 13. **Pip's letters** ✉: Pip the little cloud dragon hid 8 glowing letters around the world. Each letter's riddle leads to the next; press **L** to read the ones you found again
 
 ## Key Controls
 
 | Key | Action |
 |-----|--------|
-| E | Pick up food / use lift / store food in fridge / use machines and chests |
+| E | Pick up food / use lift / store food in fridge / use machines and chests / talk to the Castle Keeper |
 | R (hold) | Upgrade your fridge (at a fridge) |
 | F | Give equipped food to nearest player (≤12 studs) |
 | G | Drop equipped food as world pickup |
@@ -60,6 +60,7 @@ Use the lift platforms (press **E** on the lift) or the exterior staircase (east
 | Open a Christmas present        | $20–60 or a Gingerbread / Candy Cane (one per player every 10 min) |
 | Finish a quest step             | Money + Score (set per step in `StoryContent.QUESTS`) |
 | Find one of Pip's letters       | +$15, +25 Score (first time only) |
+| Open the Sky Castle carpet chest | +$50 and a Flying Carpet (once every 30 s per player) |
 
 You can carry at most 25 food items. The shop won't charge you once you're at the speed / jump cap (`Config.MAX_WALK_SPEED` / `MAX_JUMP_POWER`). Food from the **Food Multiplier** can't be multiplied again.
 
@@ -98,7 +99,7 @@ src/
 │       ├── AirplaneSystem.lua      fly-by airplane schedule + food drops
 │       ├── HunterAI.lua            guard NPCs with pathfinding & catch logic
 │       ├── ChestSystem.lua         loot chests + server-validated guns
-│       ├── SkyHotel.lua            sky castle, healing food, teleporters
+│       ├── SkyCastle.lua           3-floor sky castle, towers, Sky Elevator, portals, gallery
 │       ├── AmbientCreatures.lua    cosmetic dogs & cats
 │       ├── WorldPopulation.lua     places imported buildings, spawns outdoor enemies
 │       ├── ChristmasDecor.lua      seasonal tree, presents, snowmen, lights (Config.SEASONAL_THEME)
@@ -164,6 +165,8 @@ All story text lives in [src/shared/StoryContent.lua](src/shared/StoryContent.lu
 
 - A quest step is done when its `id` is saved in the player's story flags, so **never rename a released step or letter id**. New steps can be added anywhere in the chain.
 - `trigger = { kind, id?, count?, unique? }` says what completes a step. The kinds are listed in `StoryContent.TRIGGER_KINDS`, and systems report them with `ToolUtil.questEvent`.
+- `doneIfFlag` marks a step the player may have done before it came up (the library key can be found early). When the step becomes current and the player already has that story flag, it completes at once.
+- The Castle Keeper's hint for a step is the dialogue `hint_<step id>`. Steps without one get `keeper_idle`.
 - Every letter has an `anchor`: the spot it lies at. `Main.server.lua` passes each built spot to `QuestSystem.registerLetters`.
 - `StoryContent.CHILD_NAME` is the name the letters and the Christmas card are addressed to. The published place is public, so anyone who plays can read it.
 

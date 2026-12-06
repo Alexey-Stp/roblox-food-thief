@@ -1,6 +1,6 @@
 -- ChristmasDecor.lua
 -- Seasonal Christmas decorations, built once after the world exists
--- (Main calls build() after RestaurantBuilder, BaseBuilder and SkyHotel).
+-- (Main calls build() after RestaurantBuilder, BaseBuilder and SkyCastle).
 -- Everything is skipped unless Config.SEASONAL_THEME == "christmas".
 --
 --   • Snow on the ground and the hills

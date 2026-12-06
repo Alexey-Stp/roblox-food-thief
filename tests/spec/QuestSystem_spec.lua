@@ -115,6 +115,33 @@ local SNACK_RUN = {
     },
 }
 
+local LAST_STEP = {
+    id = "last_step",
+    title = "The End",
+    text = "Go to the end.",
+    trigger = { kind = "visit", id = "the_end" },
+    reward = { money = 1 },
+}
+
+-- The key can be found before its step comes up (doneIfFlag)
+local KEY_HUNT = {
+    {
+        id = "light",
+        title = "Light",
+        text = "Light a beacon.",
+        trigger = { kind = "beacon" },
+        reward = { money = 10 },
+    },
+    {
+        id = "find_key",
+        title = "Find the Key",
+        text = "Find the key.",
+        trigger = { kind = "item", id = "library_key" },
+        doneIfFlag = "key:library",
+        reward = { money = 60 },
+    },
+}
+
 local BEACONS = {
     {
         id = "light_beacons",
@@ -153,7 +180,7 @@ describe("QuestSystem", function()
             assert.same(env.StoryContent.DIALOGUE.welcome_back.lines, env.dialogues[1].lines)
             assert.is_true(env.GameSystems.hasStoryFlag(player, "first_steal"))
             assert.is_true(env.GameSystems.hasStoryFlag(player, "first_sell"))
-            assert.equals("visit_sky_castle", lastUpdate(env).step.id)
+            assert.equals("ride_elevator", lastUpdate(env).step.id)
             assert.equals(0, stat(player, "Money"), "skipped steps pay nothing")
         end)
 
@@ -207,23 +234,23 @@ describe("QuestSystem", function()
         it("only counts the trigger's own id", function()
             local env = setup()
             local player = join(204, { story = { "first_steal", "first_sell" } })
-            event(env, player, "visit", "moon")
+            event(env, player, "ride", "hotel_lift")
             assert.equals(0, stat(player, "Money"))
 
-            event(env, player, "visit", "sky_castle")
+            event(env, player, "ride", "sky_elevator")
             assert.equals(50, stat(player, "Money"))
             local arrival = env.dialogues[#env.dialogues]
             assert.same(env.StoryContent.DIALOGUE.castle_arrival.lines, arrival.lines)
         end)
 
         it("reports no step once the chain is finished", function()
-            local env = setup()
-            local player = join(205, { story = { "first_steal", "first_sell" } })
-            event(env, player, "visit", "sky_castle")
+            local env = setup({ LAST_STEP })
+            local player = join(205)
+            event(env, player, "visit", "the_end")
 
             local update = lastUpdate(env)
             assert.is_nil(update.step)
-            assert.equals("Castle in the Clouds", update.completed)
+            assert.equals("The End", update.completed)
         end)
 
         it("ignores events until the player's saved progress has loaded", function()
@@ -333,6 +360,98 @@ describe("QuestSystem", function()
     end)
 
     -- -----------------------------------------------------------------------
+    -- Steps already proven (doneIfFlag)
+    -- -----------------------------------------------------------------------
+    describe("steps the player already did", function()
+        it("completes the next step at once when its flag is already earned", function()
+            local env = setup(KEY_HUNT)
+            local player = join(601, { story = { "key:library" } })
+            event(env, player, "beacon", "west_tower")
+
+            assert.is_true(env.GameSystems.hasStoryFlag(player, "find_key"))
+            assert.equals(70, stat(player, "Money"))
+            assert.is_nil(lastUpdate(env).step)
+            assert.is_false(hasNote(env, "New quest: Find the Key"))
+        end)
+
+        it("completes it on join when the flag was saved earlier", function()
+            local env = setup(KEY_HUNT)
+            local player = join(602, { story = { "light", "key:library" } })
+
+            assert.is_true(env.GameSystems.hasStoryFlag(player, "find_key"))
+            assert.equals(60, stat(player, "Money"))
+            assert.equals(1, #env.updates, "one update after the catch-up")
+        end)
+
+        it("waits for the real event without the flag", function()
+            local env = setup(KEY_HUNT)
+            local player = join(603)
+            event(env, player, "beacon", "west_tower")
+
+            assert.equals("find_key", lastUpdate(env).step.id)
+            event(env, player, "item", "library_key")
+            assert.equals(70, stat(player, "Money"))
+        end)
+    end)
+
+    -- -----------------------------------------------------------------------
+    -- The Castle Keeper
+    -- -----------------------------------------------------------------------
+    describe("Castle Keeper", function()
+        local function lastDialogue(env)
+            return env.dialogues[#env.dialogues]
+        end
+
+        it("completes the talk step and sends the player to the beacons", function()
+            local env = setup()
+            local player = join(701, { story = { "first_steal", "first_sell", "ride_elevator" } })
+            env.QuestSystem.talkToKeeper(player)
+
+            assert.is_true(env.GameSystems.hasStoryFlag(player, "meet_keeper"))
+            assert.equals(25, stat(player, "Money"))
+            assert.same(env.StoryContent.DIALOGUE.keeper_beacons.lines, lastDialogue(env).lines)
+            assert.equals("light_beacons", lastUpdate(env).step.id)
+        end)
+
+        it("gives a hint for the current step and pays nothing", function()
+            local env = setup()
+            local player = join(702, { story = { "first_steal" } })
+            env.QuestSystem.talkToKeeper(player)
+
+            assert.same(env.StoryContent.DIALOGUE.hint_first_sell.lines, lastDialogue(env).lines)
+            assert.equals(0, stat(player, "Money"))
+        end)
+
+        it("chats when a step has no hint, and thanks players who finished", function()
+            local env = setup({ LAST_STEP })
+            local player = join(703)
+            env.QuestSystem.talkToKeeper(player)
+            assert.same(env.StoryContent.DIALOGUE.keeper_idle.lines, lastDialogue(env).lines)
+
+            event(env, player, "visit", "the_end")
+            env.QuestSystem.talkToKeeper(player)
+            assert.same(env.StoryContent.DIALOGUE.keeper_done.lines, lastDialogue(env).lines)
+        end)
+
+        it("answers the Talk prompt", function()
+            local env = setup()
+            local player = join(704, { story = { "first_steal", "first_sell", "ride_elevator" } })
+            local prompt = Instance.new("ProximityPrompt")
+            env.QuestSystem.registerKeeper(prompt)
+            prompt.Triggered:_fire(player)
+
+            assert.is_true(env.GameSystems.hasStoryFlag(player, "meet_keeper"))
+        end)
+
+        it("says nothing before the player's progress has loaded", function()
+            local env = setup()
+            local player = makePlayer(705)
+            env.QuestSystem.talkToKeeper(player)
+            assert.equals(0, #env.dialogues)
+        end)
+    end)
+
+    -- -----------------------------------------------------------------------
     -- Pip's letters
     -- -----------------------------------------------------------------------
     describe("letters", function()
@@ -383,7 +502,7 @@ describe("QuestSystem", function()
             local env = setup()
             local part = cardPart()
             env.QuestSystem.registerLetters({ xmas_card = part })
-            local player = join(501, { story = { "first_steal", "first_sell", "visit_sky_castle" } })
+            local player = join(501, { story = { "first_steal", "first_sell" } })
             local prompt = part:FindFirstChild("LetterPrompt")
 
             prompt.Triggered:_fire(player)

@@ -254,15 +254,22 @@ Config.AIRPLANE_DROP_INTERVAL = 8 -- seconds between food drops during flight
 Config.AIRPLANE_FOOD_DESPAWN = 30 -- seconds before dropped food disappears
 
 -- -------------------------------------------------------------------------
--- Sky Hotel Castle (sky-level platform with healing food + breakable castle)
+-- Sky Castle (SkyCastle.lua): a 3-floor castle on a platform above the
+-- clouds, reached by the glass Sky Elevator behind the hotel
 -- -------------------------------------------------------------------------
-Config.SKY_HOTEL_Y = 300 -- altitude of the platform base (studs)
-Config.SKY_HOTEL_CENTER = Vector3.new(0, 300, 200) -- world center of the sky hotel
-Config.SKY_HOTEL_FOOD_HEAL = { 20, 35, 50 } -- HP restored by the three food spots
-Config.SKY_HOTEL_FOOD_RESPAWN = 15 -- seconds before a consumed food reappears
-Config.SKY_HOTEL_CHEST_COOLDOWN = 30 -- seconds between chest opens per player
-Config.SKY_HOTEL_CHEST_REWARD = 50 -- money awarded when opening the chest
-Config.SKY_PAD_GROUND_POS = Vector3.new(40, 1.5, 230) -- ground teleporter up to the Sky Hotel
+Config.SKY_CASTLE_Y = 300 -- altitude of the platform (its top surface is 2 studs higher)
+Config.SKY_CASTLE_CENTER = Vector3.new(0, 300, 200) -- world centre of the platform
+Config.SKY_CASTLE_FOOD_HEAL = { 20, 35, 50 } -- HP restored by the three Great Hall foods
+Config.SKY_CASTLE_FOOD_RESPAWN = 15 -- seconds before an eaten food reappears
+Config.SKY_CASTLE_CHEST_COOLDOWN = 30 -- seconds between chest opens per player
+Config.SKY_CASTLE_CHEST_REWARD = 50 -- money awarded when opening the chest
+-- No PvP inside this box: the castle, its bridge and the top of the Sky Elevator
+Config.SKY_CASTLE_BOUNDS = { min = Vector3.new(-90, 280, 110), max = Vector3.new(90, 420, 330) }
+Config.SKY_ELEVATOR_POS = Vector3.new(0, 0, 310) -- elevator centre (X/Z), behind the hotel
+Config.SKY_ELEVATOR_SPEED = 25 -- studs/s: about a 12-second ride
+Config.SKY_PORTAL_POS = Vector3.new(-20, 0.5, 300) -- portal shortcut up (opens after the first ride)
+Config.CASTLE_BARRICADE_RESPAWN = 60 -- seconds before broken crates are rebuilt
+Config.CASTLE_BEACON_BURN = 20 -- seconds a lit tower beacon burns
 
 -- -------------------------------------------------------------------------
 -- Seasonal theme (ChristmasDecor + ChristmasClient)
@@ -273,7 +280,7 @@ Config.SEASONAL_THEME = "christmas"
 Config.XMAS_TREE_POS = Vector3.new(440, 0, 0) -- big tree, between the hotel and the base
 Config.XMAS_SMALL_TREE_POSITIONS = {
 	Vector3.new(0, 1, -40), -- hotel lobby (floor 1)
-	Vector3.new(20, 302, 215), -- Sky Castle courtyard
+	Vector3.new(-36, 302, 194), -- Sky Castle Great Hall
 }
 Config.XMAS_GIFT_COOLDOWN = 600 -- seconds between presents per player
 Config.XMAS_GIFT_MONEY = { 20, 60 } -- money range when a present holds cash

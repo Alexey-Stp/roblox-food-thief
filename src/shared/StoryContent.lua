@@ -40,6 +40,8 @@ StoryContent.CHRISTMAS_CARD = {
 -- reward = { money, score }
 -- veteranSkip : players who already stole food before quests existed skip it
 -- completeDialogue : DIALOGUE key shown when the step is done
+-- doneIfFlag : a story flag that already proves the step (an item picked up
+--              before the step came up); the step completes as soon as it is current
 -- -------------------------------------------------------------------------
 StoryContent.TRIGGER_KINDS = {
 	steal = true, -- stole food from a hotel table (FoodSystem)
@@ -73,39 +75,120 @@ StoryContent.QUESTS = {
 		veteranSkip = true,
 	},
 	{
-		id = "visit_sky_castle",
-		title = "Castle in the Clouds",
-		text = "Find the purple Sky pad behind the hotel and visit the castle above the clouds.",
-		trigger = { kind = "visit", id = "sky_castle" },
+		id = "ride_elevator",
+		title = "Up, Up and Away!",
+		text = "Find the glass Sky Elevator behind the hotel and ride it all the way up to the castle in the clouds.",
+		trigger = { kind = "ride", id = "sky_elevator" },
 		reward = { money = 50, score = 50 },
 		completeDialogue = "castle_arrival",
+	},
+	{
+		id = "meet_keeper",
+		title = "Meet the Castle Keeper",
+		text = "Walk through the castle gate and find the Castle Keeper in the Great Hall. Say hello (press E)!",
+		trigger = { kind = "talk", id = "keeper" },
+		reward = { money = 25, score = 25 },
+		completeDialogue = "keeper_beacons",
+	},
+	{
+		id = "light_beacons",
+		title = "Light the Beacons",
+		text = "Ride the lifts to the top of the castle's three towers and light every beacon.",
+		trigger = { kind = "beacon", count = 3, unique = true },
+		reward = { money = 75, score = 75 },
+		completeDialogue = "keeper_key",
+	},
+	{
+		id = "find_key",
+		title = "The Lost Library Key",
+		text = "The Keeper lost his library key in the castle yard. Look inside the old storeroom: you may need your bat to move the crates!",
+		trigger = { kind = "item", id = "library_key" },
+		doneIfFlag = "key:library", -- picked up earlier: done as soon as the step comes up
+		reward = { money = 60, score = 60 },
+		completeDialogue = "keeper_library",
 	},
 }
 
 -- -------------------------------------------------------------------------
--- Dialogue: { speaker, lines = { … } } shown in the dialogue panel
+-- Dialogue: { speaker, lines = { … } } shown in the dialogue panel.
+-- When a player talks to the Keeper, he says hint_<current step id> (or
+-- keeper_idle when there is no hint, keeper_done when every quest is done).
 -- -------------------------------------------------------------------------
+local KEEPER = "Castle Keeper"
 StoryContent.DIALOGUE = {
 	welcome = {
-		speaker = "Castle Keeper",
+		speaker = KEEPER,
 		lines = {
 			"Ahem! Can you hear me? Good! I'm the Keeper of the Sky Castle, speaking through this magic mirror.",
 			"The Grand Hotel down there is full of delicious food, guarded by wolves, bears and spooky occultists.",
-			"Grab some food, sell it at your base, and then come and visit my castle above the clouds. I have a job for you!",
+			"Grab some food, sell it at your base, and then ride the Sky Elevator up to my castle. I have a job for you!",
 		},
 	},
 	welcome_back = {
-		speaker = "Castle Keeper",
+		speaker = KEEPER,
 		lines = {
-			"Welcome back, master thief! Big news: the Sky Castle has opened its doors.",
-			"Come up and see me. And keep your eyes open: a little someone has been hiding glowing letters around the world...",
+			"Welcome back, master thief! Big news: there's a glass Sky Elevator behind the hotel now.",
+			"Ride it up to my castle in the clouds. And keep your eyes open: a little someone has been hiding glowing letters around the world...",
 		},
 	},
 	castle_arrival = {
-		speaker = "Castle Keeper",
+		speaker = KEEPER,
 		lines = {
-			"You made it! Welcome to the Sky Castle.",
-			"My castle is still being repaired, so explore carefully. More adventures are coming very soon!",
+			"You made it! Welcome to the Sky Castle. Don't look down... actually, do. The view is wonderful!",
+			"Come through the gate and find me in the Great Hall. I'm the one with the very long beard.",
+		},
+	},
+	keeper_beacons = {
+		speaker = KEEPER,
+		lines = {
+			"Hello, hello! So you're the famous food thief. You can call me the Keeper.",
+			"A storm blew out the beacons on my three towers, and now ships in the sky can't find us!",
+			"Each tower has a lift inside. Ride to the top and light every beacon. Off you go!",
+		},
+	},
+	keeper_key = {
+		speaker = KEEPER,
+		lines = {
+			"Look at them burn! The whole sky can see my castle again. Thank you!",
+			"Oh dear, now that it's bright I can see my library key is missing. I think I left it in the old storeroom in the corner of the yard.",
+			"The crates in front of the door are stuck. A good whack with your bat should move them!",
+		},
+	},
+	keeper_library = {
+		speaker = KEEPER,
+		lines = {
+			"My key! You found it! The library is on the second floor: take the lift outside the hall.",
+			"There's a funny glowing bookshelf in there. I wonder what happens if you use the key on it...",
+		},
+	},
+	hint_first_steal = {
+		speaker = KEEPER,
+		lines = { "Every thief starts somewhere! Grab some food from a table in the Grand Hotel." },
+	},
+	hint_first_sell = {
+		speaker = KEEPER,
+		lines = { "Sell your food at the yellow Market Stall in your base, then come back up!" },
+	},
+	hint_light_beacons = {
+		speaker = KEEPER,
+		lines = {
+			"The beacons are on top of my three towers. Each tower has a lift inside its door.",
+			"Light all three and the sky will be bright again!",
+		},
+	},
+	hint_find_key = {
+		speaker = KEEPER,
+		lines = { "My library key is in the old storeroom in the corner of the yard, behind the stuck crates." },
+	},
+	keeper_idle = {
+		speaker = KEEPER,
+		lines = { "Lovely weather up here today. Not a single cloud below... well, lots of clouds below, actually." },
+	},
+	keeper_done = {
+		speaker = KEEPER,
+		lines = {
+			"You've done everything I asked, and more! The castle has never looked better.",
+			"Have you read the little letters someone keeps hiding around? I wonder who writes them...",
 		},
 	},
 }
@@ -226,6 +309,65 @@ StoryContent.PIXEL_ART = {
 			"....R....",
 		},
 		palette = { R = RED, P = PINK, W = WHITE },
+	},
+	-- Pip, the little cloud dragon (gallery portrait)
+	pip = {
+		rows = {
+			"...Y....Y...",
+			"...YWWWWY...",
+			"..WWWWWWWW..",
+			"..WKWWWWKW..",
+			"..WWWWWWWW..",
+			"..WPWWWWPW..",
+			"BB.WWWWWW.BB",
+			"BBBWWWWWWBBB",
+			".BBWWWWWWBB.",
+			"...WWWWWW...",
+			"...WW..WWWW.",
+		},
+		palette = {
+			W = Color3.fromRGB(250, 250, 255),
+			B = Color3.fromRGB(150, 205, 255),
+			K = Color3.fromRGB(40, 40, 60),
+			P = PINK,
+			Y = Color3.fromRGB(255, 210, 80),
+		},
+	},
+	rainbow = {
+		rows = {
+			"....RRRRRR....",
+			"..RROOOOOORR..",
+			".ROOYYYYYYOOR.",
+			"ROYYGGGGGGYYOR",
+			"OYGGBBBBBBGGYO",
+			"YGB........BGY",
+			"GB..........BG",
+		},
+		palette = {
+			R = RED,
+			O = Color3.fromRGB(255, 150, 40),
+			Y = Color3.fromRGB(255, 225, 60),
+			G = Color3.fromRGB(80, 200, 90),
+			B = Color3.fromRGB(70, 140, 255),
+		},
+	},
+	-- The castle cat
+	cat = {
+		rows = {
+			"O.......O",
+			"OO.....OO",
+			"OOOOOOOOO",
+			"OKOOOOOKO",
+			"OOOOPOOOO",
+			"WOOWWWOOW",
+			".OOOOOOO.",
+		},
+		palette = {
+			O = Color3.fromRGB(240, 150, 60),
+			K = Color3.fromRGB(40, 40, 60),
+			P = PINK,
+			W = WHITE,
+		},
 	},
 }
 

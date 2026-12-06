@@ -1,0 +1,368 @@
+-- SkyCastle_spec.lua
+-- Tests for the Sky Castle: healing food, the Keeper, breakable crates only,
+-- the Sky Elevator and portals, magic doors, the key, beacons and letter spots.
+
+local function fresh(name)
+	package.loaded[name] = nil
+	return require(name)
+end
+
+-- Builds the castle with a fake GameSystems that keeps story flags in env.flags.
+local function build()
+	resetServices()
+	resetWorkspace()
+	_G._mockSharedFolder._children = {}
+	local RemoteEvents = fresh("src.shared.RemoteEvents")
+	local Config = fresh("src.server.modules.Config")
+	fresh("src.server.modules.ToolUtil")
+	fresh("src.shared.BuildUtil")
+	fresh("src.server.modules.LiftUtil")
+	local StoryContent = fresh("src.shared.StoryContent")
+	local SkyCastle = fresh("src.server.modules.SkyCastle")
+
+	local env = { Config = Config, StoryContent = StoryContent, quests = {}, notes = {}, flags = {}, money = {} }
+	local gs = {}
+	function gs.hasStoryFlag(player, id)
+		return env.flags[player] ~= nil and env.flags[player][id] == true
+	end
+	function gs.addStoryFlag(player, id)
+		env.flags[player] = env.flags[player] or {}
+		if env.flags[player][id] then
+			return false
+		end
+		env.flags[player][id] = true
+		return true
+	end
+	function gs.addMoney(player, amount)
+		env.money[player] = (env.money[player] or 0) + amount
+	end
+	RemoteEvents.QuestEvent.Fire = function(_self, player, kind, id)
+		table.insert(env.quests, { player = player, kind = kind, id = id })
+	end
+	RemoteEvents.Notify.FireClient = function(_self, _player, text)
+		table.insert(env.notes, text)
+	end
+	SkyCastle.init(Config, gs, { giveCarpet = function()
+		return false
+	end }, RemoteEvents, StoryContent)
+	env.refs = SkyCastle.build()
+	env.model = env.refs.model
+	return env
+end
+
+local nextUserId = 500
+local function makePlayer(position)
+	nextUserId = nextUserId + 1
+	local Players = game:GetService("Players")
+	local player = Instance.new("Player")
+	player.UserId = nextUserId
+	local character = Instance.new("Model")
+	local hrp = Instance.new("Part")
+	hrp.Name = "HumanoidRootPart"
+	hrp.Position = position or Vector3.new(0, 310, 200)
+	hrp.Parent = character
+	local humanoid = Instance.new("Humanoid")
+	humanoid.Parent = character
+	player.Character = character
+	Players:_registerCharacter(player, character)
+	table.insert(Players._playerList, player)
+	return player, hrp, humanoid
+end
+
+local function teleported(player)
+	return player:GetAttribute("LastServerTeleport") ~= nil
+end
+
+local function hasNote(env, pattern)
+	for _, text in ipairs(env.notes) do
+		if string.find(text, pattern, 1, true) then
+			return true
+		end
+	end
+	return false
+end
+
+local function questEvents(env, kind)
+	local found = {}
+	for _, q in ipairs(env.quests) do
+		if q.kind == kind then
+			table.insert(found, q)
+		end
+	end
+	return found
+end
+
+local function descendantsNamed(root, name)
+	local found = {}
+	for _, d in ipairs(root:GetDescendants()) do
+		if d.Name == name then
+			table.insert(found, d)
+		end
+	end
+	return found
+end
+
+local function hasLabel(root, text)
+	for _, d in ipairs(root:GetDescendants()) do
+		if d.ClassName == "TextLabel" and type(d.Text) == "string" and string.find(d.Text, text, 1, true) then
+			return true
+		end
+	end
+	return false
+end
+
+describe("SkyCastle", function()
+	-- -----------------------------------------------------------------------
+	-- Great Hall
+	-- -----------------------------------------------------------------------
+	describe("Great Hall", function()
+		it("heals only once when two players eat the same food in the same frame", function()
+			local env = build()
+			local prompt
+			for _, d in ipairs(env.model:GetDescendants()) do
+				if string.sub(d.Name, 1, 12) == "HealingFood_" then
+					prompt = d:FindFirstChildOfClass("ProximityPrompt")
+					break
+				end
+			end
+			assert.not_nil(prompt)
+			local a, _, humA = makePlayer()
+			local b, _, humB = makePlayer()
+			humA.Health, humB.Health = 10, 10
+
+			-- Hold the respawn timer (the mock runs task.delay immediately)
+			local realDelay = task.delay
+			task.delay = function() end
+			prompt.Triggered:_fire(a)
+			prompt.Triggered:_fire(b)
+			task.delay = realDelay
+
+			assert.is_true(humA.Health > 10)
+			assert.equals(10, humB.Health)
+		end)
+
+		it("has a Keeper nobody can hurt, with a Talk prompt", function()
+			local env = build()
+			local keeper = env.model:FindFirstChild("CastleKeeper")
+			assert.not_nil(keeper)
+			assert.is_nil(keeper:FindFirstChildOfClass("Humanoid"))
+			assert.is_nil(keeper:GetAttribute("IsCreature"))
+			assert.not_equals("Guard_", string.sub(keeper.Name, 1, 6))
+			assert.equals("Talk", env.refs.keeperPrompt.ActionText)
+		end)
+	end)
+
+	-- -----------------------------------------------------------------------
+	-- Structure
+	-- -----------------------------------------------------------------------
+	describe("structure", function()
+		it("lets the bat break only the storeroom crates", function()
+			local env = build()
+			for _, d in ipairs(env.model:GetDescendants()) do
+				if d.Name == "Wall" or d.Name == "Door" then
+					assert.equals(env.refs.barricade, d.Parent, "breakable part outside the crate barricade")
+				end
+			end
+			assert.equals("Castle", env.refs.barricade.Name)
+			assert.equals(4, #env.refs.barricade:GetChildren())
+			for _, crate in ipairs(env.refs.barricade:GetChildren()) do
+				assert.equals("Wall", crate.Name)
+				assert.equals(env.Config.CASTLE_PART_HEALTH, crate:GetAttribute("Health"))
+			end
+		end)
+
+		it("rebuilds a broken crate", function()
+			local env = build()
+			env.refs.barricade:GetChildren()[1]:Destroy() -- the mock runs the respawn delay at once
+			assert.equals(4, #env.refs.barricade:GetChildren())
+		end)
+
+		it("hangs the gallery pictures as decor and names the child on the gate", function()
+			local env = build()
+			local pixels = 0
+			for _, d in ipairs(env.model:GetDescendants()) do
+				if string.sub(d.Name, 1, 8) == "Picture_" then
+					pixels = pixels + 1
+					assert.is_false(d.CanCollide)
+					assert.is_false(d.CanQuery)
+				end
+			end
+			assert.is_true(pixels > 20)
+			local name = env.StoryContent.CHILD_NAME
+			assert.is_true(hasLabel(env.model, string.upper(name)), "gate banner")
+			assert.is_true(hasLabel(env.model, "A heart for " .. name), "gallery plaque")
+		end)
+	end)
+
+	-- -----------------------------------------------------------------------
+	-- Sky Elevator and portals
+	-- -----------------------------------------------------------------------
+	describe("Sky Elevator", function()
+		it("rises from outside the hotel and its tree ring", function()
+			local env = build()
+			local Config = env.Config
+			local pos = Config.SKY_ELEVATOR_POS
+			local ringZ = Config.HOTEL_CENTER.Z + Config.HOTEL_SIZE.Z / 2 + 30
+			assert.is_true(pos.Z - 8 > ringZ)
+		end)
+
+		it("stops at the ground and at the castle floor", function()
+			local env = build()
+			local stops = env.refs.elevator.stops
+			assert.is_true(stops[1].y < 3)
+			assert.equals(env.Config.SKY_CASTLE_Y + 2, stops[2].y)
+		end)
+
+		it("serves every keep floor with the castle lift", function()
+			local env = build()
+			local stops = env.refs.castleLift.stops
+			assert.equals(3, #stops)
+			assert.equals(env.refs.floors[2], stops[2].y)
+			assert.equals(env.refs.floors[3], stops[3].y)
+		end)
+
+		it("reports a ride to the top for every rider", function()
+			local env = build()
+			local e = env.Config.SKY_ELEVATOR_POS
+			local rider = makePlayer(Vector3.new(e.X, 3, e.Z))
+			makePlayer(Vector3.new(e.X + 40, 3, e.Z)) -- waiting outside
+			env.refs.elevator.moveTo(2)
+
+			local rides = questEvents(env, "ride")
+			assert.equals(1, #rides)
+			assert.equals(rider, rides[1].player)
+			assert.equals("sky_elevator", rides[1].id)
+		end)
+
+		it("opens the Sky Portal only after a player's first ride", function()
+			local env = build()
+			local player, hrp = makePlayer(env.Config.SKY_PORTAL_POS)
+			local pad = env.refs.portals.sky
+			pad.Touched:_fire(hrp)
+			assert.is_false(teleported(player))
+			assert.is_true(hasNote(env, "Sky Portal"))
+
+			env.flags[player] = { ride_elevator = true }
+			pad.Touched:_fire(hrp)
+			assert.is_true(teleported(player))
+		end)
+
+		it("takes anyone home from the courtyard", function()
+			local env = build()
+			local player, hrp = makePlayer()
+			env.refs.portals.home.Touched:_fire(hrp)
+			assert.is_true(teleported(player))
+		end)
+	end)
+
+	-- -----------------------------------------------------------------------
+	-- Doors, key and beacons
+	-- -----------------------------------------------------------------------
+	describe("quests in the castle", function()
+		it("opens the secret bookshelf only with the library key", function()
+			local env = build()
+			local player = makePlayer()
+			env.refs.doors.library.Triggered:_fire(player)
+			assert.is_false(teleported(player))
+			assert.is_true(hasNote(env, "library key"))
+
+			env.flags[player] = { ["key:library"] = true }
+			env.refs.doors.library.Triggered:_fire(player)
+			assert.is_true(teleported(player))
+			assert.equals("library_secret", questEvents(env, "visit")[1].id)
+		end)
+
+		it("keeps the treasure room sealed until the Shadow Knight is beaten", function()
+			local env = build()
+			local player = makePlayer()
+			env.refs.doors.treasure.Triggered:_fire(player)
+			assert.is_false(teleported(player))
+
+			env.flags[player] = { defeat_boss = true }
+			env.refs.doors.treasure.Triggered:_fire(player)
+			assert.is_true(teleported(player))
+		end)
+
+		it("always lets players out of the secret rooms", function()
+			local env = build()
+			local a, b = makePlayer(), makePlayer()
+			env.refs.doors.libraryExit.Triggered:_fire(a)
+			env.refs.doors.treasureExit.Triggered:_fire(b)
+			assert.is_true(teleported(a))
+			assert.is_true(teleported(b))
+		end)
+
+		it("gives the library key once and reports it every time", function()
+			local env = build()
+			local player = makePlayer()
+			env.refs.keyPrompt.Triggered:_fire(player)
+			env.refs.keyPrompt.Triggered:_fire(player)
+
+			assert.is_true(env.flags[player]["key:library"])
+			assert.is_true(hasNote(env, "found the library key"))
+			assert.is_true(hasNote(env, "already have"))
+			local items = questEvents(env, "item")
+			assert.equals(2, #items)
+			assert.equals("library_key", items[1].id)
+		end)
+
+		it("hides the key behind the crates (line of sight, short reach)", function()
+			local env = build()
+			assert.is_true(env.refs.keyPrompt.RequiresLineOfSight)
+			assert.is_true(env.refs.keyPrompt.MaxActivationDistance <= 6)
+		end)
+
+		it("has three beacons that report their own tower and catch fire", function()
+			local env = build()
+			local player = makePlayer()
+			local ids = {}
+			for id, prompt in pairs(env.refs.beacons) do
+				prompt.Triggered:_fire(player)
+				ids[id] = true
+			end
+			local beacons = questEvents(env, "beacon")
+			assert.equals(3, #beacons)
+			for _, q in ipairs(beacons) do
+				assert.is_true(ids[q.id])
+			end
+			for _, coals in ipairs(descendantsNamed(env.model, "BeaconCoals")) do
+				assert.is_true(coals:FindFirstChildOfClass("Fire").Enabled)
+			end
+		end)
+	end)
+
+	-- -----------------------------------------------------------------------
+	-- Letters and safety
+	-- -----------------------------------------------------------------------
+	describe("letters", function()
+		it("builds a spot for every letter that lives in the castle", function()
+			local env = build()
+			for _, anchor in ipairs({ "elevator_station", "great_hall_fireplace", "tower_top", "library_secret", "treasure_room" }) do
+				assert.equals("Vector3", typeof(env.refs.letterAnchors[anchor]), anchor)
+			end
+		end)
+
+		it("leaves no StoryContent letter without a home", function()
+			local env = build()
+			-- Built elsewhere: the Christmas card (Main), the hotel painting and the bridge (RestaurantBuilder)
+			local elsewhere = { xmas_card = true, hotel_painting_f2 = true, river_bridge = true }
+			for _, letter in ipairs(env.StoryContent.LETTERS) do
+				local anchor = letter.anchor
+				assert.is_true(elsewhere[anchor] or env.refs.letterAnchors[anchor] ~= nil, anchor)
+			end
+		end)
+	end)
+
+	describe("no PvP", function()
+		it("covers the castle, its bridge and the top of the Sky Elevator", function()
+			local env = build()
+			local ToolUtil = require("src.server.modules.ToolUtil")
+			local Config = env.Config
+			local e = Config.SKY_ELEVATOR_POS
+			assert.is_true(ToolUtil.inSafeZone(Config, Vector3.new(0, 310, 200)))
+			assert.is_true(ToolUtil.inSafeZone(Config, Vector3.new(e.X, Config.SKY_CASTLE_Y + 4, e.Z)))
+			assert.is_false(ToolUtil.inSafeZone(Config, Vector3.new(0, 5, 0)))
+			assert.is_false(ToolUtil.inSafeZone(Config, Vector3.new(e.X, 3, e.Z)), "the ground station is not safe")
+		end)
+	end)
+end)

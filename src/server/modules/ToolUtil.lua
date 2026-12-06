@@ -320,6 +320,21 @@ function ToolUtil.teleport(player, cframe)
 	return true
 end
 
+-- True when position is inside Config.SKY_CASTLE_BOUNDS, where players can't
+-- hurt each other (bat and guns still hit NPCs and crates there).
+function ToolUtil.inSafeZone(config, position)
+	local zone = config and config.SKY_CASTLE_BOUNDS
+	if not zone or not position then
+		return false
+	end
+	return position.X >= zone.min.X
+		and position.X <= zone.max.X
+		and position.Y >= zone.min.Y
+		and position.Y <= zone.max.Y
+		and position.Z >= zone.min.Z
+		and position.Z <= zone.max.Z
+end
+
 -- Gives server physics ownership of an unanchored assembly so clients
 -- cannot move NPCs or loot. Safe to call on anchored parts (no-op).
 function ToolUtil.claimNetworkOwnership(part)

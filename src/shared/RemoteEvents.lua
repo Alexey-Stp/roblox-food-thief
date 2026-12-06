@@ -96,7 +96,7 @@ local RemoteEvents = {
 	-- -----------------------------------------------------------------------
 	FoodStolenServer = getOrCreate(Shared, "FoodStolenServer", "BindableEvent"),
 	-- Fires (player, kind, id) when something quest-relevant happens; sent with
-	-- ToolUtil.questEvent (BaseBuilder sell stand, SkyHotel pads, … → QuestSystem).
+	-- ToolUtil.questEvent (BaseBuilder sell stand, SkyCastle elevator, beacons and key, … → QuestSystem).
 	QuestEvent = getOrCreate(Shared, "QuestEvent", "BindableEvent"),
 }
 

@@ -30,7 +30,7 @@ local RefrigeratorSystem = safeRequire(modules.RefrigeratorSystem, "Refrigerator
 local FlyingCarpet = safeRequire(modules.FlyingCarpet, "FlyingCarpet")
 local AirplaneSystem = safeRequire(modules.AirplaneSystem, "AirplaneSystem")
 local HunterAI = safeRequire(modules.HunterAI, "HunterAI")
-local SkyHotel = safeRequire(modules.SkyHotel, "SkyHotel")
+local SkyCastle = safeRequire(modules.SkyCastle, "SkyCastle")
 local AmbientCreatures = safeRequire(modules.AmbientCreatures, "AmbientCreatures")
 local ChestSystem = safeRequire(modules.ChestSystem, "ChestSystem")
 local WorldPopulation = safeRequire(modules.WorldPopulation, "WorldPopulation")
@@ -51,7 +51,7 @@ FlyingCarpet.init(RemoteEvents, Config)
 AirplaneSystem.init(Config, RemoteEvents)
 HunterAI.init(RemoteEvents, Config, GameSystems)
 -- FlyingCarpet is the only module that creates carpet tools
-SkyHotel.init(Config, GameSystems, FlyingCarpet, RemoteEvents)
+SkyCastle.init(Config, GameSystems, FlyingCarpet, RemoteEvents, StoryContent)
 AmbientCreatures.init()
 ChestSystem.init(RemoteEvents, Config, FlyingCarpet)
 WorldPopulation.init(Config, EnemyAI)
@@ -61,15 +61,15 @@ QuestSystem.init(RemoteEvents, Config, GameSystems, StoryContent)
 
 -- 3. Build the world
 print("[Main] Building Grand Hotel...")
-local _, floorFoodPositions = RestaurantBuilder.build(Config)
+local _, floorFoodPositions, hotelLetterAnchors = RestaurantBuilder.build(Config)
 
 print("[Main] Building player safe base...")
 BaseBuilder.build()
 -- Fridges exist now; attach prompts + billboards (explicit, not timing-based)
 RefrigeratorSystem.registerFridges()
 
-print("[Main] Building Sky Hotel Castle...")
-SkyHotel.build()
+print("[Main] Building Sky Castle...")
+local castle = SkyCastle.build()
 
 -- Seasonal decorations go last: they dress up the ground, hotel and castle
 -- built above (does nothing when Config.SEASONAL_THEME is nil)
@@ -78,9 +78,14 @@ local christmasModel = ChristmasDecor.build()
 -- Pip's letters: attach each one to the spot built for it above.
 -- Letter 1 is the Christmas card, or a scroll at the base out of season.
 local christmasCard = christmasModel and christmasModel:FindFirstChild("ChristmasCard")
-QuestSystem.registerLetters({
-	xmas_card = christmasCard or Config.LETTER_1_FALLBACK_POS,
-})
+local letterAnchors = { xmas_card = christmasCard or Config.LETTER_1_FALLBACK_POS }
+for _, anchors in ipairs({ hotelLetterAnchors or {}, castle.letterAnchors }) do
+	for anchor, spot in pairs(anchors) do
+		letterAnchors[anchor] = spot
+	end
+end
+QuestSystem.registerLetters(letterAnchors)
+QuestSystem.registerKeeper(castle.keeperPrompt)
 
 print("[Main] Spawning food on tables...")
 task.wait(0.5)

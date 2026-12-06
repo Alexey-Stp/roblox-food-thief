@@ -14,6 +14,8 @@
 --     stops = { { y = 0.5, label = "Ground" }, { y = 300, label = "Castle Gate" } },
 --     doorSide = "south",                     -- north/south/east/west (+Z/-Z/+X/-X)
 --     size = 12, height = 10, speed = 25,     -- speed is capped at MAX_SPEED
+--     shaft = true,                           -- false: no glass shaft (e.g. inside a tower)
+--     callOffset = 8.5,                       -- call buttons: distance out of the door side
 --     onArrive = function(stopIndex, riders) end,
 --     onDepart = function(fromIndex, toIndex, riders) end,
 --   })
@@ -94,6 +96,7 @@ function LiftUtil.build(parent, opts)
 	local cooldown = opts.cooldown or DEFAULT_COOLDOWN
 	local title = opts.title or "Elevator"
 	local half = size / 2
+	local callOffset = opts.callOffset or (half + 2.5)
 
 	local x, z = opts.position.X, opts.position.Z
 	local baseY = stops[1].y
@@ -423,7 +426,7 @@ function LiftUtil.build(parent, opts)
 		local callPart = BuildUtil.makePart({
 			Name = "LiftCall_" .. index,
 			Size = Vector3.new(1.2, 4, 1.2),
-			Position = stopPosition(index) + side.dir * (half + 2.5) + side.right * (half + 1) + Vector3.new(0, 2, 0),
+			Position = stopPosition(index) + side.dir * callOffset + side.right * (half + 1) + Vector3.new(0, 2, 0),
 			Color = Color3.fromRGB(255, 210, 80),
 			Material = Enum.Material.Neon,
 			Parent = model,

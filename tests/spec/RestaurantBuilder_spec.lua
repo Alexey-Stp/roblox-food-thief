@@ -430,6 +430,19 @@ describe("RestaurantBuilder", function()
 			local hills = findAll(function(c) return c.Name == "Hill" end)
 			assert.is_true(#hills > 0, "expected at least one Hill Part to be created")
 		end)
+
+		it("build() bridges the river with a walkable deck and ramps", function()
+			local RB = loadBuilder()
+			local Config = loadConfig()
+			RB.build(Config)
+
+			local river = findFirst("River")
+			local bridge = findFirst("RiverBridge")
+			assert.not_nil(bridge, "expected a RiverBridge")
+			assert.is_true(bridge.CanCollide, "the deck must be walkable")
+			assert.is_true(bridge.Size.Z > river.Size.Z, "the deck must span the river")
+			assert.equals(2, #findAll(function(c) return c.Name == "RiverBridgeRamp" end))
+		end)
 	end)
 
 	-- -----------------------------------------------------------------------
@@ -445,6 +458,20 @@ describe("RestaurantBuilder", function()
 			assert.not_nil(hotel, "build() should return the hotel model")
 			assert.equals("Model", hotel.ClassName)
 			assert.not_nil(positions, "build() should return floorFoodPositions")
+		end)
+
+		it("returns letter spots for the hotel painting and the river bridge", function()
+			local RB = loadBuilder()
+			local Config = loadConfig()
+			local _, _, anchors = RB.build(Config)
+
+			assert.equals("Vector3", typeof(anchors.hotel_painting_f2))
+			assert.equals("Vector3", typeof(anchors.river_bridge))
+			local f2Floor = Config.FLOOR_HEIGHT + 0.5
+			assert.is_true(anchors.hotel_painting_f2.Y > f2Floor, "on floor 2")
+			assert.is_true(anchors.hotel_painting_f2.Y < f2Floor + Config.FLOOR_HEIGHT, "below floor 3")
+			local river = findFirst("River")
+			assert.is_true(math.abs(anchors.river_bridge.Z - river.Position.Z) < 1, "under the bridge")
 		end)
 
 		it("hotel is parented to workspace", function()
