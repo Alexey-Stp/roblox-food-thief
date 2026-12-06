@@ -103,3 +103,42 @@ describe("imported world models", function()
         assert.are.same({}, problems)
     end)
 end)
+
+-- Creature skins (src/assets → ServerStorage, cloned into Workspace by
+-- SkinUtil) and textures (src/materials → MaterialService) are cosmetic:
+-- they hold no code at all. SkinUtil strips code from every clone too, but a
+-- skin file with a script in it is a free model that wasn't cleaned.
+local ASSET_DIRS = { "src/assets", "src/materials" }
+
+local function listAssets()
+    local files = {}
+    for _, dir in ipairs(ASSET_DIRS) do
+        local pipe = io.popen('find "' .. dir .. '" -name "*.rbxmx" 2>/dev/null')
+        if pipe then
+            for path in pipe:lines() do
+                table.insert(files, path)
+            end
+            pipe:close()
+        end
+    end
+    return files
+end
+
+describe("cosmetic asset files", function()
+    it("the script finder sees every kind of script", function()
+        local sample = '<Item class="ModuleScript" referent="RBX1"><Properties>'
+            .. '<string name="Name">Weld</string><ProtectedString name="Source"></ProtectedString>'
+            .. "</Properties></Item>"
+        assert.equals(1, #scriptsIn(sample))
+    end)
+
+    it("contain no scripts at all", function()
+        local problems = {}
+        for _, path in ipairs(listAssets()) do
+            for _, script in ipairs(scriptsIn(readFile(path))) do
+                table.insert(problems, ("%s: %s %q (delete it before saving)"):format(path, script.class, script.name))
+            end
+        end
+        assert.are.same({}, problems)
+    end)
+end)

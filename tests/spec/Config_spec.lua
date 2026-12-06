@@ -134,6 +134,15 @@ describe("Config", function()
             assert.are.same({ 5, 10, 15 }, { Config.SCORE_DEFEAT.wolf, Config.SCORE_DEFEAT.bear, Config.SCORE_DEFEAT.occultist })
             assert.equals(0.7, k.wolf.windup)
         end)
+
+        it("skin tweaks name real creature kinds and hold sane numbers", function()
+            for kind, tweak in pairs(Config.CREATURE_SKINS) do
+                assert.not_nil(Config.CREATURE_KINDS[kind], "CREATURE_SKINS." .. kind .. " is not a creature kind")
+                assert.is_true(tweak.scale == nil or tweak.scale > 0, kind .. ".scale must be positive")
+                assert.is_true(tweak.yaw == nil or type(tweak.yaw) == "number", kind .. ".yaw must be degrees")
+                assert.is_true(tweak.lift == nil or type(tweak.lift) == "number", kind .. ".lift must be studs")
+            end
+        end)
     end)
 
     -- -----------------------------------------------------------------------
@@ -197,6 +206,17 @@ describe("Config", function()
             assert.is_true(Config.DEFAULT_JUMP_POWER <= Config.MAX_JUMP_POWER)
         end)
 
+        it("the highest jump stays under one hotel floor, so floors still need the stairs", function()
+            -- Jump height in studs = JumpPower^2 / (2 * gravity), Roblox gravity 196.2
+            local height = Config.MAX_JUMP_POWER ^ 2 / (2 * 196.2)
+            assert.is_true(height < Config.FLOOR_HEIGHT, "max jump reaches " .. height .. " studs")
+        end)
+
+        it("shop steps divide the movement range evenly", function()
+            assert.equals(0, (Config.MAX_WALK_SPEED - Config.DEFAULT_WALK_SPEED) % Config.SPEED_BOOST)
+            assert.equals(0, (Config.MAX_JUMP_POWER - Config.DEFAULT_JUMP_POWER) % Config.JUMP_BOOST)
+        end)
+
         it("MAX_FOOD_CARRIED is positive", function()
             assert.is_true(Config.MAX_FOOD_CARRIED > 0)
         end)
@@ -207,6 +227,33 @@ describe("Config", function()
 
         it("SHOP_JUMP_COST is positive", function()
             assert.is_true(Config.SHOP_JUMP_COST > 0)
+        end)
+    end)
+
+    -- -----------------------------------------------------------------------
+    -- Surfaces (BuildUtil.applySurface)
+    -- -----------------------------------------------------------------------
+    describe("SURFACES", function()
+        local SLOTS = {
+            "ground", "path", "snow", "hotelWall", "hotelFloor1", "hotelFloor2", "hotelFloor3",
+            "hotelShaft", "castleWall", "castleFloor2", "castleFloor3", "castlePlatform", "castleRoof",
+        }
+
+        it("defines every slot the builders use", function()
+            for _, slot in ipairs(SLOTS) do
+                assert.not_nil(Config.SURFACES[slot], "missing surface slot " .. slot)
+            end
+        end)
+
+        it("every surface has a material, a colour and a unique texture variant name", function()
+            local seen = {}
+            for slot, surface in pairs(Config.SURFACES) do
+                assert.not_nil(surface.material, slot .. " has no material")
+                assert.not_nil(surface.color, slot .. " has no color")
+                assert.equals("string", type(surface.variant), slot .. " has no variant name")
+                assert.is_nil(seen[surface.variant], slot .. " reuses the variant " .. surface.variant)
+                seen[surface.variant] = true
+            end
         end)
     end)
 

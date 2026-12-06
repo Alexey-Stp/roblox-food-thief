@@ -197,9 +197,12 @@ describe("ChristmasDecor", function()
 			ground.Name = "Ground"
 			ground.Material = "Enum.Material.Grass"
 			ground.Parent = workspace
+			ground.MaterialVariant = Config.SURFACES.ground.variant
 			ChristmasDecor.init(Config, makeGameSystems(Config), makeRemoteEvents(), StoryContent)
 			ChristmasDecor.build()
 			assert.equals(Enum.Material.Snow, ground.Material)
+			-- the grass texture slot gives way to the snow one
+			assert.equals(Config.SURFACES.snow.variant, ground.MaterialVariant)
 		end)
 
 		it("puts a card for the child, signed by Pip, next to the tree", function()

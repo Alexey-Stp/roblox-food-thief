@@ -253,6 +253,28 @@ describe("EnemyAI", function()
             assert.not_nil(found)
         end)
 
+        it("wears the skin stored for its kind, and keeps the blocks without one", function()
+            local EnemyAI = loadEnemyAI()
+            local Config  = loadConfig()
+            local folder = Instance.new("Folder")
+            folder.Name = "CreatureSkins"
+            folder.Parent = game:GetService("ServerStorage")
+            local skin = Instance.new("Model")
+            skin.Name = "wolf"
+            local body = Instance.new("Part")
+            body.Size = Vector3.new(2, 2, 4)
+            body.Parent = skin
+            skin.Parent = folder
+
+            local wolf = EnemyAI.spawn("Growler", Vector3.new(0, 5, 0), Config, 1)
+            local bear = EnemyAI.spawn("Crusher", Vector3.new(40, 5, 0), Config, 2)
+
+            assert.not_nil(wolf:FindFirstChild("Skin"))
+            assert.equals(1, wolf:FindFirstChild("Torso").Transparency)
+            assert.is_nil(bear:FindFirstChild("Skin"))
+            assert.equals(0, bear:FindFirstChild("Torso").Transparency)
+        end)
+
         it("spawned model has a Humanoid child", function()
             local EnemyAI = loadEnemyAI()
             local Config  = loadConfig()

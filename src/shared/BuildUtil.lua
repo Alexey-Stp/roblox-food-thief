@@ -9,11 +9,24 @@ local BuildUtil = {}
 -- Properties applied before the rest: Shape resets Size, and CFrame must win
 -- over Position when both are given.
 local ORDERED_KEYS = { "Shape", "Size", "Position", "CFrame" }
-local SKIP_KEYS = { Shape = true, Size = true, Position = true, CFrame = true, Parent = true, decor = true }
+local SKIP_KEYS =
+	{ Shape = true, Size = true, Position = true, CFrame = true, Parent = true, decor = true, surface = true }
+
+-- Gives a part a surface slot's look (a Config.SURFACES entry: material,
+-- color, variant). The variant names a MaterialVariant in MaterialService;
+-- when there is none, Roblox shows the built-in material. Returns the part.
+function BuildUtil.applySurface(part, surface)
+	part.Material = surface.material
+	part.Color = surface.color
+	part.MaterialVariant = surface.variant or ""
+	return part
+end
 
 -- Creates an anchored Part from a property table and parents it last.
 -- props.decor = true marks a purely decorative part: no collision, not hit
 -- by spatial queries (bat swings, raycasts) and no Touched events.
+-- props.surface = a Config.SURFACES entry sets Material, Color and
+-- MaterialVariant (it wins over Material / Color given alongside it).
 function BuildUtil.makePart(props)
 	local part = Instance.new("Part")
 	part.Anchored = true
@@ -28,6 +41,9 @@ function BuildUtil.makePart(props)
 		if not SKIP_KEYS[key] then
 			part[key] = value
 		end
+	end
+	if props.surface then
+		BuildUtil.applySurface(part, props.surface)
 	end
 	if props.decor then
 		BuildUtil.makeDecor(part)
