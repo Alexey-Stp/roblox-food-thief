@@ -28,10 +28,12 @@
 -- anchors) and that later phases use (lifts, floors, the throne room).
 
 local Players = game:GetService("Players")
+local CollectionService = game:GetService("CollectionService")
 
 local BuildUtil = require(game:GetService("ReplicatedStorage"):WaitForChild("Shared"):WaitForChild("BuildUtil"))
 local ToolUtil = require(script.Parent.ToolUtil)
 local LiftUtil = require(script.Parent.LiftUtil)
+local NpcUtil = require(script.Parent.NpcUtil)
 
 local SkyCastle = {}
 
@@ -1284,6 +1286,90 @@ function SkyCastle.init(config, gameSystems, flyingCarpet, remoteEvents, storyCo
 	end)
 end
 
+-- -------------------------------------------------------------------------
+-- Castle creatures, and a safe circle at every arrival
+-- -------------------------------------------------------------------------
+local function boxBetween(x0, y0, z0, x1, y1, z1)
+	return { min = rel(x0, y0, z0), max = rel(x1, y1, z1) }
+end
+
+-- A tower's footprint, ground to the keep's second floor
+local function towerBox(tower)
+	return boxBetween(tower.x - 7, 0, tower.z - 7, tower.x + 7, SkyCastle.FLOOR_Y[2], tower.z + 7)
+end
+
+-- The part of inner that lies inside outer
+local function clipBox(inner, outer)
+	local a, b, lo, hi = inner.min, inner.max, outer.min, outer.max
+	return {
+		min = Vector3.new(math.max(a.X, lo.X), math.max(a.Y, lo.Y), math.max(a.Z, lo.Z)),
+		max = Vector3.new(math.min(b.X, hi.X), math.min(b.Y, hi.Y), math.min(b.Z, hi.Z)),
+	}
+end
+
+-- Where the castle's creatures live; Main spawns each with EnemyAI in
+-- "castle" mode. Knights patrol the courtyard (never the keep, lifts, towers
+-- or storeroom) and the gallery, ghosts haunt the library, and two bats
+-- circle outside each tower.
+local function creatureSpots(courtyard, floorBounds)
+	local f2 = SkyCastle.FLOOR_Y[2]
+	local yardAvoid = {
+		boxBetween(KEEP.xMin, 0, KEEP.zMin, KEEP.xMax, f2, KEEP.zMax),
+		boxBetween(18, 0, 5, 30, f2, 17), -- the castle lift
+		boxBetween(-65, 0, -65, -51, f2, -51), -- the storeroom
+	}
+	for _, tower in ipairs(TOWERS) do
+		table.insert(yardAvoid, towerBox(tower))
+	end
+
+	local fb = floorBounds[2]
+	local middleX = rel(0, 0, 0).X
+	local library = { min = fb.min, max = Vector3.new(middleX, fb.max.Y, fb.max.Z) }
+	local gallery = { min = Vector3.new(middleX, fb.min.Y, fb.min.Z), max = fb.max }
+
+	local spots = {
+		{ kind = "knight", name = "Castle Knight", position = rel(35, 3, 35), bounds = courtyard, avoid = yardAvoid },
+		{ kind = "knight", name = "Castle Knight", position = rel(55, 3, -20), bounds = courtyard, avoid = yardAvoid },
+		{ kind = "ghost", name = "Library Ghost", position = rel(-25, f2 + 3, -15), bounds = library, avoid = {} },
+		{ kind = "ghost", name = "Library Ghost", position = rel(-30, f2 + 3, -40), bounds = library, avoid = {} },
+		{ kind = "knight", name = "Gallery Knight", position = rel(25, f2 + 1, -35), bounds = gallery, avoid = {} },
+	}
+	for _, tower in ipairs(TOWERS) do
+		-- On the courtyard side of the tower, 15 studs in from it
+		local sx = tower.x > 0 and 1 or -1
+		local sz = tower.z > 0 and 1 or -1
+		local area = clipBox(boxBetween(tower.x - 20, 3, tower.z - 20, tower.x + 20, 16, tower.z + 20), courtyard)
+		for _, dx in ipairs({ -3, 3 }) do
+			table.insert(spots, {
+				kind = "bat",
+				name = "Tower Bat",
+				position = rel(tower.x - sx * 15 + dx, 10, tower.z - sz * 15),
+				bounds = area,
+				avoid = { towerBox(tower) },
+			})
+		end
+	end
+	return spots
+end
+
+-- Invisible CreatureSafe markers (NpcUtil.inSafeSpot): nobody is jumped the
+-- moment they arrive by the gate, the Sky Portal, the castle lift or a tower
+local function buildSafeSpots(parent, gate)
+	local spots = {
+		{ position = gate, radius = 20 },
+		{ position = rel(-30, 4, 40), radius = 12 }, -- Sky Portal landing
+		{ position = rel(24, SkyCastle.FLOOR_Y[2] + 1, KEEP.zMax - KEEP_WALL - 2), radius = 12 }, -- lift, Library
+	}
+	for _, tower in ipairs(TOWERS) do
+		table.insert(spots, { position = rel(tower.x, 1, tower.z) + DIRS[tower.door].dir * 9, radius = 12 })
+	end
+	for _, spot in ipairs(spots) do
+		local part = decor(parent, "CreatureSafe", Vector3.new(1, 1, 1), spot.position, nil, nil, { Transparency = 1 })
+		part:SetAttribute("SafeRadius", spot.radius)
+		CollectionService:AddTag(part, NpcUtil.SAFE_TAG)
+	end
+end
+
 -- Builds everything and returns refs for Main / QuestSystem / later phases.
 -- One { min, max } box per keep floor, inside the walls, floor to ceiling
 local function keepFloorBounds()
@@ -1352,6 +1438,14 @@ function SkyCastle.build()
 		Vector3.new(Config.SKY_ELEVATOR_POS.X - 10, 4, Config.SKY_ELEVATOR_POS.Z - 14)
 	)
 
+	local floorBounds = keepFloorBounds()
+	local courtyard = {
+		min = rel(-CURTAIN + 2, 0, -CURTAIN + 2),
+		max = rel(CURTAIN - 2, SkyCastle.FLOOR_Y[2], CURTAIN - 2),
+	}
+	local gate = rel(0, 0, CURTAIN)
+	buildSafeSpots(castle, gate)
+
 	print("[SkyCastle] Sky Castle built at Y=" .. Config.SKY_CASTLE_Y)
 
 	return {
@@ -1374,12 +1468,11 @@ function SkyCastle.build()
 		-- Walkable boxes (min/max corners) for things that roam the castle:
 		-- each keep floor inside its walls, and the yard inside the curtain wall
 		-- (which also holds the keep; test floorBounds first)
-		floorBounds = keepFloorBounds(),
-		courtyard = {
-			min = rel(-CURTAIN + 2, 0, -CURTAIN + 2),
-			max = rel(CURTAIN - 2, SkyCastle.FLOOR_Y[2], CURTAIN - 2),
-		},
-		gate = rel(0, 0, CURTAIN),
+		floorBounds = floorBounds,
+		courtyard = courtyard,
+		gate = gate,
+		-- { kind, name, position, bounds, avoid } per castle creature (Main)
+		creatureSpots = creatureSpots(courtyard, floorBounds),
 		arenaCentre = throne.arenaCentre,
 		-- StoryContent letter anchors built here (QuestSystem.registerLetters)
 		letterAnchors = {

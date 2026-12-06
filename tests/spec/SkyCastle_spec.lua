@@ -374,6 +374,87 @@ describe("SkyCastle", function()
 		end)
 	end)
 
+	describe("castle creatures", function()
+		local function inside(p, box)
+			return p.X >= box.min.X and p.X <= box.max.X and p.Y >= box.min.Y and p.Y <= box.max.Y
+				and p.Z >= box.min.Z and p.Z <= box.max.Z
+		end
+
+		it("lists 11 castle creatures, each inside its bounds and out of its avoid boxes", function()
+			local env = build()
+			local spots = env.refs.creatureSpots
+			assert.equals(11, #spots)
+			local keep = env.refs.floorBounds[1]
+			local keepMiddle = (keep.min + keep.max) * 0.5
+			local counts = {}
+			for _, spot in ipairs(spots) do
+				counts[spot.kind] = (counts[spot.kind] or 0) + 1
+				assert.not_nil(env.Config.CREATURE_KINDS[spot.kind], spot.kind)
+				assert.equals("string", type(spot.name))
+				assert.is_true(inside(spot.position, spot.bounds), spot.name .. " spawns outside its bounds")
+				for _, box in ipairs(spot.avoid or {}) do
+					assert.is_false(inside(spot.position, box), spot.name .. " spawns inside an avoid box")
+				end
+				-- Courtyard roamers stay out of the keep
+				if spot.bounds == env.refs.courtyard then
+					local keepAvoided = false
+					for _, box in ipairs(spot.avoid or {}) do
+						keepAvoided = keepAvoided or inside(keepMiddle, box)
+					end
+					assert.is_true(keepAvoided, spot.name .. " may wander into the keep")
+				end
+			end
+			assert.are.same({ knight = 3, ghost = 2, bat = 6 }, counts)
+		end)
+
+		it("puts no creature on the Great Hall floor, the throne floor or a tower deck", function()
+			local env = build()
+			local floors = env.refs.floors
+			local keep = env.refs.floorBounds[1]
+			for _, spot in ipairs(env.refs.creatureSpots) do
+				local p = spot.position
+				local inKeep = p.X >= keep.min.X and p.X <= keep.max.X and p.Z >= keep.min.Z and p.Z <= keep.max.Z
+				assert.is_false(inKeep and p.Y < floors[2], spot.name .. " is in the Great Hall")
+				assert.is_true(p.Y < floors[3] - 1, spot.name .. " is on the throne floor")
+				assert.is_true(p.Y < floors[1] + 40, spot.name .. " is up on a tower deck")
+			end
+		end)
+
+		it("guards every castle arrival with a CreatureSafe part, and no creature spawns inside one", function()
+			local env = build()
+			local NpcUtil = require("src.server.modules.NpcUtil")
+			local safe = game:GetService("CollectionService"):GetTagged(NpcUtil.SAFE_TAG)
+			local function guarded(position, radius, label)
+				for _, part in ipairs(safe) do
+					if (part.Position - position).Magnitude < 0.5 then
+						assert.equals(radius, part:GetAttribute("SafeRadius"), label)
+						assert.equals(env.model, part.Parent, label)
+						assert.is_true(part.Anchored, label)
+						assert.equals(1, part.Transparency, label)
+						assert.is_false(part.CanCollide, label)
+						assert.is_false(part.CanQuery, label)
+						assert.is_false(part.CanTouch, label)
+						return
+					end
+				end
+				error("no CreatureSafe part at the " .. label)
+			end
+			local C, G = env.Config.SKY_CASTLE_CENTER, env.refs.floors[1]
+			local function rel(x, y, z)
+				return Vector3.new(C.X + x, G + y, C.Z + z)
+			end
+			guarded(env.refs.gate, 20, "gate")
+			guarded(rel(-30, 4, 40), 12, "Sky Portal landing")
+			guarded(rel(24, 21, 0), 12, "castle lift's Library door")
+			guarded(rel(-52, 1, 61), 12, "West Tower door")
+			guarded(rel(52, 1, 61), 12, "East Tower door")
+			guarded(rel(61, 1, -52), 12, "South Tower door")
+			for _, spot in ipairs(env.refs.creatureSpots) do
+				assert.is_false(NpcUtil.inSafeSpot(env.Config, spot.position), spot.name .. " spawns in a safe spot")
+			end
+		end)
+	end)
+
 	describe("no PvP", function()
 		it("covers the castle, its bridge and the top of the Sky Elevator", function()
 			local env = build()
