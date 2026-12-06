@@ -430,6 +430,36 @@ describe("RestaurantBuilder", function()
 			local hills = findAll(function(c) return c.Name == "Hill" end)
 			assert.is_true(#hills > 0, "expected at least one Hill Part to be created")
 		end)
+
+		it("build() bridges the river with a walkable deck and ramps", function()
+			local RB = loadBuilder()
+			local Config = loadConfig()
+			RB.build(Config)
+
+			local river = findFirst("River")
+			local bridge = findFirst("RiverBridge")
+			assert.not_nil(bridge, "expected a RiverBridge")
+			assert.is_true(bridge.CanCollide, "the deck must be walkable")
+			-- The deck reaches both banks...
+			local deckMin = bridge.Position.Z - bridge.Size.Z / 2
+			local deckMax = bridge.Position.Z + bridge.Size.Z / 2
+			assert.is_true(deckMin <= river.Position.Z - river.Size.Z / 2, "the deck must reach the south bank")
+			assert.is_true(deckMax >= river.Position.Z + river.Size.Z / 2, "the deck must reach the north bank")
+			-- ...and a solid ramp, in line with it, meets each end
+			local ramps = findAll(function(c) return c.Name == "RiverBridgeRamp" end)
+			assert.equals(2, #ramps)
+			for _, deckEnd in ipairs({ deckMin, deckMax }) do
+				local met = false
+				for _, ramp in ipairs(ramps) do
+					local touches = math.abs(ramp.Position.Z - ramp.Size.Z / 2 - deckEnd) < 0.01
+						or math.abs(ramp.Position.Z + ramp.Size.Z / 2 - deckEnd) < 0.01
+					if touches and ramp.CanCollide and math.abs(ramp.Position.X - bridge.Position.X) < 0.01 then
+						met = true
+					end
+				end
+				assert.is_true(met, "no ramp meets the deck end at Z " .. deckEnd)
+			end
+		end)
 	end)
 
 	-- -----------------------------------------------------------------------
@@ -445,6 +475,23 @@ describe("RestaurantBuilder", function()
 			assert.not_nil(hotel, "build() should return the hotel model")
 			assert.equals("Model", hotel.ClassName)
 			assert.not_nil(positions, "build() should return floorFoodPositions")
+		end)
+
+		it("returns letter spots for the hotel painting and the river bridge", function()
+			local RB = loadBuilder()
+			local Config = loadConfig()
+			local _, _, anchors = RB.build(Config)
+
+			assert.equals("Vector3", typeof(anchors.hotel_painting_f2))
+			assert.equals("Vector3", typeof(anchors.river_bridge))
+			local f2Floor = Config.FLOOR_HEIGHT + 0.5
+			assert.is_true(anchors.hotel_painting_f2.Y > f2Floor, "on floor 2")
+			assert.is_true(anchors.hotel_painting_f2.Y < f2Floor + Config.FLOOR_HEIGHT, "below floor 3")
+			local deck = findFirst("RiverBridge")
+			local spot = anchors.river_bridge
+			assert.is_true(math.abs(spot.X - deck.Position.X) <= deck.Size.X / 2, "under the deck (X)")
+			assert.is_true(math.abs(spot.Z - deck.Position.Z) <= deck.Size.Z / 2, "under the deck (Z)")
+			assert.is_true(spot.Y < deck.Position.Y - deck.Size.Y / 2, "below the deck")
 		end)
 
 		it("hotel is parented to workspace", function()
@@ -489,6 +536,18 @@ describe("RestaurantBuilder", function()
 					assert.not_nil(entry.foodType, "food position entry must have a foodType")
 					assert.not_nil(entry.foodType.name)
 					assert.not_nil(entry.foodType.sellPrice)
+				end
+			end
+		end)
+
+		it("never puts gift-only Christmas treats on tables", function()
+			local RB = loadBuilder()
+			local Config = loadConfig()
+			local _, positions = RB.build(Config)
+
+			for f = 1, Config.FLOOR_COUNT do
+				for _, entry in ipairs(positions[f]) do
+					assert.is_falsy(entry.foodType.giftOnly, entry.foodType.name .. " is gift-only")
 				end
 			end
 		end)

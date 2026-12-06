@@ -172,6 +172,32 @@ describe("ToolUtil", function()
 		end)
 	end)
 
+	describe("spawnableFoodTypes / giftFoodTypes", function()
+		it("splits table foods from gift-only Christmas treats", function()
+			local Config = loadConfig()
+			local ToolUtil = loadToolUtil()
+			local spawnable = ToolUtil.spawnableFoodTypes(Config.FOOD_TYPES)
+			local gifts = ToolUtil.giftFoodTypes(Config.FOOD_TYPES)
+			assert.equals(#Config.FOOD_TYPES, #spawnable + #gifts)
+			assert.is_true(#gifts > 0)
+			for _, ft in ipairs(spawnable) do
+				assert.is_falsy(ft.giftOnly)
+			end
+			for _, ft in ipairs(gifts) do
+				assert.is_true(ft.giftOnly)
+			end
+		end)
+
+		it("gift foods still build valid food tools without a texture", function()
+			local Config = loadConfig()
+			local ToolUtil = loadToolUtil()
+			local gift = ToolUtil.giftFoodTypes(Config.FOOD_TYPES)[1]
+			local tool = ToolUtil.makeFoodTool(gift)
+			assert.is_true(ToolUtil.isFood(tool))
+			assert.is_nil(tool:FindFirstChild("Handle"):FindFirstChildOfClass("Decal"))
+		end)
+	end)
+
 	describe("readFoodData", function()
 		it("includes the base price", function()
 			local Config = loadConfig()
@@ -180,6 +206,224 @@ describe("ToolUtil", function()
 			local data = ToolUtil.readFoodData(ToolUtil.makeFoodTool(ft, { currentPrice = 99 }))
 			assert.equals(ft.sellPrice, data.basePrice)
 			assert.equals(99, data.price)
+		end)
+	end)
+
+	describe("reading grace", function()
+		local realClock = os.clock
+		local clock = { now = 0 }
+		before_each(function()
+			os.clock = function()
+				return clock.now
+			end
+		end)
+		after_each(function()
+			os.clock = realClock
+		end)
+
+		it("gives a one-off dialogue its grace even inside the cooldown", function()
+			local Config, ToolUtil = loadConfig(), loadToolUtil()
+			local p = makePlayer()
+			clock.now = 300
+			assert.is_true(ToolUtil.startReadingGrace(Config, p, 2))
+			clock.now = 310
+			assert.is_false(ToolUtil.startReadingGrace(Config, p, 2))
+			assert.is_true(ToolUtil.startReadingGrace(Config, p, 2, true))
+			assert.equals(315, p:GetAttribute("ReadingUntil"))
+		end)
+
+		it("lasts 2.5 s per line, at least 4 and at most 12", function()
+			local Config, ToolUtil = loadConfig(), loadToolUtil()
+			clock.now = 100
+			local p = Instance.new("Player")
+			assert.is_true(ToolUtil.startReadingGrace(Config, p, 1)) -- 4 s (min)
+			assert.equals(104, p:GetAttribute("ReadingUntil"))
+			local q = Instance.new("Player")
+			ToolUtil.startReadingGrace(Config, q, 3) -- 7.5 s
+			assert.equals(107.5, q:GetAttribute("ReadingUntil"))
+			local r = Instance.new("Player")
+			ToolUtil.startReadingGrace(Config, r, nil) -- a letter: the maximum
+			assert.equals(112, r:GetAttribute("ReadingUntil"))
+		end)
+
+		it("refuses a second grace within READING_GRACE_COOLDOWN (20 s) and allows it after", function()
+			local Config, ToolUtil = loadConfig(), loadToolUtil()
+			local p = Instance.new("Player")
+			clock.now = 0.5 -- os.clock starts near 0: the first grace must still be granted
+			assert.is_true(ToolUtil.startReadingGrace(Config, p, 2))
+			clock.now = 10
+			assert.is_false(ToolUtil.startReadingGrace(Config, p, 2))
+			clock.now = 21
+			assert.is_true(ToolUtil.startReadingGrace(Config, p, 2))
+		end)
+
+		it("is in force until ReadingUntil, and ends early with endReadingGrace", function()
+			local Config, ToolUtil = loadConfig(), loadToolUtil()
+			local p = Instance.new("Player")
+			assert.is_false(ToolUtil.inReadingGrace(p))
+			clock.now = 0
+			ToolUtil.startReadingGrace(Config, p, 2)
+			clock.now = 4.9
+			assert.is_true(ToolUtil.inReadingGrace(p))
+			clock.now = 5.1
+			assert.is_false(ToolUtil.inReadingGrace(p))
+			clock.now = 30
+			ToolUtil.startReadingGrace(Config, p, 2)
+			ToolUtil.endReadingGrace(p)
+			assert.is_false(ToolUtil.inReadingGrace(p))
+		end)
+	end)
+
+	describe("fireClient", function()
+		local function events(sent)
+			local re = {}
+			for _, name in ipairs({ "ShowDialogue", "ShowLetter", "QuestUpdate" }) do
+				re[name] = {
+					FireClient = function(_self, player, payload)
+						table.insert(sent, { name = name, player = player, payload = payload })
+					end,
+				}
+			end
+			return re
+		end
+
+		it("starts the reading grace before a dialogue reaches the player", function()
+			local Config, ToolUtil = loadConfig(), loadToolUtil()
+			local sent, player = {}, makePlayer()
+			local payload = { lines = { "a", "b" } }
+			ToolUtil.fireClient(Config, events(sent), "ShowDialogue", player, payload)
+			assert.equals(1, #sent)
+			assert.equals(player, sent[1].player)
+			assert.equals(payload, sent[1].payload)
+			assert.is_true(ToolUtil.inReadingGrace(player))
+		end)
+
+		it("starts the reading grace for a letter too", function()
+			local Config, ToolUtil = loadConfig(), loadToolUtil()
+			local sent, player = {}, makePlayer()
+			ToolUtil.fireClient(Config, events(sent), "ShowLetter", player, "letter_1")
+			assert.equals("letter_1", sent[1].payload)
+			assert.is_true(ToolUtil.inReadingGrace(player))
+		end)
+
+		it("sends any other event without a grace", function()
+			local Config, ToolUtil = loadConfig(), loadToolUtil()
+			local sent, player = {}, makePlayer()
+			ToolUtil.fireClient(Config, events(sent), "QuestUpdate", player, { step = nil })
+			assert.equals("QuestUpdate", sent[1].name)
+			assert.is_false(ToolUtil.inReadingGrace(player))
+		end)
+
+		it("does nothing when the event doesn't exist", function()
+			local Config, ToolUtil = loadConfig(), loadToolUtil()
+			assert.has_no.errors(function()
+				ToolUtil.fireClient(Config, nil, "QuestUpdate", makePlayer(), {})
+			end)
+		end)
+	end)
+
+	describe("onCooldown", function()
+		local realClock = os.clock
+		local clock = { now = 0 }
+		before_each(function()
+			os.clock = function()
+				return clock.now
+			end
+		end)
+		after_each(function()
+			os.clock = realClock
+		end)
+
+		it("never blocks the first use, even when os.clock is near 0", function()
+			local ToolUtil = loadToolUtil()
+			clock.now = 0.5
+			assert.is_false(ToolUtil.onCooldown({}, 1, 10))
+		end)
+
+		it("blocks repeats inside the window and says how long is left", function()
+			local ToolUtil = loadToolUtil()
+			local stamps = {}
+			clock.now = 100
+			assert.is_false(ToolUtil.onCooldown(stamps, 1, 10))
+			clock.now = 104
+			local waiting, left = ToolUtil.onCooldown(stamps, 1, 10)
+			assert.is_true(waiting)
+			assert.equals(6, left)
+			assert.is_false(ToolUtil.onCooldown(stamps, 2, 10), "other keys are separate")
+			clock.now = 111
+			assert.is_false(ToolUtil.onCooldown(stamps, 1, 10))
+		end)
+
+		it("doesn't restart the window while blocked", function()
+			local ToolUtil = loadToolUtil()
+			local stamps = {}
+			clock.now = 100
+			ToolUtil.onCooldown(stamps, 1, 10)
+			clock.now = 109
+			assert.is_true(ToolUtil.onCooldown(stamps, 1, 10))
+			clock.now = 110.5
+			assert.is_false(ToolUtil.onCooldown(stamps, 1, 10))
+		end)
+	end)
+
+	describe("insideBox", function()
+		it("includes the faces and excludes anything outside on any axis", function()
+			local ToolUtil = loadToolUtil()
+			local lo, hi = Vector3.new(0, 0, 0), Vector3.new(10, 5, 10)
+			assert.is_true(ToolUtil.insideBox(Vector3.new(5, 2, 5), lo, hi))
+			assert.is_true(ToolUtil.insideBox(Vector3.new(10, 5, 0), lo, hi))
+			assert.is_false(ToolUtil.insideBox(Vector3.new(11, 2, 5), lo, hi))
+			assert.is_false(ToolUtil.insideBox(Vector3.new(5, -1, 5), lo, hi))
+			assert.is_false(ToolUtil.insideBox(Vector3.new(5, 2, 10.5), lo, hi))
+		end)
+	end)
+
+	describe("pvpAllowed", function()
+		local function character(position)
+			local model = Instance.new("Model")
+			local root = Instance.new("Part")
+			root.Name = "HumanoidRootPart"
+			root.Position = position
+			root.Parent = model
+			return model, root
+		end
+		local INSIDE = Vector3.new(0, 310, 200)
+		local OUTSIDE = Vector3.new(0, 5, 0)
+
+		it("allows a hit between two players outside the Sky Castle", function()
+			local Config, ToolUtil = loadConfig(), loadToolUtil()
+			Config.PVP_ENABLED = true
+			local _, attacker = character(OUTSIDE)
+			local victim = character(OUTSIDE)
+			assert.is_true(ToolUtil.pvpAllowed(Config, attacker, victim, OUTSIDE))
+		end)
+
+		it("never allows a hit when PvP is off", function()
+			local Config, ToolUtil = loadConfig(), loadToolUtil()
+			Config.PVP_ENABLED = false
+			local _, attacker = character(OUTSIDE)
+			assert.is_false(ToolUtil.pvpAllowed(Config, attacker, character(OUTSIDE), OUTSIDE))
+		end)
+
+		it("protects a victim inside even when the part that was hit is outside", function()
+			local Config, ToolUtil = loadConfig(), loadToolUtil()
+			Config.PVP_ENABLED = true
+			local _, attacker = character(OUTSIDE)
+			assert.is_false(ToolUtil.pvpAllowed(Config, attacker, character(INSIDE), OUTSIDE))
+		end)
+
+		it("stops an attacker inside from hitting someone outside", function()
+			local Config, ToolUtil = loadConfig(), loadToolUtil()
+			Config.PVP_ENABLED = true
+			local _, attacker = character(INSIDE)
+			assert.is_false(ToolUtil.pvpAllowed(Config, attacker, character(OUTSIDE), OUTSIDE))
+		end)
+
+		it("protects a victim whose root can't be found", function()
+			local Config, ToolUtil = loadConfig(), loadToolUtil()
+			Config.PVP_ENABLED = true
+			local _, attacker = character(OUTSIDE)
+			assert.is_false(ToolUtil.pvpAllowed(Config, attacker, Instance.new("Model"), OUTSIDE))
 		end)
 	end)
 
@@ -206,6 +450,49 @@ describe("ToolUtil", function()
 			assert.has_no.errors(function()
 				ToolUtil.notify(nil, makePlayer(), "hello")
 			end)
+		end)
+	end)
+
+	describe("dropFoodTool", function()
+		-- The mock runs task.delay immediately; hold the despawn timer
+		local function drop(ToolUtil, Config, tool, position)
+			local realDelay = task.delay
+			task.delay = function() end
+			local ran, ok = pcall(ToolUtil.dropFoodTool, Config, nil, tool, position)
+			task.delay = realDelay
+			assert(ran, ok)
+			return ok
+		end
+
+		it("keeps the price data and removes the tool", function()
+			resetWorkspace()
+			local Config, ToolUtil = loadConfig(), loadToolUtil()
+			local foodType = Config.FOOD_TYPES[1]
+			local owner = makePlayer()
+			local tool = ToolUtil.makeFoodTool(foodType, { currentPrice = 99, storedAtLevel = 2, multiplied = true })
+			tool.Parent = owner.Backpack
+
+			assert.is_true(drop(ToolUtil, Config, tool, Vector3.new(1, 2, 3)))
+			assert.is_nil(tool.Parent)
+			local dropped = workspace:FindFirstChild(foodType.name .. "_Dropped")
+			assert.not_nil(dropped)
+
+			local picker = makePlayer()
+			dropped:FindFirstChildOfClass("ProximityPrompt").Triggered:_fire(picker)
+			local handle = picker.Backpack:GetChildren()[1]:FindFirstChild("Handle")
+			assert.equals(99, handle:GetAttribute("CurrentSellPrice"))
+			assert.equals(2, handle:GetAttribute("StoredAtLevel"))
+			assert.is_true(handle:GetAttribute("Multiplied"))
+		end)
+
+		it("refuses a tool of an unknown food type and keeps it", function()
+			resetWorkspace()
+			local Config, ToolUtil = loadConfig(), loadToolUtil()
+			local owner = makePlayer()
+			local tool = makeTaggedTool("Mystery Meat", "IsFood")
+			tool.Parent = owner.Backpack
+			assert.is_false(drop(ToolUtil, Config, tool, Vector3.new(0, 0, 0)))
+			assert.equals(owner.Backpack, tool.Parent)
 		end)
 	end)
 

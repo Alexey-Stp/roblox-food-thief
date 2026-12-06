@@ -13,7 +13,6 @@
 -- Paths are cached and only recomputed when stale or when the target moved.
 
 local Players = game:GetService("Players")
-local PathfindingService = game:GetService("PathfindingService")
 
 local ToolUtil = require(script.Parent.ToolUtil)
 local NpcUtil = require(script.Parent.NpcUtil)
@@ -24,9 +23,6 @@ local Config = nil
 local GameSystems = nil
 
 local TICK = 0.3 -- controller loop interval
-local PATH_MAX_AGE = 1.5 -- seconds before a chase path is recomputed
-local PATH_TARGET_DRIFT = 8 -- studs the target may move before recomputing
-local WAYPOINT_REACHED = 3 -- studs
 
 -- Guard name pool
 local GUARD_NAMES = { "Officer Rex", "Deputy Mal", "Constable Vex" }
@@ -154,7 +150,13 @@ local function stunPlayer(player, humanoid)
 	end)
 end
 
-local function catchPlayer(guardModel, player)
+local function endChase(data)
+	data.state = "RETURN"
+	data.target = nil
+	data.path = nil
+end
+
+local function catchPlayer(player)
 	-- Per-player cooldown prevents two guards double-catching simultaneously
 	local now = os.clock()
 	local last = playerCatchCooldowns[player.UserId]
@@ -163,11 +165,11 @@ local function catchPlayer(guardModel, player)
 	end
 	playerCatchCooldowns[player.UserId] = now
 
-	local data = guardData[guardModel]
-	if data then
-		data.state = "RETURN"
-		data.target = nil
-		data.path = nil
+	-- Every guard chasing this player stops, not just the one that caught
+	for _, data in pairs(guardData) do
+		if data.target == player then
+			endChase(data)
+		end
 	end
 
 	local char = player.Character
@@ -191,73 +193,8 @@ local function catchPlayer(guardModel, player)
 end
 
 -- -------------------------------------------------------------------------
--- Path following (non-blocking; called once per controller tick)
+-- Per-guard controller (paths: NpcUtil.followPath, cached in data.path)
 -- -------------------------------------------------------------------------
-local function computePath(fromPos, toPos)
-	local path = PathfindingService:CreatePath({
-		AgentRadius = 1.5,
-		AgentHeight = 5,
-		AgentCanJump = false,
-		AgentCanClimb = false,
-		WaypointSpacing = 2,
-	})
-	local ok = pcall(function()
-		path:ComputeAsync(fromPos, toPos)
-	end)
-	if not ok or path.Status ~= Enum.PathStatus.Success then
-		return nil
-	end
-	return path:GetWaypoints()
-end
-
-local function followPath(data, humanoid, torso, targetPos)
-	local now = os.clock()
-	local p = data.path
-	local stale = not p
-		or now - p.computedAt > PATH_MAX_AGE
-		or (targetPos - p.target).Magnitude > PATH_TARGET_DRIFT
-		or p.index > #p.waypoints
-
-	if stale then
-		local waypoints = computePath(torso.Position, targetPos)
-		if not waypoints or #waypoints < 2 then
-			-- Fallback: direct move if pathfinding fails
-			data.path = nil
-			humanoid:MoveTo(targetPos)
-			return
-		end
-		-- Waypoint 1 is the guard's own position
-		p = { waypoints = waypoints, index = 2, target = targetPos, computedAt = now }
-		data.path = p
-	end
-
-	-- Skip waypoints we've already reached
-	while p.index <= #p.waypoints do
-		local wp = p.waypoints[p.index]
-		local flat = Vector3.new(wp.Position.X, torso.Position.Y, wp.Position.Z)
-		if (flat - torso.Position).Magnitude > WAYPOINT_REACHED then
-			break
-		end
-		p.index = p.index + 1
-	end
-
-	local wp = p.waypoints[p.index]
-	if wp then
-		humanoid:MoveTo(wp.Position)
-	else
-		humanoid:MoveTo(targetPos)
-	end
-end
-
--- -------------------------------------------------------------------------
--- Per-guard controller
--- -------------------------------------------------------------------------
-local function endChase(data)
-	data.state = "RETURN"
-	data.target = nil
-	data.path = nil
-end
-
 local function stepGuard(model, data, torso, humanoid)
 	if data.state == "PATROL" then
 		humanoid.WalkSpeed = Config.GUARD_PATROL_SPEED
@@ -296,10 +233,15 @@ local function stepGuard(model, data, torso, humanoid)
 			return
 		end
 
-		if dist <= Config.GUARD_CATCH_RANGE then
-			catchPlayer(model, target)
+		-- A catch needs sight (never through a wall) and spares a player who
+		-- is reading a dialogue or letter (ToolUtil reading grace)
+		local canCatch = dist <= Config.GUARD_CATCH_RANGE
+			and not ToolUtil.inReadingGrace(target)
+			and NpcUtil.hasLineOfSight(torso.Position, targetHRP, { model, target.Character })
+		if canCatch then
+			catchPlayer(target)
 		else
-			followPath(data, humanoid, torso, targetPos)
+			NpcUtil.followPath(data, humanoid, torso, targetPos, nil)
 		end
 	elseif data.state == "RETURN" then
 		humanoid.WalkSpeed = Config.GUARD_PATROL_SPEED
@@ -308,7 +250,7 @@ local function stepGuard(model, data, torso, humanoid)
 			data.state = "PATROL"
 			data.patrolGoal = torso.Position
 		else
-			followPath(data, humanoid, torso, home)
+			NpcUtil.followPath(data, humanoid, torso, home, nil)
 		end
 	end
 end

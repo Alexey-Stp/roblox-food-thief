@@ -312,6 +312,121 @@ describe("GameSystems", function()
             return game:GetService("DataStoreService")._stores["PlayerData_v3"]._data
         end
 
+        describe("getFoodStolen", function()
+            it("reports the saved count, follows new steals, and is 0 for an unknown player", function()
+                local GS = loadGameSystems(loadConfig())
+                game:GetService("DataStoreService")._stores["PlayerData_v3"]._data["907"] = { foodStolen = 12 }
+                local player = makeLivePlayer(907)
+                game:GetService("Players")._onPlayerAdded(player)
+                assert.equals(12, GS.getFoodStolen(player))
+                GS.onFoodStolen(player)
+                assert.equals(13, GS.getFoodStolen(player))
+                assert.equals(0, GS.getFoodStolen(Instance.new("Player")))
+            end)
+        end)
+
+        describe("payReward", function()
+            local function value(player, name)
+                return player:FindFirstChild("leaderstats"):FindFirstChild(name).Value
+            end
+
+            it("adds a reward's money and score", function()
+                local GS = loadGameSystems(loadConfig())
+                local player = makeLivePlayer(905)
+                game:GetService("Players")._onPlayerAdded(player)
+                local money, score = value(player, "Money"), value(player, "Score")
+                GS.payReward(player, { money = 30, score = 20 })
+                assert.equals(money + 30, value(player, "Money"))
+                assert.equals(score + 20, value(player, "Score"))
+            end)
+
+            it("accepts a missing reward or missing parts of one", function()
+                local GS = loadGameSystems(loadConfig())
+                local player = makeLivePlayer(906)
+                game:GetService("Players")._onPlayerAdded(player)
+                local money, score = value(player, "Money"), value(player, "Score")
+                GS.payReward(player, nil)
+                GS.payReward(player, { score = 5 })
+                assert.equals(money, value(player, "Money"))
+                assert.equals(score + 5, value(player, "Score"))
+            end)
+        end)
+
+        describe("cooldowns", function()
+            local realTime = os.time
+            local now
+            before_each(function()
+                now = 1000000
+                os.time = function() return now end
+            end)
+            after_each(function()
+                os.time = realTime
+            end)
+
+            it("refuses a running cooldown, reports the seconds left, and ends on wall-clock time", function()
+                local GS = loadGameSystems(loadConfig())
+                local player = makeLivePlayer(901)
+                game:GetService("Players")._onPlayerAdded(player)
+
+                assert.is_true(GS.tryStartCooldown(player, "xmas_gift", 600))
+                now = now + 100
+                local ok, left = GS.tryStartCooldown(player, "xmas_gift", 600)
+                assert.is_false(ok)
+                assert.equals(500, left)
+                assert.is_true(GS.tryStartCooldown(player, "other", 600), "each key has its own cooldown")
+                now = now + 500
+                assert.is_true(GS.tryStartCooldown(player, "xmas_gift", 600))
+            end)
+
+            it("keeps a running cooldown across a rejoin", function()
+                local GS = loadGameSystems(loadConfig())
+                local Players = game:GetService("Players")
+                local player = makeLivePlayer(902)
+                Players._onPlayerAdded(player)
+                assert.is_true(GS.tryStartCooldown(player, "xmas_gift", 600))
+                Players._onPlayerRemoving(player)
+
+                now = now + 60
+                local again = makeLivePlayer(902)
+                Players._onPlayerAdded(again)
+                local ok, left = GS.tryStartCooldown(again, "xmas_gift", 600)
+                assert.is_false(ok, "rejoining skipped the cooldown")
+                assert.equals(540, left)
+            end)
+
+            it("saves only running cooldowns and loads only sane ones", function()
+                local GS = loadGameSystems(loadConfig())
+                local Players = game:GetService("Players")
+                local longKey = string.rep("k", 65)
+                storeData()["903"] = {
+                    cooldowns = {
+                        xmas_gift = now + 300,
+                        expired = now - 5,
+                        bad = "soon",
+                        far = now + 10 * 86400,
+                        [longKey] = now + 300,
+                    },
+                }
+                local player = makeLivePlayer(903)
+                Players._onPlayerAdded(player)
+
+                local ok, left = GS.tryStartCooldown(player, "xmas_gift", 10)
+                assert.is_false(ok)
+                assert.equals(300, left)
+                assert.is_true(GS.tryStartCooldown(player, "bad", 10), "a malformed saved value is ignored")
+                assert.is_true(GS.tryStartCooldown(player, longKey, 10), "an over-long saved key is ignored")
+                ok, left = GS.tryStartCooldown(player, "far", 10)
+                assert.is_false(ok)
+                assert.equals(86400, left, "a far-future value is capped at one day")
+
+                Players._onPlayerRemoving(player)
+                local saved = storeData()["903"].cooldowns
+                assert.equals(now + 300, saved.xmas_gift)
+                assert.equals(now + 10, saved.bad)
+                assert.is_nil(saved.expired, "an expired cooldown is dropped from the save")
+            end)
+        end)
+
         it("never overwrites saved data when the load failed", function()
             local Config = loadConfig()
             local GS = loadGameSystems(Config)
@@ -490,6 +605,172 @@ describe("GameSystems", function()
             assert.is_false(GS.trySpend(player, 60))
             assert.is_true(GS.trySpend(player, 50))
             assert.equals(0, player:FindFirstChild("leaderstats"):FindFirstChild("Money").Value)
+        end)
+    end)
+
+    -- -----------------------------------------------------------------------
+    -- Story progress: quest flags, letters, pets (additive save fields)
+    -- -----------------------------------------------------------------------
+    describe("story progress", function()
+        local function makeLivePlayer(userId)
+            local Players = game:GetService("Players")
+            local player = Instance.new("Player")
+            player.Name = "Story" .. userId
+            player.UserId = userId
+            player.Backpack = Instance.new("Backpack")
+            player.CharacterAdded = {
+                Connect = function() return { Disconnect = function() end } end,
+                Wait = function() end,
+            }
+            player.Parent = Players
+            return player
+        end
+
+        local function store()
+            return game:GetService("DataStoreService")._stores["PlayerData_v3"]
+        end
+
+        it("loads an older save without story fields as empty progress", function()
+            local GS = loadGameSystems()
+            store()._data["1001"] = { money = 5 }
+            local player = makeLivePlayer(1001)
+            game:GetService("Players")._onPlayerAdded(player)
+
+            assert.same({}, GS.getStoryFlags(player))
+            assert.same({}, GS.getLetters(player))
+            assert.same({}, GS.getPets(player))
+            assert.is_nil(GS.getActivePet(player))
+        end)
+
+        it("round-trips flags, letters, pets and the active pet", function()
+            local GS = loadGameSystems()
+            local Players = game:GetService("Players")
+            store()._data["1002"] = {}
+            local player = makeLivePlayer(1002)
+            Players._onPlayerAdded(player)
+
+            assert.is_true(GS.addStoryFlag(player, "first_steal"))
+            assert.is_false(GS.addStoryFlag(player, "first_steal"), "second add reports no change")
+            assert.is_true(GS.recordLetterFound(player, "letter_1"))
+            assert.is_true(GS.unlockPet(player, "dog"))
+            assert.is_true(GS.setActivePet(player, "dog"))
+            Players._onPlayerRemoving(player)
+
+            local saved = store()._data["1002"]
+            assert.same({ "first_steal" }, saved.story)
+            assert.same({ "letter_1" }, saved.letters)
+            assert.same({ "dog" }, saved.pets)
+            assert.equals("dog", saved.activePet)
+
+            -- Next session
+            local GS2 = loadGameSystems()
+            store()._data["1002"] = saved
+            local again = makeLivePlayer(1002)
+            game:GetService("Players")._onPlayerAdded(again)
+            assert.is_true(GS2.hasStoryFlag(again, "first_steal"))
+            assert.is_true(GS2.hasLetter(again, "letter_1"))
+            assert.equals("dog", GS2.getActivePet(again))
+            assert.equals("dog", again:GetAttribute("Pet"))
+        end)
+
+        it("ignores malformed story fields", function()
+            local GS = loadGameSystems()
+            store()._data["1003"] = {
+                story = "not a list",
+                letters = { 42, "", "letter_2", string.rep("x", 200) },
+                pets = { "cat" },
+                activePet = "dragon", -- not unlocked
+            }
+            local player = makeLivePlayer(1003)
+            game:GetService("Players")._onPlayerAdded(player)
+
+            assert.same({}, GS.getStoryFlags(player))
+            assert.same({ letter_2 = true }, GS.getLetters(player))
+            assert.same({ cat = true }, GS.getPets(player))
+            assert.is_nil(GS.getActivePet(player))
+        end)
+
+        it("keeps progress earned while the data was loading", function()
+            local GS = loadGameSystems()
+            local Players = game:GetService("Players")
+            store()._data["1004"] = { story = { "first_sell" } }
+            local player = makeLivePlayer(1004)
+            local realGet = store().GetAsync
+            store().GetAsync = function(self, key)
+                GS.addStoryFlag(player, "first_steal") -- earned during the load window
+                return realGet(self, key)
+            end
+            Players._onPlayerAdded(player)
+
+            assert.is_true(GS.hasStoryFlag(player, "first_steal"))
+            assert.is_true(GS.hasStoryFlag(player, "first_sell"))
+        end)
+
+        it("keeps a pet hidden during the load window hidden", function()
+            local GS = loadGameSystems()
+            store()._data["1091"] = { pets = { "dog" }, activePet = "dog" }
+            local player = makeLivePlayer(1091)
+            local realGet = store().GetAsync
+            store().GetAsync = function(self, key)
+                assert.is_true(GS.setActivePet(player, nil)) -- hidden while loading
+                return realGet(self, key)
+            end
+            game:GetService("Players")._onPlayerAdded(player)
+
+            assert.is_nil(GS.getActivePet(player))
+            assert.is_nil(player:GetAttribute("Pet"))
+            assert.is_true(GS.getPets(player).dog, "the saved pet stays unlocked")
+        end)
+
+        it("refuses to activate a pet that is not unlocked", function()
+            local GS = loadGameSystems()
+            store()._data["1005"] = {}
+            local player = makeLivePlayer(1005)
+            game:GetService("Players")._onPlayerAdded(player)
+            assert.is_false(GS.setActivePet(player, "dragon"))
+            assert.is_nil(player:GetAttribute("Pet"))
+            assert.is_true(GS.setActivePet(player, nil), "nil hides the pet")
+        end)
+
+        it("runs onDataReady callbacks and sets DataLoaded after a successful load", function()
+            local GS = loadGameSystems()
+            store()._data["1006"] = {}
+            local seen = {}
+            GS.onDataReady(function(p) table.insert(seen, p) end)
+            local player = makeLivePlayer(1006)
+            game:GetService("Players")._onPlayerAdded(player)
+
+            assert.equals(1, #seen)
+            assert.equals(player, seen[1])
+            assert.is_true(player:GetAttribute("DataLoaded"))
+            assert.is_true(GS.isDataReady(player))
+            assert.is_nil(player:GetAttribute("SessionUnsaved"))
+        end)
+
+        it("is still ready (but never saves) when every load attempt failed", function()
+            local GS = loadGameSystems()
+            local Players = game:GetService("Players")
+            store()._data["1007"] = { story = { "first_steal" } }
+            store().GetAsync = function() error("throttled") end
+            local ready = 0
+            GS.onDataReady(function() ready = ready + 1 end)
+            local player = makeLivePlayer(1007)
+            Players._onPlayerAdded(player)
+            GS.addStoryFlag(player, "first_sell")
+            Players._onPlayerRemoving(player)
+
+            assert.equals(1, ready)
+            assert.same({ "first_steal" }, store()._data["1007"].story, "saved record untouched")
+            assert.is_true(player:GetAttribute("SessionUnsaved"), "the client warns the player")
+        end)
+
+        it("addScore adds to Score only", function()
+            local GS = loadGameSystems()
+            local player = makePlayer()
+            GS.addScore(player, 40)
+            local ls = player:FindFirstChild("leaderstats")
+            assert.equals(40, ls:FindFirstChild("Score").Value)
+            assert.equals(0, ls:FindFirstChild("Money").Value)
         end)
     end)
 

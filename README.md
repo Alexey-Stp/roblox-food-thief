@@ -10,25 +10,31 @@ PvE heist game on Roblox. Players sneak into the Grand Hotel, steal food from 3 
 ## Gameplay Loop
 
 1. Enter the hotel → steal food from tables (press **E**)
-2. Evade floor creatures (Wolves → Bears → Occultists) and **Hunter Guards** (blue-uniform NPCs)
-3. Fight back with the **Bat** (always in your backpack) — knock out guards and creatures (they respawn later)
+2. Evade floor creatures (Wolves → Bears → Occultists) and **Hunter Guards** (blue-uniform NPCs). Creatures see you only in line of sight, or hear you within 12 studs; lose them behind a wall and they search where they last saw you
+3. Fight back with the **Bat** (always in your backpack) — knock out guards and creatures (they respawn later). Creatures show a health bar and pay everyone who helped defeat them
 4. Return to base → sell food at the Market Stall for Money
 5. Store food in your personal **Fridge** (levels 1–10, saved between sessions) to boost its sell value before cashing out
 6. Give food to teammates (**F** key near a player) or drop it (**G** key) for coordination
 7. At night: grab the **Flying Carpet** near the restaurant entrance to fly over walls (one carpet per player)
 8. Watch the sky — **Airplanes** occasionally fly over and drop free food
-9. Step on the purple **Sky Hotel** teleporter (south of the hotel) to reach the castle in the sky: healing food, a bonus chest and breakable walls
+9. Ride the glass **Sky Elevator** (behind the hotel) up to the **Sky Castle**: a Great Hall with healing food and a carpet chest, a library, a picture gallery, a throne room, and three towers with their own lifts and beacons. Knights, ghosts and bats roam it (see Castle creatures). Nobody can hurt other players in the castle. After your first ride, the purple **Sky Portal** next to the elevator takes you straight up, and the **Home** portal in the courtyard takes you back down
 10. Scores, money, upgrades, fridge level and carried food persist between sessions via DataStore
+11. **Christmas** 🎄: snow everywhere, a giant twinkling tree between the hotel and the base, presents to open (press **E**), snowmen, candy canes and a card from Pip the little cloud dragon
+12. **Quests** 📜: a chain of quests (tracker on the left) that pay Money and Score: steal, sell, find the Sky Elevator behind the hotel, ride it up, meet the Castle Keeper, light the three tower beacons, find the lost library key, and **Clear the Castle** by defeating 5 castle creatures. Talk to the Keeper (press **E**) for a hint about your current quest
+13. **Pip's letters** ✉: Pip the little cloud dragon hid 8 glowing letters around the world. Each letter's riddle leads to the next; press **L** to read the ones you found again
 
 ## Key Controls
 
 | Key | Action |
 |-----|--------|
-| E | Pick up food / use lift / store food in fridge / use machines and chests |
+| E | Pick up food / use lift / store food in fridge / use machines and chests / talk to the Castle Keeper |
 | R (hold) | Upgrade your fridge (at a fridge) |
 | F | Give equipped food to nearest player (≤12 studs) |
 | G | Drop equipped food as world pickup |
 | WASD + Space / Shift | Fly while the Flying Carpet is equipped |
+| L | Open Pip's letters and, at Christmas, the 🎄 Mystery tab (or click the ✉ button under the clock) |
+| Enter | Next line of a dialogue (or click **Next**) |
+| E / R / T | Elevator buttons: each destination shown gets its own key |
 
 ## Hotel Floors
 
@@ -39,6 +45,21 @@ PvE heist game on Roblox. Players sneak into the Grand Hotel, steal food from 3 
 | 3     | Occultists | Hard       |
 
 Use the lift platforms (press **E** on the lift) or the exterior staircase (east wall) to travel between floors.
+
+### Fighting creatures
+
+- **Watch for the "!"**: before a creature attacks it stops, its eyes flare and a red **!** appears over its head. Step out of reach or behind a wall before it strikes and the attack misses.
+- **A landed attack** costs HP (wolf 10, bear 15, occultist 20, knight 20, ghost or bat 5) and pushes you back, except a bat's. Wolves, bears, occultists and knights also knock **one** food item out of your hands: it lands behind you with its price intact, so you can pick it back up. A ghost steals one food item instead, and a bat takes none.
+- **Hit first**: a bat hit stuns a creature for a moment and cancels a wind-up. Hitting a creature makes it come after you, food or not.
+- **Rewards**: when a creature is defeated, everyone who hit it in the last 10 seconds gets the full reward (see Scoring). Only hits from inside the creature's own area count.
+- **Safe spots**: creatures leave you alone next to Pip's letters and the Christmas Mystery's animals, and while a dialogue or a letter is open (a few seconds, at most once every 20 s). Hunter Guards respect the reading time too.
+
+### Castle creatures
+
+- **Knights** patrol the courtyard and the picture gallery. They are slow and tough, and they attack anyone, food or not. You can always walk away from one.
+- **Ghosts** haunt the library. They float through walls. A ghost's hit **steals** one food item instead of knocking it out, and the ghost flies off with it: a 🍕 bobs over its head and it ignores everyone. Defeat it to get the food back: it drops where the ghost was, price intact.
+- **Bats** circle outside the three towers. They are small and fast and attack anyone, but they don't knock you back.
+- **Safe arrivals**: nothing attacks you right at the castle gate, the Sky Portal landing, the castle lift's Library stop or a tower door.
 
 ## Scoring & Economy
 
@@ -51,6 +72,12 @@ Use the lift platforms (press **E** on the lift) or the exterior staircase (east
 | Collect air-dropped food        | No score bonus; sells at base price |
 | Buy Speed Boost                 | −100 Money                        |
 | Buy Jump Boost                  | −150 Money                        |
+| Open a Christmas present        | $20–60 or a Gingerbread / Candy Cane (one per player every 10 min) |
+| Finish a quest step             | Money + Score (set per step in `Config.QUEST_REWARDS`) |
+| Find one of Pip's letters       | +$15, +25 Score (first time only) |
+| Open the Sky Castle carpet chest | +$50 and a Flying Carpet (once every 30 s per player) |
+| Defeat a wolf / bear / occultist | +$10 / $20 / $35 and +5 / 10 / 15 Score, for everyone who hit it in the last 10 s |
+| Defeat a knight / ghost / bat   | +$40 / $25 / $5 and +20 / 10 / 3 Score, for everyone who hit it in the last 10 s |
 
 You can carry at most 25 food items. The shop won't charge you once you're at the speed / jump cap (`Config.MAX_WALK_SPEED` / `MAX_JUMP_POWER`). Food from the **Food Multiplier** can't be multiplied again.
 
@@ -79,7 +106,7 @@ src/
 │       ├── GameSystems.lua         leaderboard, money, DataStore persistence
 │       ├── RestaurantBuilder.lua   hotel construction (floors, lifts, doors, exterior staircase)
 │       ├── FoodSystem.lua          food spawning & E-key pickup
-│       ├── EnemyAI.lua             wolf / bear / occultist patrol + chase AI
+│       ├── EnemyAI.lua             creature kinds: sight, search, telegraphed attacks, fliers, ghost theft, rewards
 │       ├── BaseBuilder.lua         safe base, fridges, shop, sell stand
 │       ├── DayNight.lua            day/night cycle & lighting
 │       ├── BatCombat.lua           server-validated bat PvP weapon
@@ -89,12 +116,17 @@ src/
 │       ├── AirplaneSystem.lua      fly-by airplane schedule + food drops
 │       ├── HunterAI.lua            guard NPCs with pathfinding & catch logic
 │       ├── ChestSystem.lua         loot chests + server-validated guns
-│       ├── SkyHotel.lua            sky castle, healing food, teleporters
+│       ├── SkyCastle.lua           3-floor sky castle, towers, Sky Elevator, portals, gallery
 │       ├── AmbientCreatures.lua    cosmetic dogs & cats
 │       ├── WorldPopulation.lua     places imported buildings, spawns outdoor enemies
+│       ├── ChristmasDecor.lua      seasonal tree, presents, snowmen, lights (Config.SEASONAL_THEME)
+│       ├── QuestSystem.lua         Castle Keeper quest chain + Pip's hidden letters
+│       ├── LiftUtil.lua            multi-stop glass elevator builder
+│       ├── NpcUtil.lua             NPC helpers: fair damage, safe spots, line of sight, paths
 │       └── ToolUtil.lua            food-tool factory, IsFood checks, teleports
 ├── client/
 │   ├── Effects.client.lua          hit flash, sparkle FX, bat hit sound
+│   ├── CreatureFX.client.lua       creature wind-up "!", strike flash, hit sparks, a ghost's stolen 🍕 (local only)
 │   ├── FlyingCarpetClient.client.lua  carpet flight input (WASD + Space/Shift)
 │   ├── FridgeClient.client.lua     per-player fridge display, give/drop keys
 │   ├── Hud.client.lua              heads-up display + notification toasts
@@ -102,9 +134,14 @@ src/
 │   ├── AirplaneClient.client.lua   animates the fly-by airplane
 │   ├── AmbientBirds.client.lua     cosmetic birds
 │   ├── DayNightLighting.client.lua day/night colour blend
-│   └── DayNightUI.client.lua       day/night indicator
+│   ├── DayNightUI.client.lua       day/night indicator
+│   ├── ChristmasClient.client.lua  twinkling lights + falling snow (local only)
+│   ├── QuestUI.client.lua          quest tracker, Keeper dialogue, quest-complete banner
+│   └── LetterUI.client.lua         Pip's letter popup, letters list (L key)
 └── shared/
-    └── RemoteEvents.lua            centralised RemoteEvent definitions
+    ├── RemoteEvents.lua            centralised RemoteEvent definitions
+    ├── BuildUtil.lua               part / label / block-art helpers (server + client)
+    └── StoryContent.lua            all story text and block-art pictures — edit to change the story
 ```
 
 ## CI/CD
@@ -140,6 +177,32 @@ Required GitHub secrets for the publish pipeline:
 ```
 
 No other code changes required.
+
+## Story & Quests
+
+All story text lives in [src/shared/StoryContent.lua](src/shared/StoryContent.lua): the Castle Keeper's quest steps, his dialogue, Pip's 8 letters and the block-art pictures. Edit that file to change the story; a new quest step also needs its reward in `Config.QUEST_REWARDS` (a spec checks every step has one).
+
+- A quest step is done when its `id` is saved in the player's story flags, so **never rename a released step or letter id**. New steps can be added anywhere in the chain.
+- `trigger = { kind, id?, count?, unique? }` says what completes a step. The kinds are listed in `StoryContent.TRIGGER_KINDS`, and systems report them with `ToolUtil.questEvent`.
+- Players can get ahead of the story: riding the Sky Elevator and finding the library key set story flags named in `StoryContent.FLAGS`, and a step's `doneIfFlag` completes it at once when it comes up. Beacons lit early count for "Light the Beacons" the same way.
+- The Castle Keeper's hint for a step is the dialogue `hint_<step id>`. Steps without one get `keeper_idle`.
+- Every letter has an `anchor`: the spot it lies at. `Main.server.lua` passes each built spot to `QuestSystem.registerLetters`.
+- A letter with `requiresFlag` can't be read until the player has that story flag (the treasure room letter waits for the Shadow Knight); its `sealedText` is the toast shown until then.
+- `StoryContent.CHILD_NAME` is the name the letters and the Christmas card are addressed to. The published place is public, so anyone who plays can read it.
+
+## Seasonal Theme
+
+`Config.SEASONAL_THEME = "christmas"` turns on the Christmas decorations. Set it to `nil` after the holidays: the decorations, snow and presents disappear, and Gingerbread / Candy Cane already in players' saved inventories still load and sell.
+
+## Christmas Mystery
+
+While the Christmas theme is on, a second story runs alongside the Castle Keeper's quests: **who leaves the presents under the big tree?**
+
+- Six animals in red scarves are hiding around the world, from the Safe Base all the way up to the Sky Castle. Walk up to one and press **E** to talk. Each one tells you a clue and points you to an animal you haven't met yet. You can meet them in any order.
+- Press **L** and open the **🎄 Mystery** tab to read your clues again, see which suspects are ruled out, and count the sleeps until Christmas Eve. Clues you are still missing come with a hint.
+- The **Mystery Present** sits under the big Christmas tree. Once you have all six clues, open it on Christmas Eve (Central European Time) to find out who it was.
+
+Your clues are saved, so you can come back over several days. Story text lives in `StoryContent.MYSTERY`, and the dates, rewards and animal spots in the `MYSTERY_*` values in [Config.lua](src/server/modules/Config.lua).
 
 ## License
 

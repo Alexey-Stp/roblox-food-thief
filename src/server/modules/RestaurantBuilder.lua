@@ -1,6 +1,7 @@
 -- RestaurantBuilder.lua
 -- Builds the world ground and the 3-floor Grand Hotel.
--- Returns: hotel (Model), floorFoodPositions (table[floor][i] = {position, foodType})
+-- Returns: hotel (Model), floorFoodPositions (table[floor][i] = {position, foodType}),
+-- letterAnchors ({ [StoryContent anchor] = Vector3 } for Pip's letters in the hotel world)
 
 local ToolUtil = require(script.Parent.ToolUtil)
 
@@ -737,6 +738,8 @@ local function buildTablesForFloor(parent, floorIndex, Config)
 	local radius = 80
 
 	local foodPositions = {}
+	-- Gift-only foods (Christmas presents) never appear on tables
+	local tableFoods = ToolUtil.spawnableFoodTypes(Config.FOOD_TYPES)
 
 	-- Chair colours per floor
 	local chairColors = {
@@ -793,7 +796,7 @@ local function buildTablesForFloor(parent, floorIndex, Config)
 			back.Parent = parent
 		end
 
-		local foodType = Config.FOOD_TYPES[((i - 1) % #Config.FOOD_TYPES) + 1]
+		local foodType = tableFoods[((i - 1) % #tableFoods) + 1]
 		local foodPos = Vector3.new(tx, tableTopY + foodType.size.Y / 2 + 0.1, tz)
 		table.insert(foodPositions, { position = foodPos, foodType = foodType })
 	end
@@ -879,6 +882,10 @@ local function buildWallPaintings(parent, floorIndex, Config)
 		canvas.Material = Enum.Material.SmoothPlastic
 		canvas.Parent = parent
 	end
+
+	-- Just below the last painting's frame: where Pip's letter on this floor hides
+	local last = paintings[#paintings]
+	return Vector3.new(last.x + 4, paintingY - 4.6, last.z - 0.8)
 end
 
 -- -------------------------------------------------------------------------
@@ -924,6 +931,45 @@ local function buildRiver(parent, Config)
 	river.Transparency = 0.35
 	river.CanCollide = false
 	river.Parent = parent
+
+	-- Wooden footbridge across the river on the entrance path's line:
+	-- ramps up from each bank, a flat deck over the water, side rails
+	local riverZ = river.Position.Z
+	local deckTop = 2
+	local deckLength = 34 -- the river is 30 wide
+	local rampLength = 8
+	local wood = BrickColor.new("Reddish brown")
+	local function bridgePart(class, name, size, position, turned)
+		local p = Instance.new(class)
+		p.Name = name
+		p.Size = size
+		p.Position = position
+		if turned then
+			p.CFrame = CFrame.new(position) * CFrame.Angles(0, math.pi, 0)
+		end
+		p.Anchored = true
+		p.BrickColor = wood
+		p.Material = Enum.Material.WoodPlanks
+		p.Parent = parent
+		return p
+	end
+	bridgePart("Part", "RiverBridge", Vector3.new(10, 1, deckLength), Vector3.new(cx, deckTop - 0.5, riverZ))
+	local half = deckLength / 2 + rampLength / 2
+	-- A WedgePart rises towards +Z; turn the north ramp around
+	local rampSize = Vector3.new(10, deckTop, rampLength)
+	bridgePart("WedgePart", "RiverBridgeRamp", rampSize, Vector3.new(cx, deckTop / 2, riverZ - half))
+	bridgePart("WedgePart", "RiverBridgeRamp", rampSize, Vector3.new(cx, deckTop / 2, riverZ + half), true)
+	for _, side in ipairs({ -5.25, 5.25 }) do
+		bridgePart(
+			"Part",
+			"RiverBridgeRail",
+			Vector3.new(0.5, 2.5, deckLength),
+			Vector3.new(cx + side, deckTop + 1.25, riverZ)
+		)
+	end
+
+	-- Under the deck, at the water's edge: where Pip's letter #7 hides
+	return Vector3.new(cx + 3, 0.55, riverZ)
 end
 
 -- -------------------------------------------------------------------------
@@ -1297,6 +1343,7 @@ function RestaurantBuilder.build(Config)
 
 	-- Tables and food spawn positions per floor
 	local floorFoodPositions = {}
+	local letterAnchors = {} -- StoryContent letter anchors built here
 	for f = 1, Config.FLOOR_COUNT do
 		floorFoodPositions[f] = buildTablesForFloor(hotel, f, Config)
 	end
@@ -1304,7 +1351,10 @@ function RestaurantBuilder.build(Config)
 	-- Per-floor restaurant decoration: bar counter + wall paintings
 	for f = 1, Config.FLOOR_COUNT do
 		buildBarCounter(hotel, f, Config)
-		buildWallPaintings(hotel, f, Config)
+		local paintingSpot = buildWallPaintings(hotel, f, Config)
+		if f == 2 then
+			letterAnchors.hotel_painting_f2 = paintingSpot
+		end
 	end
 
 	-- Indoor ceiling lighting (keeps interior bright at night)
@@ -1344,13 +1394,13 @@ function RestaurantBuilder.build(Config)
 
 	-- Exterior: entrance path, river, hills
 	buildEntrancePath(hotel, Config)
-	buildRiver(hotel, Config)
+	letterAnchors.river_bridge = buildRiver(hotel, Config)
 	buildHills(hotel, Config)
 
 	-- Trees scattered across the wider map (the ring around the hotel is built above)
 	buildWorldTrees(hotel, Config)
 
-	return hotel, floorFoodPositions
+	return hotel, floorFoodPositions, letterAnchors
 end
 
 return RestaurantBuilder

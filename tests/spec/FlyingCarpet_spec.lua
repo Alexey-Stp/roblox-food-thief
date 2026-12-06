@@ -65,4 +65,54 @@ describe("FlyingCarpet", function()
 		assert.is_nil(tool.Parent)
 		assert.is_true(FlyingCarpet.giveCarpet(makePlayer(2), true))
 	end)
+
+	describe("flight validation", function()
+		-- A player holding a carpet, with a HumanoidRootPart at pos
+		local function carpetRider(FlyingCarpet, userId, pos)
+			local player = makePlayer(userId)
+			FlyingCarpet.giveCarpet(player, false)
+			findCarpetTool(player.Backpack).Parent = player.Character
+			local hrp = Instance.new("Part")
+			hrp.Name = "HumanoidRootPart"
+			hrp.Position = pos
+			hrp.Parent = player.Character
+			return player, hrp
+		end
+
+		it("pulls a carpet rider back when they climb past the height cap", function()
+			local FlyingCarpet = loadFlyingCarpet()
+			local player, hrp = carpetRider(FlyingCarpet, 1, Vector3.new(0, 100, 0))
+			FlyingCarpet.validatePlayer(player, 10)
+			hrp.Position = Vector3.new(0, 300, 0)
+			FlyingCarpet.validatePlayer(player, 11)
+
+			assert.not_nil(hrp.CFrame, "snapped back down")
+		end)
+
+		it("leaves a carpet holder riding a lift alone", function()
+			local FlyingCarpet = loadFlyingCarpet()
+			local player, hrp = carpetRider(FlyingCarpet, 1, Vector3.new(0, 1, 330))
+			player:SetAttribute("RidingLift", true)
+			FlyingCarpet.validatePlayer(player, 10)
+			hrp.Position = Vector3.new(0, 302, 330)
+			FlyingCarpet.validatePlayer(player, 11)
+
+			assert.is_nil(hrp.CFrame)
+		end)
+
+		it("starts a new baseline when the lift trip ends at the top", function()
+			local FlyingCarpet = loadFlyingCarpet()
+			local player, hrp = carpetRider(FlyingCarpet, 1, Vector3.new(0, 1, 330))
+			FlyingCarpet.validatePlayer(player, 10) -- sampled on the ground
+			player:SetAttribute("RidingLift", true)
+			hrp.Position = Vector3.new(0, 150, 330)
+			FlyingCarpet.validatePlayer(player, 11)
+			hrp.Position = Vector3.new(0, 302, 330)
+			player:SetAttribute("RidingLift", nil)
+			FlyingCarpet.validatePlayer(player, 12)
+			FlyingCarpet.validatePlayer(player, 13)
+
+			assert.is_nil(hrp.CFrame, "the ride up is not a climb")
+		end)
+	end)
 end)

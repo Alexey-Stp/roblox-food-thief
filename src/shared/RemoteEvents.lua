@@ -25,7 +25,9 @@ local RemoteEvents = {
 	-- (BatCombat, ChestSystem, EnemyAI → Effects.client)
 	HitFlash = getOrCreate(eventsFolder, "HitFlash", "RemoteEvent"),
 
-	-- Server → Client: sparkle effect at food position when stolen (FoodSystem → Effects.client)
+	-- Server → Client: sparkle effect at a position: food stolen, a Christmas present
+	-- opened or one of Pip's letters found (FoodSystem, ChristmasDecor, QuestSystem
+	-- → Effects.client)
 	FoodStolen = getOrCreate(eventsFolder, "FoodStolen", "RemoteEvent"),
 
 	-- -----------------------------------------------------------------------
@@ -77,10 +79,37 @@ local RemoteEvents = {
 	AirplaneFlight = getOrCreate(eventsFolder, "AirplaneFlight", "RemoteEvent"),
 
 	-- -----------------------------------------------------------------------
+	-- Quests and Pip's letters
+	-- -----------------------------------------------------------------------
+	-- Server → Client: current quest step, progress and letters found
+	-- (QuestSystem → QuestUI.client, LetterUI.client)
+	QuestUpdate = getOrCreate(eventsFolder, "QuestUpdate", "RemoteEvent"),
+	-- Server → Client: show a dialogue panel { speaker, lines, icon? }
+	-- (QuestSystem, ChristmasMystery → QuestUI.client)
+	ShowDialogue = getOrCreate(eventsFolder, "ShowDialogue", "RemoteEvent"),
+	-- Server → Client: open one of Pip's letters by id (QuestSystem → LetterUI.client)
+	ShowLetter = getOrCreate(eventsFolder, "ShowLetter", "RemoteEvent"),
+
+	-- -----------------------------------------------------------------------
+	-- The Christmas Mystery
+	-- -----------------------------------------------------------------------
+	-- Server → Client: this player's mystery state
+	-- { active, found, total, finaleDone, unlockAt, utcOffsetHours, isChild }
+	-- (ChristmasMystery → LetterUI.client's Mystery tab, MysteryClient.client)
+	MysteryUpdate = getOrCreate(eventsFolder, "MysteryUpdate", "RemoteEvent"),
+	-- Server → Client: play Pip's finale scene by the big tree { variant, position }
+	-- (ChristmasMystery → MysteryClient.client)
+	PlayFinale = getOrCreate(eventsFolder, "PlayFinale", "RemoteEvent"),
+
+	-- -----------------------------------------------------------------------
 	-- Server-to-server signal (BindableEvent — never replicated to clients)
-	-- Fires when any player steals food (FoodSystem → HunterAI, which alerts guards).
+	-- Fires when any player steals food (FoodSystem → HunterAI, which alerts guards,
+	-- and QuestSystem, which counts "steal" quest steps).
 	-- -----------------------------------------------------------------------
 	FoodStolenServer = getOrCreate(Shared, "FoodStolenServer", "BindableEvent"),
+	-- Fires (player, kind, id) when something quest-relevant happens; sent with
+	-- ToolUtil.questEvent (BaseBuilder sell stand, SkyCastle elevator, beacons and key, … → QuestSystem).
+	QuestEvent = getOrCreate(Shared, "QuestEvent", "BindableEvent"),
 }
 
 return RemoteEvents

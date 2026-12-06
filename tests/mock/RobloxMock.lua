@@ -37,6 +37,14 @@ function Vector3:__tostring()
     return ("Vector3(%g, %g, %g)"):format(self.X, self.Y, self.Z)
 end
 
+function Vector3:Cross(o)
+    return Vector3.new(self.Y * o.Z - self.Z * o.Y, self.Z * o.X - self.X * o.Z, self.X * o.Y - self.Y * o.X)
+end
+
+function Vector3:Dot(o)
+    return self.X * o.X + self.Y * o.Y + self.Z * o.Z
+end
+
 function Vector3:magnitude()
     return math.sqrt(self.X ^ 2 + self.Y ^ 2 + self.Z ^ 2)
 end
@@ -94,6 +102,10 @@ function CFrame.new(...)
 end
 
 function CFrame.Angles(...)
+    return makeCFrame()
+end
+
+function CFrame.lookAt(...)
     return makeCFrame()
 end
 
@@ -173,6 +185,11 @@ function Instance.new(className)
     end
     function inst:GetAttribute(key)
         return _attributes[key]
+    end
+    function inst:GetAttributes()
+        local copy = {}
+        for k, v in pairs(_attributes) do copy[k] = v end
+        return copy
     end
 
     -- -----------------------------------------------------------------------
@@ -268,6 +285,8 @@ function Instance.new(className)
                 rawset(t, "_parent", v)
                 if v and v._children then
                     table.insert(v._children, t)
+                    local added = rawget(v, "ChildAdded")
+                    if added then added:_fire(t) end
                 end
             else
                 rawset(t, k, v)
@@ -311,8 +330,10 @@ function Instance.new(className)
         rawset(inst, "MaxHealth", 100)
         rawset(inst, "WalkSpeed", 16)
         rawset(inst, "JumpPower", 50)
+        inst.HealthChanged = makeSignal()
         inst.TakeDamage = function(self, amount)
             rawset(self, "Health", math.max(0, rawget(self, "Health") - amount))
+            self.HealthChanged:_fire(rawget(self, "Health"))
         end
         inst.MoveTo = function(_self, _) end
         inst.Died = makeSignal()
@@ -320,6 +341,18 @@ function Instance.new(className)
     elseif className == "Player" then
         inst.CharacterAdded = makeSignal()
         inst.CharacterRemoving = makeSignal()
+        rawset(inst, "DisplayName", "")
+        -- Roblox friends check (a web call). Specs set player._friends =
+        -- { [userId] = true } or player._friendsError = true; _friendChecks
+        -- counts the calls.
+        inst.IsFriendsWith = function(self, userId)
+            rawset(self, "_friendChecks", (rawget(self, "_friendChecks") or 0) + 1)
+            if rawget(self, "_friendsError") then
+                error("friends service unavailable")
+            end
+            local friends = rawget(self, "_friends")
+            return friends ~= nil and friends[userId] == true
+        end
 
     elseif className == "ProximityPrompt" then
         local triggerHandlers = {}
@@ -343,6 +376,14 @@ function Instance.new(className)
         }
         inst.Fire = function(_self, ...)
             for _, fn in ipairs(handlers) do fn(...) end
+        end
+
+    elseif className == "BindableFunction" then
+        -- Invoke calls the OnInvoke callback the code assigned and returns its results
+        inst.Invoke = function(self, ...)
+            local callback = rawget(self, "OnInvoke")
+            assert(callback, "BindableFunction:Invoke with no OnInvoke")
+            return callback(...)
         end
 
     elseif className == "SelectionBox" then
@@ -387,6 +428,7 @@ function Instance.new(className)
     -- Destroying / AncestryChanged signals — available on all instances
     inst.Destroying = makeSignal()
     inst.AncestryChanged = makeSignal()
+    inst.ChildAdded = makeSignal() -- fired when a child is parented here
 
     -- Model: PrimaryPart property
     if className == "Model" then
@@ -429,12 +471,35 @@ local function makeService(name)
             self._charMap[character] = player
         end
 
+        -- Every connected handler runs (like Roblox). Specs fire the signals
+        -- with Players._onPlayerAdded(player) / Players._onPlayerRemoving(player).
+        local addedHandlers, removingHandlers = {}, {}
+        local function dispatch(handlers)
+            return function(player)
+                for _, fn in ipairs(handlers) do fn(player) end
+            end
+        end
+        svc._onPlayerAdded = dispatch(addedHandlers)
+        svc._onPlayerRemoving = dispatch(removingHandlers)
         svc.PlayerAdded = {
-            Connect = function(_self, fn) svc._onPlayerAdded = fn end,
+            Connect = function(_self, fn)
+                table.insert(addedHandlers, fn)
+                return { Disconnect = function() end }
+            end,
         }
         svc.PlayerRemoving = {
-            Connect = function(_self, fn) svc._onPlayerRemoving = fn end,
+            Connect = function(_self, fn)
+                table.insert(removingHandlers, fn)
+                return { Disconnect = function() end }
+            end,
         }
+
+        function svc:GetPlayerByUserId(userId)
+            for _, p in ipairs(self._playerList) do
+                if p.UserId == userId then return p end
+            end
+            return nil
+        end
 
     elseif name == "DataStoreService" then
         local stores = {}
@@ -479,6 +544,35 @@ local function makeService(name)
                     return { Disconnect = function() end }
                 end,
             }
+        end
+
+    elseif name == "PathfindingService" then
+        -- Specs choose the outcome: svc._status (default NoPath) and
+        -- svc._waypoints (list of { Position = Vector3, Action = … }).
+        svc._computeCount = 0
+        function svc:CreatePath(params)
+            local path = { _params = params, Status = Enum.PathStatus.NoPath, _waypoints = {} }
+            function path:ComputeAsync(_from, _to)
+                svc._computeCount = svc._computeCount + 1
+                self.Status = svc._status or Enum.PathStatus.NoPath
+                self._waypoints = svc._waypoints or {}
+            end
+            function path:GetWaypoints()
+                return self._waypoints
+            end
+            path.Blocked = makeSignal()
+            return path
+        end
+
+    elseif name == "ReplicatedStorage" then
+        -- ReplicatedStorage.Shared is the mock shared folder, so server modules can
+        -- require(ReplicatedStorage:WaitForChild("Shared"):WaitForChild("BuildUtil"))
+        function svc:FindFirstChild(n)
+            if n == "Shared" then return _G._mockSharedFolder end
+            return nil
+        end
+        function svc:WaitForChild(n)
+            return self:FindFirstChild(n)
         end
 
     elseif name == "Debris" then
@@ -588,9 +682,19 @@ function workspace:Raycast(_origin, _direction, _params)
     return self._raycastResult
 end
 
+-- Workspace attributes (e.g. SeasonalTheme, read by client scripts)
+workspace._attributes = {}
+function workspace:SetAttribute(key, value)
+    self._attributes[key] = value
+end
+function workspace:GetAttribute(key)
+    return self._attributes[key]
+end
+
 function _G.resetWorkspace()
     workspace._children = {}
     workspace._raycastResult = nil
+    workspace._attributes = {}
 end
 
 -- ---------------------------------------------------------------------------
@@ -660,6 +764,12 @@ local function fileExists(path)
     return false
 end
 
+-- Shared:WaitForChild("X") — a created child (e.g. the Events folder) or a
+-- sibling-module reference resolved by the __index below
+function _sharedFolder:WaitForChild(name)
+    return self:FindFirstChild(name) or self[name]
+end
+
 setmetatable(_sharedFolder, {
     __index = function(_t, name)
         if type(name) ~= "string" then return nil end
@@ -703,6 +813,28 @@ end
 UDim2 = {}
 function UDim2.new(sx, ox, sy, oy)
     return { X = { Scale = sx or 0, Offset = ox or 0 }, Y = { Scale = sy or 0, Offset = oy or 0 } }
+end
+
+-- Particle value types (ParticleEmitter Color / Size / Lifetime): plain tables
+ColorSequence = {}
+function ColorSequence.new(...)
+    return { _args = { ... } }
+end
+NumberSequence = {}
+function NumberSequence.new(...)
+    return { _args = { ... } }
+end
+NumberSequenceKeypoint = {}
+function NumberSequenceKeypoint.new(time, value)
+    return { Time = time, Value = value }
+end
+Vector2 = {}
+function Vector2.new(x, y)
+    return { X = x or 0, Y = y or 0 }
+end
+NumberRange = {}
+function NumberRange.new(min, max)
+    return { Min = min, Max = max or min }
 end
 
 -- math.huge, math.rad, math.sqrt — already standard Lua

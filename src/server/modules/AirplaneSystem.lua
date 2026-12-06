@@ -23,7 +23,8 @@ local inFlight = false
 -- Drop one food item below the airplane
 -- -------------------------------------------------------------------------
 local function dropFood(planePos)
-	local ft = Config.FOOD_TYPES[math.random(1, #Config.FOOD_TYPES)]
+	local foods = ToolUtil.spawnableFoodTypes(Config.FOOD_TYPES)
+	local ft = foods[math.random(1, #foods)]
 
 	-- Air-drop food gives no stealth Score (it's freely available)
 	-- but can be sold / stored like any other food.
@@ -49,13 +50,20 @@ local function runFlight()
 	end
 	inFlight = true
 
-	-- Random Z lane outside the hotel footprint (biased toward map edges)
+	-- Random Z lane outside the hotel footprint (biased toward map edges),
+	-- clear of the Sky Elevator's glass shaft
 	local zOptions = {}
+	local shaft = Config.SKY_ELEVATOR_POS
+	local function addLane(z)
+		if not shaft or math.abs(z - shaft.Z) >= 40 then
+			table.insert(zOptions, z)
+		end
+	end
 	for z = -480, -200, 30 do
-		table.insert(zOptions, z)
+		addLane(z)
 	end
 	for z = 200, 480, 30 do
-		table.insert(zOptions, z)
+		addLane(z)
 	end
 	local zPos = zOptions[math.random(1, #zOptions)]
 

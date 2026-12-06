@@ -127,6 +127,30 @@ function ToolUtil.findFoodType(foodTypes, name)
 	return nil
 end
 
+-- Food types that may appear on tables and in air drops. Gift-only types
+-- (Christmas presents) are excluded but stay in Config.FOOD_TYPES so saved
+-- inventories still load after the season.
+function ToolUtil.spawnableFoodTypes(foodTypes)
+	local result = {}
+	for _, ft in ipairs(foodTypes or {}) do
+		if not ft.giftOnly then
+			table.insert(result, ft)
+		end
+	end
+	return result
+end
+
+-- The gift-only food types (handed out by Christmas presents).
+function ToolUtil.giftFoodTypes(foodTypes)
+	local result = {}
+	for _, ft in ipairs(foodTypes or {}) do
+		if ft.giftOnly then
+			table.insert(result, ft)
+		end
+	end
+	return result
+end
+
 function ToolUtil.addFoodDecals(part, foodType)
 	if foodType.texture then
 		local d = Instance.new("Decal")
@@ -254,6 +278,33 @@ function ToolUtil.spawnFoodPickup(opts)
 	return part
 end
 
+-- Turns a carried food tool into a pickup at position, keeping its price data
+-- (DropFood, creature hits). Destroys the tool on success; returns false and
+-- leaves the tool alone if it has no Handle or its food type is unknown.
+function ToolUtil.dropFoodTool(config, remoteEvents, tool, position)
+	local handle = tool:FindFirstChild("Handle")
+	local data = ToolUtil.readFoodData(tool)
+	local foodType = data and ToolUtil.findFoodType(config.FOOD_TYPES, data.id)
+	if not handle or not foodType then
+		return false
+	end
+
+	ToolUtil.spawnFoodPickup({
+		foodType = foodType,
+		position = position,
+		size = handle.Size,
+		name = foodType.name .. "_Dropped",
+		actionText = "Pick Up",
+		objectText = foodType.name,
+		toolOpts = { currentPrice = data.price, storedAtLevel = data.stored, multiplied = data.multiplied },
+		lifetime = config.DROPPED_FOOD_LIFETIME,
+		maxCarried = config.MAX_FOOD_CARRIED,
+		remoteEvents = remoteEvents,
+	})
+	tool:Destroy()
+	return true
+end
+
 -- -------------------------------------------------------------------------
 -- Player feedback
 -- -------------------------------------------------------------------------
@@ -266,6 +317,86 @@ function ToolUtil.notify(remoteEvents, player, text)
 	if event then
 		event:FireClient(player, text)
 	end
+end
+
+-- Fires a server → client event at one player. ShowDialogue and ShowLetter
+-- start the reading grace first, so creatures and guards leave every reader
+-- alone without each sender remembering to. remoteEvents may be nil in specs.
+function ToolUtil.fireClient(config, remoteEvents, eventName, player, ...)
+	if eventName == "ShowDialogue" then
+		local payload = ...
+		ToolUtil.startReadingGrace(config, player, #payload.lines)
+	elseif eventName == "ShowLetter" then
+		ToolUtil.startReadingGrace(config, player, nil)
+	end
+	local event = remoteEvents and remoteEvents[eventName]
+	if event then
+		event:FireClient(player, ...)
+	end
+end
+
+-- Nil-safe os.clock debounce for repeating interactions. stamps is the
+-- caller's table and key is usually player.UserId. While the window runs it
+-- returns true and the seconds left; otherwise it records now and returns
+-- false. The first use is never blocked, even when os.clock is near 0.
+function ToolUtil.onCooldown(stamps, key, seconds)
+	local now = os.clock()
+	local last = stamps[key]
+	if last and now - last < seconds then
+		return true, seconds - (now - last)
+	end
+	stamps[key] = now
+	return false
+end
+
+-- Reports quest progress (QuestSystem listens on the QuestEvent bus).
+-- kind / id name what happened, e.g. ("sell"), ("visit", "sky_castle"),
+-- ("defeated", "wolf"). remoteEvents may be nil or hand-built in specs.
+function ToolUtil.questEvent(remoteEvents, player, kind, id)
+	local event = remoteEvents and remoteEvents.QuestEvent
+	if event then
+		event:Fire(player, kind, id)
+	end
+end
+
+-- -------------------------------------------------------------------------
+-- Reading grace: while a dialogue or letter is open, creatures and guards
+-- leave the player alone (NpcUtil.canBeAttacked, HunterAI). The server sets
+-- a fixed time, so a client can't keep itself immune.
+-- -------------------------------------------------------------------------
+
+-- Starts a grace of READING_GRACE_PER_LINE seconds per line, between
+-- READING_GRACE_MIN and READING_GRACE_MAX (lineCount nil = a letter = the
+-- maximum). At most one grace per READING_GRACE_COOLDOWN seconds per player,
+-- unless oneOff (a dialogue that can't be repeated). Returns true when granted.
+function ToolUtil.startReadingGrace(config, player, lineCount, oneOff)
+	local now = os.clock()
+	local last = player:GetAttribute("ReadingGraceAt")
+	-- oneOff: a dialogue that can't be repeated (a quest step finishing) gets
+	-- its grace even inside the cooldown, which only stops repeat farming
+	if not oneOff and last and now - last < config.READING_GRACE_COOLDOWN then
+		return false
+	end
+	local seconds = config.READING_GRACE_MAX
+	if lineCount then
+		seconds = math.max(
+			config.READING_GRACE_MIN,
+			math.min(config.READING_GRACE_MAX, lineCount * config.READING_GRACE_PER_LINE)
+		)
+	end
+	player:SetAttribute("ReadingGraceAt", now)
+	player:SetAttribute("ReadingUntil", now + seconds)
+	return true
+end
+
+function ToolUtil.inReadingGrace(player)
+	local untilTime = player:GetAttribute("ReadingUntil")
+	return untilTime ~= nil and os.clock() < untilTime
+end
+
+-- Ends the grace at once (the player attacked an NPC)
+function ToolUtil.endReadingGrace(player)
+	player:SetAttribute("ReadingUntil", nil)
 end
 
 -- -------------------------------------------------------------------------
@@ -284,6 +415,45 @@ function ToolUtil.teleport(player, cframe)
 	hrp.AssemblyLinearVelocity = Vector3.new(0, 0, 0)
 	hrp.CFrame = cframe
 	return true
+end
+
+-- True when position lies inside the axis-aligned box boxMin..boxMax (faces included)
+function ToolUtil.insideBox(position, boxMin, boxMax)
+	return position.X >= boxMin.X
+		and position.X <= boxMax.X
+		and position.Y >= boxMin.Y
+		and position.Y <= boxMax.Y
+		and position.Z >= boxMin.Z
+		and position.Z <= boxMax.Z
+end
+
+-- True when position is inside Config.SKY_CASTLE_BOUNDS, where players can't
+-- hurt each other (bat and guns still hit NPCs and crates there).
+function ToolUtil.inSafeZone(config, position)
+	local zone = config and config.SKY_CASTLE_BOUNDS
+	if not zone or not position then
+		return false
+	end
+	return ToolUtil.insideBox(position, zone.min, zone.max)
+end
+
+-- Whether a player weapon may hurt another player: PvP must be on, and
+-- neither player may be in the Sky Castle. The victim's root is checked as
+-- well as the point that was hit, because a limb can stick out of the zone;
+-- a victim without a root is treated as protected.
+function ToolUtil.pvpAllowed(config, attackerRoot, victimCharacter, hitPosition)
+	if not config.PVP_ENABLED then
+		return false
+	end
+	local victimRoot = victimCharacter and victimCharacter:FindFirstChild("HumanoidRootPart")
+	if not victimRoot then
+		return false
+	end
+	return not (
+		ToolUtil.inSafeZone(config, attackerRoot.Position)
+		or ToolUtil.inSafeZone(config, victimRoot.Position)
+		or ToolUtil.inSafeZone(config, hitPosition)
+	)
 end
 
 -- Gives server physics ownership of an unanchored assembly so clients

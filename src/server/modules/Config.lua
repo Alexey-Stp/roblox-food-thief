@@ -2,6 +2,7 @@
 -- Single source of truth for all game constants and data.
 -- To add a food type: add an entry to FOOD_TYPES (include sellPrice).
 -- To update textures: replace the rbxassetid:// values.
+-- To switch the Christmas decorations off: set SEASONAL_THEME = nil.
 
 local Config = {}
 
@@ -96,6 +97,9 @@ Config.DAY_LENGTH = 240 -- seconds for a full day/night cycle
 -- texture    : decal shown on the Top face
 -- sideTexture: decal shown on Front and Back faces (optional)
 -- sellPrice  : money awarded when player sells this food at the sell stand
+-- giftOnly   : true = never spawns on tables or in air drops (Christmas
+--              presents only). Gift foods stay listed after the season so
+--              saved inventories still load. Texture is optional for them.
 -- -------------------------------------------------------------------------
 Config.FOOD_TYPES = {
 	{
@@ -161,6 +165,22 @@ Config.FOOD_TYPES = {
 		sellPrice = 25,
 		rarity = "Rare",
 	},
+	{
+		name = "Gingerbread",
+		color = BrickColor.new("Brown"),
+		size = Vector3.new(1.6, 2.2, 0.4),
+		sellPrice = 22,
+		rarity = "Rare",
+		giftOnly = true,
+	},
+	{
+		name = "Candy Cane",
+		color = BrickColor.new("Really red"),
+		size = Vector3.new(0.4, 2.6, 0.4),
+		sellPrice = 14,
+		rarity = "Common",
+		giftOnly = true,
+	},
 }
 
 -- -------------------------------------------------------------------------
@@ -169,6 +189,7 @@ Config.FOOD_TYPES = {
 Config.SCORE_STEAL = 10
 Config.SCORE_STORE = 25
 Config.SCORE_COLLECT = 50
+Config.SCORE_DEFEAT = { wolf = 5, bear = 10, occultist = 15, knight = 20, ghost = 10, bat = 3 } -- per creature kind
 
 -- -------------------------------------------------------------------------
 -- Bat combat (PvP)
@@ -210,6 +231,130 @@ Config.CREATURE_WANDER_TIMEOUT = 6 -- seconds before picking a new wander goal
 -- Outdoor creatures only chase food carriers within this many studs of their
 -- spawn point, so they give up instead of following a thief across the map
 Config.CREATURE_GUARD_RADIUS = 60
+-- Fair fights (EnemyAI, NpcUtil)
+Config.CREATURE_HEARING_RANGE = 12 -- studs: a creature notices you this close even without sight
+Config.CREATURE_SAFE_RADIUS = 12 -- studs: default radius of a CreatureSafe spot
+Config.CREATURE_STAGGER = 0.4 -- seconds a bat hit stuns a creature (cancels its wind-up)
+Config.CREATURE_HELPER_WINDOW = 10 -- seconds: everyone who hit a creature this recently is paid
+Config.CREATURE_SEARCH_TIME = 4 -- seconds a creature looks around where it last saw you
+Config.CREATURE_SEARCH_WALK = 8 -- seconds it may spend walking there before it looks around anyway
+-- Reading grace: creatures and guards leave a player alone while a dialogue
+-- or letter is open (ToolUtil.startReadingGrace)
+Config.READING_GRACE_PER_LINE = 2.5 -- seconds per dialogue line
+Config.READING_GRACE_MIN = 4
+Config.READING_GRACE_MAX = 12 -- also the grace for a letter
+Config.READING_GRACE_COOLDOWN = 20 -- seconds before the same player gets another grace
+-- Seconds dropped or knocked-out food stays on the ground
+Config.DROPPED_FOOD_LIFETIME = 60
+
+-- Creature kinds (EnemyAI.spawn). Hotel levels 1-3 map to CREATURE_LEVEL_KINDS.
+--   hp, damage      health and HP removed per landed attack
+--   windup          seconds a creature telegraphs before it strikes (dodge window)
+--   attackRange     studs: the target must still be this close when it strikes
+--   recover         seconds of pause after an attack
+--   targets         "food" chases only food carriers; "any" chases every player
+--   foodKnock       food items a landed attack knocks out of the target's hands
+--   knockback       launch speed of a landed attack
+--   reward          paid to the killer and everyone who helped (CREATURE_HELPER_WINDOW)
+--   agent           pathfinding agent size
+--   flies           hovers instead of walking
+--   steals          (optional) a landed hit takes one food item; it flees
+--                   and drops it when defeated
+Config.CREATURE_LEVEL_KINDS = { "wolf", "bear", "occultist" }
+Config.CREATURE_KINDS = {
+	wolf = {
+		label = "wolf",
+		hp = 80,
+		damage = 10,
+		windup = 0.7,
+		attackRange = 6,
+		recover = 1.0,
+		speeds = Config.LEVEL_SPEEDS[1],
+		targets = "food",
+		foodKnock = 1,
+		knockback = { horizontal = 50, up = 20 },
+		reward = { money = 10, score = Config.SCORE_DEFEAT.wolf },
+		agent = { radius = 2, height = 3 },
+		flies = false,
+	},
+	bear = {
+		label = "bear",
+		hp = 120,
+		damage = Config.HIT_DAMAGE,
+		windup = 0.7,
+		attackRange = 6,
+		recover = 1.0,
+		speeds = Config.LEVEL_SPEEDS[2],
+		targets = "food",
+		foodKnock = 1,
+		knockback = { horizontal = 50, up = 20 },
+		reward = { money = 20, score = Config.SCORE_DEFEAT.bear },
+		agent = { radius = 3, height = 5 },
+		flies = false,
+	},
+	occultist = {
+		label = "occultist",
+		hp = 100,
+		damage = 20,
+		windup = 0.7,
+		attackRange = 6,
+		recover = 1.0,
+		speeds = Config.LEVEL_SPEEDS[3],
+		targets = "food",
+		foodKnock = 1,
+		knockback = { horizontal = 50, up = 20 },
+		reward = { money = 35, score = Config.SCORE_DEFEAT.occultist },
+		agent = { radius = 2, height = 6 },
+		flies = false,
+	},
+	-- Sky Castle kinds (SkyCastle creatureSpots, castle mode)
+	knight = { -- slow and tough; goes for anyone
+		label = "knight",
+		hp = 200,
+		damage = 20,
+		windup = 1.0,
+		attackRange = 7,
+		recover = 1.0,
+		speeds = { chase = 12, wander = 6 },
+		targets = "any",
+		foodKnock = 1,
+		knockback = { horizontal = 50, up = 20 },
+		reward = { money = 40, score = Config.SCORE_DEFEAT.knight },
+		agent = { radius = 2.5, height = 7 },
+		flies = false,
+	},
+	ghost = { -- hovers; steals one food item instead of knocking it out
+		label = "ghost",
+		hp = 60,
+		damage = 5,
+		windup = 0.7,
+		attackRange = 6,
+		recover = 1.0,
+		speeds = { chase = 18, wander = 8 },
+		targets = "food",
+		foodKnock = 0,
+		knockback = { horizontal = 50, up = 20 },
+		reward = { money = 25, score = Config.SCORE_DEFEAT.ghost },
+		agent = { radius = 2, height = 5 },
+		flies = true,
+		steals = true,
+	},
+	bat = { -- small and fast, circles the towers; no knockback
+		label = "bat",
+		hp = 30,
+		damage = 5,
+		windup = 0.5,
+		attackRange = 5,
+		recover = 1.0,
+		speeds = { chase = 22, wander = 12 },
+		targets = "any",
+		foodKnock = 0,
+		knockback = { horizontal = 0, up = 0 },
+		reward = { money = 5, score = Config.SCORE_DEFEAT.bat },
+		agent = { radius = 1, height = 2 },
+		flies = true,
+	},
+}
 
 -- -------------------------------------------------------------------------
 -- Flying carpet (night reward)
@@ -234,14 +379,81 @@ Config.AIRPLANE_DROP_INTERVAL = 8 -- seconds between food drops during flight
 Config.AIRPLANE_FOOD_DESPAWN = 30 -- seconds before dropped food disappears
 
 -- -------------------------------------------------------------------------
--- Sky Hotel Castle (sky-level platform with healing food + breakable castle)
+-- Sky Castle (SkyCastle.lua): a 3-floor castle on a platform above the
+-- clouds, reached by the glass Sky Elevator behind the hotel
 -- -------------------------------------------------------------------------
-Config.SKY_HOTEL_Y = 300 -- altitude of the platform base (studs)
-Config.SKY_HOTEL_CENTER = Vector3.new(0, 300, 200) -- world center of the sky hotel
-Config.SKY_HOTEL_FOOD_HEAL = { 20, 35, 50 } -- HP restored by the three food spots
-Config.SKY_HOTEL_FOOD_RESPAWN = 15 -- seconds before a consumed food reappears
-Config.SKY_HOTEL_CHEST_COOLDOWN = 30 -- seconds between chest opens per player
-Config.SKY_HOTEL_CHEST_REWARD = 50 -- money awarded when opening the chest
-Config.SKY_PAD_GROUND_POS = Vector3.new(40, 1.5, 230) -- ground teleporter up to the Sky Hotel
+Config.SKY_CASTLE_Y = 300 -- altitude of the platform (its top surface is 2 studs higher)
+Config.SKY_CASTLE_CENTER = Vector3.new(0, 300, 200) -- world centre of the platform
+Config.SKY_CASTLE_FOOD_HEAL = { 20, 35, 50 } -- HP restored by the three Great Hall foods
+Config.SKY_CASTLE_FOOD_RESPAWN = 15 -- seconds before an eaten food reappears
+Config.SKY_CASTLE_CHEST_COOLDOWN = 30 -- seconds between chest opens per player
+Config.SKY_CASTLE_CHEST_REWARD = 50 -- money awarded when opening the chest
+-- No PvP inside this box: the castle, its bridge and the top of the Sky Elevator
+Config.SKY_CASTLE_BOUNDS = { min = Vector3.new(-90, 280, 110), max = Vector3.new(90, 420, 330) }
+Config.SKY_ELEVATOR_POS = Vector3.new(0, 0, 310) -- elevator centre (X/Z), behind the hotel
+Config.SKY_ELEVATOR_SPEED = 25 -- studs/s: about a 12-second ride
+Config.SKY_PORTAL_POS = Vector3.new(-20, 0.5, 300) -- portal shortcut up (opens after the first ride)
+Config.CASTLE_BARRICADE_RESPAWN = 60 -- seconds before broken crates are rebuilt
+Config.CASTLE_BEACON_BURN = 20 -- seconds a lit tower beacon burns
+
+-- -------------------------------------------------------------------------
+-- Seasonal theme (ChristmasDecor + ChristmasClient)
+-- "christmas" = snow, trees with twinkling lights, presents, snowmen.
+-- nil = no seasonal decorations (gift foods stay in FOOD_TYPES).
+-- -------------------------------------------------------------------------
+Config.SEASONAL_THEME = "christmas"
+Config.XMAS_TREE_POS = Vector3.new(440, 0, 0) -- big tree, between the hotel and the base
+Config.XMAS_SMALL_TREE_POSITIONS = {
+	Vector3.new(0, 1, -40), -- hotel lobby (floor 1)
+	Vector3.new(-36, 302, 194), -- Sky Castle Great Hall
+}
+Config.XMAS_GIFT_COOLDOWN = 600 -- seconds between presents per player
+Config.XMAS_GIFT_MONEY = { 20, 60 } -- money range when a present holds cash
+Config.XMAS_GIFT_FOOD_CHANCE = 0.5 -- chance a present holds a gift food instead
+
+-- -------------------------------------------------------------------------
+-- The Christmas Mystery (ChristmasMystery; text in StoryContent.MYSTERY)
+-- -------------------------------------------------------------------------
+-- The finale opens at the start of Christmas Eve in Agata's time zone
+-- (Central European Time): 24 Dec 2026 00:00 CET = 23 Dec 23:00 UTC.
+Config.MYSTERY_FINALE_AT = 1798066800 -- Unix time (UTC)
+Config.MYSTERY_UTC_OFFSET_HOURS = 1 -- "sleeps" are counted at her midnight
+Config.MYSTERY_CHILD_USER_IDS = {} -- safety net: her username already contains CHILD_NAME
+Config.MYSTERY_CLUE_REWARD = { money = 20, score = 25 } -- each clue, once
+-- Everyone who solves it, the child included (plus MYSTERY_GIFT_FOOD). One value
+-- for all: leaderstats are public, so a bigger reward would single her out.
+Config.MYSTERY_FINALE_REWARD = { money = 500, score = 500 }
+Config.MYSTERY_GIFT_FOOD = "Gingerbread" -- a giftOnly FOOD_TYPES name; money instead when hands are full
+Config.MYSTERY_TALK_COOLDOWN = 2 -- seconds between talks (and present opens) per player
+-- Where the animals, the Mystery Present and the countdown sign stand.
+-- pos = base of the model, face = the way it looks (horizontal unit vector).
+Config.MYSTERY_SPOTS = {
+	dog = { pos = Config.BASE_POSITION + Vector3.new(-8, 1, 17), face = Vector3.new(0, 0, -1) }, -- on the base platform, facing the spawn, clear of the Food Multiplier
+	snowman = { pos = Vector3.new(-24, 0, -200), face = Vector3.new(1, 0, 0) }, -- beside the entrance path
+	cat = { pos = Vector3.new(7, 1, -46), face = Vector3.new(0, 0, -1) }, -- hotel lobby, by the small tree
+	bunny = { pos = Vector3.new(36, 0, -303), face = Vector3.new(-1, 0, 0) }, -- river's north bank, east of the bridge
+	owl = { pos = Config.SKY_ELEVATOR_POS + Vector3.new(20, 0, -14), face = Vector3.new(-1, 0, 0) }, -- by the elevator plaza
+	reindeer = { pos = Config.SKY_CASTLE_CENTER + Vector3.new(24, 2, 36), face = Vector3.new(0, 0, 1) }, -- castle courtyard
+	present = { pos = Config.XMAS_TREE_POS + Vector3.new(-16, 0, -4), face = Vector3.new(-1, 0, 0) },
+	sign = { pos = Config.XMAS_TREE_POS + Vector3.new(-20, 0, 10), face = Vector3.new(-1, 0, 0) },
+}
+
+-- -------------------------------------------------------------------------
+-- Quests and Pip's letters (text in StoryContent; QuestSystem pays and places)
+-- -------------------------------------------------------------------------
+-- Reward for finishing each step, by StoryContent.QUESTS step id
+Config.QUEST_REWARDS = {
+	first_steal = { money = 20, score = 20 },
+	first_sell = { money = 30, score = 30 },
+	find_elevator = { money = 15, score = 15 },
+	ride_elevator = { money = 50, score = 50 },
+	meet_keeper = { money = 25, score = 25 },
+	light_beacons = { money = 75, score = 75 },
+	find_key = { money = 60, score = 60 },
+	clear_castle = { money = 100, score = 100 },
+}
+Config.LETTER_REWARD = { money = 15, score = 25 } -- the first time each letter is read
+-- Letter 1 hangs on the Christmas card; without the theme it floats here, at the base
+Config.LETTER_1_FALLBACK_POS = Vector3.new(474, 4, 20)
 
 return Config

@@ -87,12 +87,11 @@ local function makeAttacker(position)
 		return self._children
 	end
 
-	local player = {
-		Name = "Attacker",
-		UserId = 1,
-		Character = character,
-		Backpack = backpack,
-	}
+	local player = Instance.new("Player")
+	player.Name = "Attacker"
+	player.UserId = 1
+	player.Character = character
+	player.Backpack = backpack
 	return player, character, hrp
 end
 
@@ -196,9 +195,9 @@ local function makeCastle(wallPosition, doorPosition)
 	door:SetAttribute("Health", 100)
 	door.Parent = castleModel
 
-	-- Parent into a SkyHotel model that lives in workspace (matches production layout)
+	-- Parent into a SkyCastle model that lives in workspace (matches production layout)
 	local skyModel = Instance.new("Model")
-	skyModel.Name = "SkyHotel"
+	skyModel.Name = "SkyCastle"
 	castleModel.Parent = skyModel
 	skyModel.Parent = workspace
 
@@ -331,6 +330,66 @@ describe("BatCombat", function()
 			-- Should be untouched
 			assert.equals(100, victimHumanoid.Health)
 		end)
+
+		it("never hurts a player inside the Sky Castle", function()
+			local BatCombat = loadBatCombat()
+			local Config = loadConfig()
+			local Players = game:GetService("Players")
+			local remoteEvents = makeRemoteEvents()
+
+			local attacker = makeAttacker(Vector3.new(0, 302, 200))
+			local victim, _, victimHumanoid = makeVictim("CastleGuest", Vector3.new(5, 302, 200))
+
+			Players._playerList = { attacker, victim }
+			Players._charMap[victim.Character] = victim
+
+			initBatCombat(BatCombat, remoteEvents, Config)
+			swing(remoteEvents, attacker)
+
+			assert.equals(100, victimHumanoid.Health)
+		end)
+
+		it("protects a player inside the Sky Castle even when only a limb outside is in reach", function()
+			local BatCombat = loadBatCombat()
+			local Config = loadConfig()
+			local Players = game:GetService("Players")
+			local remoteEvents = makeRemoteEvents()
+
+			-- Attacker just below the castle; the victim's root is inside it (min Y 280)
+			local attacker = makeAttacker(Vector3.new(0, 274, 200))
+			local victim, character, victimHumanoid = makeVictim("EdgeGuest", Vector3.new(0, 283, 200))
+			local arm = Instance.new("Part")
+			arm.Name = "LeftFoot"
+			arm.Position = Vector3.new(0, 279, 200) -- outside the castle box, in bat range
+			rawset(arm, "_parent", character)
+			table.insert(character._children, arm)
+
+			Players._playerList = { attacker, victim }
+			Players._charMap[victim.Character] = victim
+
+			initBatCombat(BatCombat, remoteEvents, Config)
+			swing(remoteEvents, attacker)
+
+			assert.equals(100, victimHumanoid.Health)
+		end)
+
+		it("stops an attacker inside the Sky Castle from hitting a player outside it", function()
+			local BatCombat = loadBatCombat()
+			local Config = loadConfig()
+			local Players = game:GetService("Players")
+			local remoteEvents = makeRemoteEvents()
+
+			local attacker = makeAttacker(Vector3.new(0, 281, 200))
+			local victim, _, victimHumanoid = makeVictim("Below", Vector3.new(0, 274, 200))
+
+			Players._playerList = { attacker, victim }
+			Players._charMap[victim.Character] = victim
+
+			initBatCombat(BatCombat, remoteEvents, Config)
+			swing(remoteEvents, attacker)
+
+			assert.equals(100, victimHumanoid.Health)
+		end)
 	end)
 
 	-- -----------------------------------------------------------------------
@@ -357,6 +416,27 @@ describe("BatCombat", function()
 			local guardHumanoid = guardModel:FindFirstChildOfClass("Humanoid")
 			assert.not_nil(guardHumanoid)
 			assert.equals(100 - Config.BAT_DAMAGE, guardHumanoid.Health)
+		end)
+
+		it("damages a creature through damageNpc, with a stagger", function()
+			local BatCombat = loadBatCombat()
+			local Config = loadConfig()
+			local Players = game:GetService("Players")
+			local remoteEvents = makeRemoteEvents()
+
+			local attacker = makeAttacker(Vector3.new(0, 0, 0))
+			Players._playerList = { attacker }
+
+			local creature, _, humanoid = makeGuardNPC(Vector3.new(5, 0, 0))
+			creature.Name = "Growler"
+			creature:SetAttribute("IsCreature", true)
+
+			initBatCombat(BatCombat, remoteEvents, Config)
+			swing(remoteEvents, attacker)
+
+			assert.equals(100 - Config.BAT_DAMAGE, humanoid.Health)
+			assert.equals(attacker, creature:FindFirstChild("Hitter").Value)
+			assert.not_nil(creature:GetAttribute("StaggerAt"))
 		end)
 
 		it("does not damage a Guard_ NPC that is out of BAT_RANGE", function()

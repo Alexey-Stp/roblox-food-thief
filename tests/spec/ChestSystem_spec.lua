@@ -19,12 +19,13 @@ local function loadChestSystem()
 end
 
 -- Shooter holding (equipped) a tool named toolName, tagged IsWeapon when tagged
-local function makeShooter(toolName, tagged)
+local function makeShooter(toolName, tagged, position)
 	local player = Instance.new("Player")
 	player.UserId = 7
 	local character = Instance.new("Model")
 	local hrp = Instance.new("Part")
 	hrp.Name = "HumanoidRootPart"
+	hrp.Position = position or Vector3.new(0, 5, 0)
 	hrp.Parent = character
 	local tool = Instance.new("Tool")
 	tool.Name = toolName
@@ -52,12 +53,54 @@ local function guardInLineOfFire()
 	return humanoid
 end
 
+-- Another player in the line of fire at position; returns their Humanoid
+local function playerInLineOfFire(position)
+	local victim = Instance.new("Player")
+	victim.UserId = 8
+	local character = Instance.new("Model")
+	local humanoid = Instance.new("Humanoid")
+	humanoid.Parent = character
+	local body = Instance.new("Part")
+	body.Name = "HumanoidRootPart" -- real characters always have one; pvpAllowed checks it
+	body.Position = position
+	body.Parent = character
+	character.Parent = workspace
+	victim.Character = character
+	game:GetService("Players"):_registerCharacter(victim, character)
+	workspace._raycastResult = { Instance = body, Position = position }
+	return humanoid
+end
+
 local function shoot(RemoteEvents, player, toolName)
 	local ev = RemoteEvents.ShootWeapon.OnServerEvent
 	ev._fire(ev, player, toolName, Vector3.new(0, 0, -1))
 end
 
+-- A creature in the line of fire; returns its model and Humanoid
+local function creatureInLineOfFire()
+	local model = Instance.new("Model")
+	model.Name = "Growler"
+	model:SetAttribute("IsCreature", true)
+	local humanoid = Instance.new("Humanoid")
+	humanoid.Parent = model
+	local body = Instance.new("Part")
+	body.Parent = model
+	model.Parent = workspace
+	workspace._raycastResult = { Instance = body }
+	return model, humanoid
+end
+
 describe("ChestSystem weapon shots", function()
+	it("a gun hit on a creature counts but never staggers", function()
+		local RemoteEvents = loadChestSystem()
+		local shooter = makeShooter("Pistol", true)
+		local model, humanoid = creatureInLineOfFire()
+		shoot(RemoteEvents, shooter, "Pistol")
+		assert.is_true(humanoid.Health < 100)
+		assert.equals(shooter, model:FindFirstChild("Hitter").Value)
+		assert.is_nil(model:GetAttribute("StaggerAt"))
+	end)
+
 	it("a tagged Pistol damages a guard in the line of fire", function()
 		local RemoteEvents = loadChestSystem()
 		local humanoid = guardInLineOfFire()
@@ -70,5 +113,26 @@ describe("ChestSystem weapon shots", function()
 		local humanoid = guardInLineOfFire()
 		shoot(RemoteEvents, makeShooter("Pistol", false), "Pistol")
 		assert.equals(100, humanoid.Health)
+	end)
+
+	it("hits another player on the ground", function()
+		local RemoteEvents = loadChestSystem()
+		local humanoid = playerInLineOfFire(Vector3.new(0, 5, -20))
+		shoot(RemoteEvents, makeShooter("Pistol", true), "Pistol")
+		assert.equals(85, humanoid.Health)
+	end)
+
+	it("never hurts a player in the Sky Castle", function()
+		local RemoteEvents = loadChestSystem()
+		local inside = playerInLineOfFire(Vector3.new(0, 305, 200))
+		shoot(RemoteEvents, makeShooter("Pistol", true), "Pistol")
+		assert.equals(100, inside.Health)
+	end)
+
+	it("never lets a player in the Sky Castle shoot another player", function()
+		local RemoteEvents = loadChestSystem()
+		local below = playerInLineOfFire(Vector3.new(0, 250, 200))
+		shoot(RemoteEvents, makeShooter("Pistol", true, Vector3.new(0, 305, 200)), "Pistol")
+		assert.equals(100, below.Health)
 	end)
 end)

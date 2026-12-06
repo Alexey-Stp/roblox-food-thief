@@ -8,7 +8,7 @@
 --     being removed (death, leaving) destroys the tool explicitly, because a
 --     carpet equipped at death stays in the old character, which Roblox does
 --     not always destroy.
---   • Bonus carpet — awarded by chests (ChestSystem, SkyHotel); kept by day.
+--   • Bonus carpet — awarded by chests (ChestSystem, SkyCastle); kept by day.
 -- A player can hold at most one carpet of either kind.
 --
 -- Flight validation is server-authoritative: the server samples every
@@ -25,6 +25,7 @@ local Players = game:GetService("Players")
 local Lighting = game:GetService("Lighting")
 
 local ToolUtil = require(script.Parent.ToolUtil)
+local LiftUtil = require(script.Parent.LiftUtil)
 
 local FlyingCarpet = {}
 
@@ -220,7 +221,8 @@ end
 local function validatePlayer(player, now)
 	local char = player.Character
 	local hrp = char and char:FindFirstChild("HumanoidRootPart")
-	if not hrp or not ridingCarpet(char) then
+	-- Lifts (LiftUtil) move riders faster and higher than a carpet may
+	if not hrp or not ridingCarpet(char) or player:GetAttribute(LiftUtil.RIDING_ATTRIBUTE) then
 		samples[player] = nil
 		return
 	end
@@ -249,7 +251,7 @@ local function validatePlayer(player, now)
 		return
 	end
 
-	-- Height cap only applies to climbing (players may ride at the Sky Hotel)
+	-- Height cap only applies to climbing (players may ride at the Sky Castle)
 	local cap = Config.CARPET_MAX_HEIGHT + 5
 	if pos.Y > cap and pos.Y > sample.pos.Y + 1 then
 		local clampedY = math.max(sample.pos.Y, Config.CARPET_MAX_HEIGHT)
@@ -261,6 +263,9 @@ local function validatePlayer(player, now)
 	sample.pos = pos
 	sample.time = now
 end
+
+-- Exposed for specs; the validator loop calls it for every player.
+FlyingCarpet.validatePlayer = validatePlayer
 
 local function startValidator()
 	task.spawn(function()

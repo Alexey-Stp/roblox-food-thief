@@ -4,7 +4,7 @@
 -- performs its own spatial scan so exploiters cannot fake targets or bypass cooldowns.
 --
 -- Damage targets (all server-validated, all found by one spatial query):
---   1. Other players (PvP, when Config.PVP_ENABLED)
+--   1. Other players (PvP, when Config.PVP_ENABLED; never in the Sky Castle)
 --   2. NPCs: Hunter guards (Models named "Guard_*") and floor creatures
 --      (Models with the IsCreature attribute)
 --   3. Parts named "Door" or "Wall" inside any Model named "Castle"
@@ -15,6 +15,7 @@ local Players = game:GetService("Players")
 local StarterPack = game:GetService("StarterPack")
 
 local ToolUtil = require(script.Parent.ToolUtil)
+local NpcUtil = require(script.Parent.NpcUtil)
 
 local BatCombat = {}
 
@@ -176,7 +177,12 @@ function BatCombat.init(remoteEvents, config)
 			local otherChar = part.Parent
 			if otherChar then
 				local other = Players:GetPlayerFromCharacter(otherChar)
-				if other and other ~= player and not hitPlayers[other] then
+				if
+					other
+					and other ~= player
+					and not hitPlayers[other]
+					and ToolUtil.pvpAllowed(Config, myHRP, otherChar, part.Position)
+				then
 					local humanoid = otherChar:FindFirstChildOfClass("Humanoid")
 					if humanoid and humanoid.Health > 0 then
 						hitPlayers[other] = true
@@ -201,7 +207,8 @@ function BatCombat.init(remoteEvents, config)
 					local npcHumanoid = model:FindFirstChildOfClass("Humanoid")
 					if npcHumanoid and npcHumanoid.Health > 0 then
 						hitModels[model] = true
-						npcHumanoid:TakeDamage(Config.BAT_DAMAGE)
+						-- A bat hit staggers a creature (cancels its wind-up)
+						NpcUtil.damageNpc(Config, model, player, Config.BAT_DAMAGE, true)
 						RemoteEvents.BatHit:FireClient(player)
 						hitConfirmed = true
 					end
