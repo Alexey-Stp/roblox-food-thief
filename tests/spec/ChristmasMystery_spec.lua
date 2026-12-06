@@ -62,6 +62,11 @@ local function setup(opts)
         end,
     }
     ChristmasMystery.init(Config, GameSystems, RemoteEvents, StoryContent, env.quest)
+    if opts.base then
+        local BaseBuilder = fresh("src.server.modules.BaseBuilder")
+        BaseBuilder.init(GameSystems, Config, RemoteEvents)
+        BaseBuilder.build()
+    end
     if opts.decor then
         local ChristmasDecor = fresh("src.server.modules.ChristmasDecor")
         ChristmasDecor.init(Config, GameSystems, RemoteEvents, StoryContent)
@@ -244,6 +249,41 @@ describe("ChristmasMystery", function()
                     end
                 end
             end
+        end)
+
+        it("stands Biscuit clear of the base's buildings and their prompts", function()
+            local env = setup({ base = true })
+            local base = workspace:FindFirstChild("PlayerBase")
+            assert.not_nil(base)
+            local body = env.refs.prompts.dog.Parent
+            local floorTop = env.Config.MYSTERY_SPOTS.dog.pos.Y + 0.05
+            local function isPart(d) -- GUI objects have UDim2 sizes and positions
+                return d.Position and d.Size and type(d.Position.Y) == "number" and type(d.Size.Y) == "number"
+            end
+            local function overlaps(a, b)
+                for _, axis in ipairs({ "X", "Y", "Z" }) do
+                    if math.abs(a.Position[axis] - b.Position[axis]) >= (a.Size[axis] + b.Size[axis]) / 2 then
+                        return false
+                    end
+                end
+                return true
+            end
+            local prompts = 0
+            for _, d in ipairs(base:GetDescendants()) do
+                if isPart(d) and d.Position.Y + d.Size.Y / 2 > floorTop then
+                    for _, part in ipairs(body.Parent:GetChildren()) do
+                        if isPart(part) then
+                            assert.is_false(overlaps(part, d), part.Name .. " is inside " .. d.Name)
+                        end
+                    end
+                end
+                if d.ClassName == "ProximityPrompt" then
+                    prompts = prompts + 1
+                    local gap = (flat(d.Parent.Position) - flat(body.Position)).Magnitude
+                    assert.is_true(gap >= 12, d.Parent.Name .. "'s prompt is only " .. gap .. " studs from the dog")
+                end
+            end
+            assert.is_true(prompts > 0, "the base has prompts to compare with")
         end)
 
         it("builds nothing when the theme is off", function()
@@ -578,6 +618,21 @@ describe("ChristmasMystery", function()
             open(env, bob)
             assert.equals(1, #env.sent.PlayFinale)
             assert.equals(env.refs.presentPart.Position, last(env, "PlayFinale").position)
+        end)
+
+        it("ends the finale by pointing to Pip's letter", function()
+            local env = setup()
+            fakeNow = AT
+            assert.is_string(env.M.finale.letterLine)
+            local bob = join(330, "Bob")
+            local agata = join(331, "AgataPlay45")
+            for _, player in ipairs({ bob, agata }) do
+                giveCharacter(player)
+                allClues(env, player)
+                open(env, player)
+                local d = last(env, "ShowDialogue")
+                assert.equals(env.M.finale.letterLine, d.lines[#d.lines])
+            end
         end)
 
         it("pays a stranger once, with a Gingerbread", function()

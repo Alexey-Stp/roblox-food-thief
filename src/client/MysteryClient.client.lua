@@ -10,7 +10,7 @@
 --     the present sees it
 --   • Gold star: the child gets a ⭐ over her shoulder after the finale. Only
 --     this client creates it, so nobody else sees it
--- State comes from MysteryUpdate; nothing is sent back.
+-- State comes from MysteryUpdate (through MysteryState); nothing is sent back.
 
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
@@ -23,7 +23,7 @@ local Shared = ReplicatedStorage:WaitForChild("Shared")
 local StoryContent = require(Shared:WaitForChild("StoryContent"))
 local BuildUtil = require(Shared:WaitForChild("BuildUtil"))
 local eventsFolder = Shared:WaitForChild("Events")
-local MysteryUpdate = eventsFolder:WaitForChild("MysteryUpdate")
+local MysteryState = require(script.Parent:WaitForChild("MysteryState")) -- owns MysteryUpdate
 local PlayFinale = eventsFolder:WaitForChild("PlayFinale")
 
 local MESSENGER_TAG = "MysteryMessenger" -- matches MysteryModels.MESSENGER_TAG
@@ -434,10 +434,7 @@ PlayFinale.OnClientEvent:Connect(playFinale)
 -- -------------------------------------------------------------------------
 -- Server state
 -- -------------------------------------------------------------------------
-MysteryUpdate.OnClientEvent:Connect(function(payload)
-	if type(payload) ~= "table" then
-		return
-	end
+MysteryState.get().subscribe(function(payload)
 	found = {}
 	if type(payload.found) == "table" then
 		for _, clueId in ipairs(payload.found) do
@@ -446,5 +443,5 @@ MysteryUpdate.OnClientEvent:Connect(function(payload)
 	end
 	dimAllEnvelopes()
 	showStar = payload.isChild == true and payload.finaleDone == true
-	addStar(localPlayer.Character)
+	task.spawn(addStar, localPlayer.Character) -- it may wait for the root; subscribers must not yield
 end)

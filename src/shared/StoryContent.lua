@@ -483,6 +483,8 @@ StoryContent.MYSTERY = {
 			"Thank you for helping solve my secret! Can you keep it?",
 			"Merry Christmas! Here's a little present for you.",
 		},
+		-- Always the last line, so nobody misses the letter in the Mystery tab
+		letterLine = "💌 I left you a letter, too. Press L and open the 🎄 Mystery tab to read it!",
 	},
 	childLetter = {
 		title = "Pip's Christmas Letter",

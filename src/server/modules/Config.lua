@@ -301,7 +301,7 @@ Config.MYSTERY_TALK_COOLDOWN = 2 -- seconds between talks (and present opens) pe
 -- Where the animals, the Mystery Present and the countdown sign stand.
 -- pos = base of the model, face = the way it looks (horizontal unit vector).
 Config.MYSTERY_SPOTS = {
-	dog = { pos = Config.BASE_POSITION + Vector3.new(-16, 1, 10), face = Vector3.new(1, 0, 0) }, -- on the base platform
+	dog = { pos = Config.BASE_POSITION + Vector3.new(-8, 1, 17), face = Vector3.new(0, 0, -1) }, -- on the base platform, facing the spawn, clear of the Food Multiplier
 	snowman = { pos = Vector3.new(-24, 0, -200), face = Vector3.new(1, 0, 0) }, -- beside the entrance path
 	cat = { pos = Vector3.new(7, 1, -46), face = Vector3.new(0, 0, -1) }, -- hotel lobby, by the small tree
 	bunny = { pos = Vector3.new(36, 0, -303), face = Vector3.new(-1, 0, 0) }, -- river's north bank, east of the bridge

@@ -117,6 +117,7 @@ Only `FlyingCarpet.giveCarpet(player, isNightCarpet)` creates carpet tools (one 
 - Everything that singles her out goes to her own screen only (`ShowDialogue` with an `icon`, `Notify`, `MysteryUpdate`). Prompts, the sign and the present's tag are public and never name her. No line before the finale names Pip.
 - Progress is story flags: `clue:<id>` per clue, `mystery:finale`, `keepsake:star`. A clue is flagged before it pays. Nothing is built off-season, but players who found clues still get a read-only `MysteryUpdate`.
 - The present opens only when all clues are found and `os.time() >= Config.MYSTERY_FINALE_AT`. `mystery:finale` is added before anything pays, so a second open replays the finale (`PlayFinale` + dialogue, to the opener only) without paying again. The `keepsake:star` sparkle is re-applied on every spawn, even after the season.
+- On the client, [MysteryState.lua](src/client/MysteryState.lua) is the only `MysteryUpdate` listener: Roblox hands events that arrive before anyone listens to the first connection only, so scripts call `MysteryState.get().subscribe(fn)` and get the latest state at once. `MysteryClient` does the local-only effects: envelope dimming, the messengers' idle bob and turn (from their `Face` attribute), Pip's finale flight, the child's fireworks and her gold star. A clue's optional `night` line is said first at night.
 
 ## Conventions
 

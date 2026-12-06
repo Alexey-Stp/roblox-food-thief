@@ -10,7 +10,7 @@
 --     gets "✉ Letters | 🎄 Mystery" tabs; the Mystery tab is MysteryPage.
 --     L and the button reopen whichever tab was shown last
 -- Found letters arrive in QuestUpdate (letters.ids, through EventState), the
--- mystery in MysteryUpdate.
+-- mystery in MysteryUpdate (through MysteryState).
 
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
@@ -25,7 +25,7 @@ local StoryContent = require(Shared:WaitForChild("StoryContent"))
 local eventsFolder = Shared:WaitForChild("Events")
 local EventState = require(script.Parent:WaitForChild("EventState")) -- owns QuestUpdate (QuestUI needs it too)
 local ShowLetter = eventsFolder:WaitForChild("ShowLetter")
-local MysteryUpdate = eventsFolder:WaitForChild("MysteryUpdate")
+local MysteryState = require(script.Parent:WaitForChild("MysteryState")) -- owns MysteryUpdate
 local MysteryPage = require(script.Parent:WaitForChild("MysteryPage"))
 
 local LETTER_TAG = "PipLetter" -- matches QuestSystem.LETTER_TAG
@@ -488,11 +488,9 @@ ShowLetter.OnClientEvent:Connect(function(letterId)
 end)
 
 local lastClueCount = nil
+local lastFinaleDone = nil
 
-MysteryUpdate.OnClientEvent:Connect(function(payload)
-	if type(payload) ~= "table" then
-		return
-	end
+MysteryState.get().subscribe(function(payload)
 	local clueCount = type(payload.found) == "table" and #payload.found or 0
 	mysteryAvailable = payload.active == true or clueCount > 0
 	for _, strip in ipairs(tabStrips) do
@@ -502,7 +500,12 @@ MysteryUpdate.OnClientEvent:Connect(function(payload)
 	if lastClueCount and clueCount > lastClueCount then
 		lastTab = "mystery"
 	end
+	-- ...and so does the finale, which leaves a letter there
+	if lastFinaleDone == false and payload.finaleDone == true then
+		lastTab = "mystery"
+	end
 	lastClueCount = clueCount
+	lastFinaleDone = payload.finaleDone == true
 	mysteryPage.render(payload)
 	if mysteryAvailable then
 		refreshButton()

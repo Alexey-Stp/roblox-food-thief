@@ -331,6 +331,7 @@ local function finaleLines(player, kind)
 		table.insert(lines, finale.lettersLine)
 	end
 	append(lines, kind == "child" and finale.child or finale.other)
+	table.insert(lines, finale.letterLine)
 	return lines
 end
 
