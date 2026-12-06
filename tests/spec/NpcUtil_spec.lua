@@ -403,5 +403,33 @@ describe("NpcUtil", function()
 			assert.equals(1, respawns)
 			assert.is_nil(model.Parent)
 		end)
+
+		it("defeats the NPC when its health reaches 0, even if Died never fires", function()
+			-- A flier's Humanoid runs without its state machine (EvaluateStateMachine = false)
+			local NpcUtil = loadNpcUtil()
+			resetWorkspace()
+			local model = Instance.new("Model")
+			model.Parent = workspace
+			local humanoid = Instance.new("Humanoid")
+			humanoid.Parent = model
+
+			local stops, respawns = 0, 0
+			NpcUtil.respawnOnDeath(model, humanoid, 20, function()
+				stops = stops + 1
+			end, function()
+				respawns = respawns + 1
+			end)
+
+			humanoid:TakeDamage(40)
+			assert.equals(0, stops, "a hit that leaves health above 0 is not a defeat")
+			humanoid:TakeDamage(100)
+			assert.equals(1, stops, "health 0 without Died is not a defeat")
+			assert.equals(1, respawns)
+			assert.is_nil(model.Parent)
+
+			humanoid.Died:_fire() -- if the engine fires it too, still one defeat
+			assert.equals(1, stops)
+			assert.equals(1, respawns)
+		end)
 	end)
 end)

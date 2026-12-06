@@ -420,6 +420,52 @@ describe("SkyCastle", function()
 			end
 		end)
 
+		-- The top of the floor a spot stands on: the highest castle floor below it
+		local function floorUnder(env, position)
+			local floor = env.refs.floors[1]
+			for _, y in ipairs(env.refs.floors) do
+				if y <= position.Y then
+					floor = y
+				end
+			end
+			return floor
+		end
+
+		it("reaches every creature's area down to its floor, so it sees players standing there", function()
+			local env = build()
+			for _, spot in ipairs(env.refs.creatureSpots) do
+				local floor = floorUnder(env, spot.position)
+				-- A standing player's root part is about 2.5-3 studs up
+				assert.is_true(spot.bounds.min.Y <= floor + 1, spot.name .. "'s area starts above its floor")
+			end
+		end)
+
+		it("stands every knight on its floor, legs above the slab", function()
+			local env = build()
+			local EnemyAI = require("src.server.modules.EnemyAI")
+			local realSpawn = task.spawn
+			finally(function() task.spawn = realSpawn end)
+			task.spawn = function() end -- no AI loop
+			local knights = 0
+			for _, spot in ipairs(env.refs.creatureSpots) do
+				if spot.kind == "knight" then
+					knights = knights + 1
+					local model = EnemyAI.spawn(spot.name, spot.position, env.Config, spot.kind,
+						{ mode = "castle", bounds = spot.bounds, avoid = spot.avoid })
+					local lowest = math.huge
+					for _, part in ipairs(model:GetChildren()) do
+						if part.ClassName == "Part" then
+							lowest = math.min(lowest, part.Position.Y - part.Size.Y / 2)
+						end
+					end
+					local floor = floorUnder(env, spot.position)
+					assert.is_true(lowest >= floor - 0.01, ("%s's feet are %.2f studs into the floor"):format(spot.name, floor - lowest))
+					assert.is_true(lowest <= floor + 1, spot.name .. " spawns floating")
+				end
+			end
+			assert.equals(3, knights)
+		end)
+
 		it("guards every castle arrival with a CreatureSafe part, and no creature spawns inside one", function()
 			local env = build()
 			local NpcUtil = require("src.server.modules.NpcUtil")

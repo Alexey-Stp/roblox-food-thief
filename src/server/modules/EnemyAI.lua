@@ -545,6 +545,8 @@ local LOOK_STEP = 1 -- seconds per look-around turn while searching
 local LOOK_OFFSETS = { Vector3.new(3, 0, 0), Vector3.new(0, 0, 3), Vector3.new(-3, 0, 0), Vector3.new(0, 0, -3) }
 local STAGGER_PUSH = 20 -- studs/s a stagger pushes the creature away from its attacker
 local FLY_ABOVE = Vector3.new(0, 2, 0) -- a flier chases to just above its target
+local HOVER_LOW = 3.5 -- studs above its area's floor a flier wanders, lowest (tail clear of the floor)
+local HOVER_HIGH = 8 -- and highest (head clear of the ceiling)
 local FLEE_TIME = 6 -- seconds a thief (ghost) flies off after stealing
 local FLEE_DISTANCE = 30 -- studs it flees from the player it robbed
 local REACH_HEIGHT = 8 -- studs of height difference an attack still reaches (tall bodies)
@@ -632,8 +634,12 @@ local function makeBehaviour(Config, startPosition, kind, mode, opts)
 			end,
 			pickGoal = function()
 				return pickFrom(function()
-					-- Walkers keep their floor height; fliers pick a height too
-					local y = kind.flies and between(bounds.min.Y, bounds.max.Y) or startPosition.Y
+					-- Walkers keep their floor height; fliers hover a few studs above the floor
+					local y = startPosition.Y
+					if kind.flies then
+						local floor = bounds.min.Y
+						y = between(floor + HOVER_LOW, math.min(floor + HOVER_HIGH, bounds.max.Y))
+					end
 					return Vector3.new(between(bounds.min.X, bounds.max.X), y, between(bounds.min.Z, bounds.max.Z))
 				end, function(goal)
 					return not inAvoid(goal)

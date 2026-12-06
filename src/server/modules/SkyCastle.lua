@@ -1328,17 +1328,25 @@ local function creatureSpots(courtyard, floorBounds)
 	local gallery = { min = Vector3.new(middleX, fb.min.Y, fb.min.Z), max = fb.max }
 
 	local spots = {
-		{ kind = "knight", name = "Castle Knight", position = rel(35, 3, 35), bounds = courtyard, avoid = yardAvoid },
-		{ kind = "knight", name = "Castle Knight", position = rel(55, 3, -20), bounds = courtyard, avoid = yardAvoid },
+		-- A knight's feet are 5.25 studs below its torso: spawn it standing on the floor
+		{ kind = "knight", name = "Castle Knight", position = rel(35, 5.5, 35), bounds = courtyard, avoid = yardAvoid },
+		{
+			kind = "knight",
+			name = "Castle Knight",
+			position = rel(55, 5.5, -20),
+			bounds = courtyard,
+			avoid = yardAvoid,
+		},
 		{ kind = "ghost", name = "Library Ghost", position = rel(-25, f2 + 3, -15), bounds = library, avoid = {} },
 		{ kind = "ghost", name = "Library Ghost", position = rel(-30, f2 + 3, -40), bounds = library, avoid = {} },
-		{ kind = "knight", name = "Gallery Knight", position = rel(25, f2 + 1, -35), bounds = gallery, avoid = {} },
+		{ kind = "knight", name = "Gallery Knight", position = rel(25, f2 + 5.5, -35), bounds = gallery, avoid = {} },
 	}
 	for _, tower in ipairs(TOWERS) do
 		-- On the courtyard side of the tower, 15 studs in from it
 		local sx = tower.x > 0 and 1 or -1
 		local sz = tower.z > 0 and 1 or -1
-		local area = clipBox(boxBetween(tower.x - 20, 3, tower.z - 20, tower.x + 20, 16, tower.z + 20), courtyard)
+		-- From the floor up, so a bat sees (and is hit by) players standing there
+		local area = clipBox(boxBetween(tower.x - 20, 0, tower.z - 20, tower.x + 20, 16, tower.z + 20), courtyard)
 		for _, dx in ipairs({ -3, 3 }) do
 			table.insert(spots, {
 				kind = "bat",

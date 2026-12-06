@@ -231,7 +231,7 @@ end
 -- respawn() runs after respawnTime seconds.
 function NpcUtil.respawnOnDeath(model, humanoid, respawnTime, stop, respawn)
 	local defeated = false
-	humanoid.Died:Connect(function()
+	local function defeat()
 		if defeated then
 			return
 		end
@@ -243,6 +243,14 @@ function NpcUtil.respawnOnDeath(model, humanoid, respawnTime, stop, respawn)
 			end
 		end)
 		task.delay(respawnTime, respawn)
+	end
+	humanoid.Died:Connect(defeat)
+	-- A flier's Humanoid runs without its state machine (EvaluateStateMachine
+	-- = false), which may never fire Died: health reaching 0 is a defeat too
+	humanoid.HealthChanged:Connect(function(health)
+		if health <= 0 then
+			defeat()
+		end
 	end)
 end
 

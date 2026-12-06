@@ -608,6 +608,21 @@ describe("EnemyAI", function()
             assert.equals(t.Config.CREATURE_KINDS.bat.speeds.chase, t.align.MaxVelocity)
         end)
 
+        it("wanders a few studs above its area's floor, never up at the ceiling", function()
+            local t = castleFlier("bat")
+            local goals = {}
+            runTicks(t.loop, 40, function()
+                local goal = t.align.Position
+                table.insert(goals, goal)
+                t.torso.Position = goal -- arrive at once, so each tick picks a new goal
+            end)
+            assert.is_true(#goals >= 30)
+            for _, goal in ipairs(goals) do
+                assert.is_true(goal.Y >= BOUNDS.min.Y + 3 and goal.Y <= BOUNDS.min.Y + 8,
+                    ("hover height %.1f above the floor"):format(goal.Y - BOUNDS.min.Y))
+            end
+        end)
+
         it("holds its position during a wind-up", function()
             local t = castleFlier("bat")
             local _, _, hrp = visitor(t.torso.Position + Vector3.new(15, 0, 0))
@@ -736,6 +751,14 @@ describe("EnemyAI", function()
             dropped:FindFirstChildOfClass("ProximityPrompt").Triggered:_fire(picker)
             local handle = picker.Backpack:GetChildren()[1]:FindFirstChild("Handle")
             assert.equals(77, handle:GetAttribute("CurrentSellPrice"))
+        end)
+
+        it("a ghost brought to 0 HP drops the stolen food even if Died never fires", function()
+            local t = ghostAndThief()
+            runTicks(t.loop, t.n + 1)
+            holdDelays()
+            t.humanoid:TakeDamage(t.Config.CREATURE_KINDS.ghost.hp)
+            assert.not_nil(workspace:FindFirstChild(t.foodType.name .. "_Dropped"), "the stolen food wasn't dropped")
         end)
 
         it("a ghost removed without being defeated takes the stolen food with it", function()

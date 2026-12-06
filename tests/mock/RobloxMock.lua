@@ -328,8 +328,10 @@ function Instance.new(className)
         rawset(inst, "MaxHealth", 100)
         rawset(inst, "WalkSpeed", 16)
         rawset(inst, "JumpPower", 50)
+        inst.HealthChanged = makeSignal()
         inst.TakeDamage = function(self, amount)
             rawset(self, "Health", math.max(0, rawget(self, "Health") - amount))
+            self.HealthChanged:_fire(rawget(self, "Health"))
         end
         inst.MoveTo = function(_self, _) end
         inst.Died = makeSignal()
