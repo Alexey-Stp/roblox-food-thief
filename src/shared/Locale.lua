@@ -5,16 +5,17 @@
 -- like BuildUtil:
 --   require(game:GetService("ReplicatedStorage"):WaitForChild("Shared"):WaitForChild("Locale"))
 --
--- Text lives in two tables:
---   • Strings          : UI and message strings, one entry per key with every
---                        language side by side ({ en = "…", ru = "…" })
---   • StoryContent(+Ru): the story; a key starting with "story." is a path into
---                        it (a segment is a field, a list index or a record id),
---                        e.g. "story.QUESTS.first_steal.title"
+-- Text lives in two places, one file per language each:
+--   • StringsEn / StringsRu   : UI and message strings, [key] = "text", the same
+--                               keys in both
+--   • StoryContent / StoryContentRu : the story; a key starting with "story." is
+--                               a path into it (a segment is a field, a list
+--                               index or a record id), e.g.
+--                               "story.QUESTS.first_steal.title"
 --
 -- Templates use one syntax everywhere:
---   {name}            a param; a param value "@key" is that key's text in the
---                     same language, formatted with the same params
+--   {name}            a param; a param made with Locale.ref(key) is that key's
+--                     text in the same language, formatted with the same params
 --   {n|one|other}     a plural form chosen by param n (English: 2 forms,
 --                     Russian: 3 forms, one / few / many)
 --   {@key}            an inline reference (lets a translation pick a grammatical
@@ -26,7 +27,8 @@
 -- Locale is pure text and runs anywhere. Shared world text (prompts, signs,
 -- tool names, NPC name tags) is stamped on instances by LocaleStamp.
 
-local Strings = require(script.Parent.Strings)
+local StringsEn = require(script.Parent.StringsEn)
+local StringsRu = require(script.Parent.StringsRu)
 local StoryContent = require(script.Parent.StoryContent)
 local StoryContentRu = require(script.Parent.StoryContentRu)
 
@@ -39,6 +41,7 @@ Locale.ATTRIBUTE = "Language"
 
 local SUPPORTED = { en = true, ru = true }
 local OVERLAYS = { ru = StoryContentRu }
+local STRINGS = { en = StringsEn, ru = StringsRu }
 local MAX_DEPTH = 4 -- nested @ references
 
 -- -------------------------------------------------------------------------
@@ -222,11 +225,11 @@ function Locale.lookup(lang, key)
 		end
 		return type(value) == "string" and value or nil
 	end
-	local entry = Strings[key]
-	if type(entry) ~= "table" then
-		return nil
+	local text = STRINGS[lang][key]
+	if type(text) ~= "string" then
+		text = StringsEn[key]
 	end
-	return entry[lang] or entry.en
+	return type(text) == "string" and text or nil
 end
 
 local format -- forward declaration (t and format call each other)
@@ -297,7 +300,7 @@ function Locale.has(key)
 	if type(key) == "string" and string.sub(key, 1, 6) == "story." then
 		return Locale.lookup(Locale.DEFAULT, key) ~= nil
 	end
-	return type(Strings[key]) == "table"
+	return type(StringsEn[key]) == "string"
 end
 
 -- The Strings key of an NPC's name: npc.<name without a trailing number>

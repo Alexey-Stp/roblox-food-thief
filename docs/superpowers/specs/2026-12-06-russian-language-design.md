@@ -23,7 +23,7 @@ The user asked: "all messages should be in Russian if it is selected in settings
 
 ### Text sources ([src/shared/](../../../src/shared/))
 
-- **[Strings.lua](../../../src/shared/Strings.lua):** one entry per key, both languages side by side (`["notify.sold"] = { en = "Sold {n} food for ${money}", ru = "Продано еды: {n} — ${money}" }`). Every `en` value is byte-for-byte the English the game showed before, so existing specs kept passing. Namespaces: `notify`, `prompt`, `label`, `hud`, `quest`, `letters`, `mystery`, `clock`, `fridge`, `carpet`, `settings`, `tool`, `ui`, `lift`, `food.<FoodId>`, `creature.<kind>`, `npc.<name>`.
+- **[StringsEn.lua](../../../src/shared/StringsEn.lua) and [StringsRu.lua](../../../src/shared/StringsRu.lua)** (together "Strings"): one file per language, `[key] = "text"`, with the same keys in the same order so they read side by side (`["notify.sold"] = "Sold {n} food for ${money}"` / `"Продано еды: {n} — ${money}"`). A key missing from StringsRu shows the English. Every English value is byte-for-byte the English the game showed before, so existing specs kept passing. Namespaces: `notify`, `prompt`, `label`, `hud`, `quest`, `letters`, `mystery`, `clock`, `fridge`, `carpet`, `settings`, `tool`, `ui`, `lift`, `food.<FoodId>`, `creature.<kind>`, `npc.<name>`.
 - **[StoryContentRu.lua](../../../src/shared/StoryContentRu.lua):** a Russian overlay with only the text fields of `StoryContent`. Record lists are keyed by `id`; maps and line arrays mirror the English shape. Ids, triggers, flags, icons and pixel art live only in `StoryContent`.
 - **`StoryContent.CHILD_FORMS`** (`nom, gen, dat, acc, ins, pre, caps`) gives the child's name per case. The overlay looks its forms up by `CHILD_NAME` ("Agata" → "Агата / Агаты / Агате / Агату / Агатой / Агате / АГАТА"); a name with no row shows in Latin, and a spec fails until the row is added. `CHILD_NAME` stays Latin "Agata", because it is also the account matcher in `MysteryRules.isChild`.
 - The mystery templates use named params (`{found}`, `{total}`) instead of `%s` / `%d`, and inline the count of sleeps as `{@mystery.sleeps}`, so callers pass only `n` and one formatter serves every template.
@@ -89,7 +89,7 @@ QuestUI, LetterUI and MysteryPage stamp their labels with keys and story paths (
 
 - **Locale_spec:** formatting, plurals, fallbacks, `of` precedence, story merge, `record`, `ref`, `npcKey`, and that Locale stays pure. **LocaleStamp_spec:** stamps, name tags, render, unstamp / show, fonts.
 - **StoryContent_spec:** every English text field has an overlay entry and no unknown keys; placeholders match; the Pip secret and child's-name rules hold in Russian; the current `CHILD_NAME` has Russian forms; letters, quests and dialogue never give the reader a gender.
-- **Localization_spec:** every literal key in `src/` resolves; no `@` reference is built by hand; every Strings entry has both languages, the same `{params}`, 2 / 3 plural forms, references that resolve, and formats with no placeholder left.
+- **Localization_spec:** every literal key in `src/` resolves; no `@` reference is built by hand; both Strings files have the same keys in the same order, the same `{params}`, 2 / 3 plural forms, references that resolve, and formats with no placeholder left.
 - **Config_spec, HunterAI_spec, SkyCastle_spec, WorldPopulation_spec, AmbientCreatures_spec:** every food, creature kind and NPC name has a Strings entry; NPC tags keep their English names.
 - **GameSystems_spec, LanguageSystem_spec, QuestSystem_spec, ChristmasMystery_spec, ChestSystem_spec:** the language state and the remote, Russian toasts / dialogue / stamps, guns identified by `WeaponId`.
 
@@ -125,5 +125,6 @@ A two-axis review (standards and spec) found 18 issues; each fix landed as its o
 - NPC tags keep their English names (`NameKey`); every NPC name source is tested; the unused `Config.CREATURE_KINDS[*].label` is removed.
 - Pip's letters are gender-neutral in Russian; the child's Russian forms follow `CHILD_NAME`.
 - Hud and DayNightUI follow a language change at once.
+- At the user's request, the side-by-side `Strings.lua` became one file per language (`StringsEn.lua`, `StringsRu.lua`), generated from it and checked key by key to be identical.
 
 The original three commits were not written test-first and can't be rewritten honestly; the review fixes above were.

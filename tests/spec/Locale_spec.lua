@@ -185,10 +185,10 @@ describe("Locale", function()
         end)
 
         it("falls back to English when a translation is missing", function()
-            local Strings = require("src.shared.Strings")
-            Strings["test.only_en"] = { en = "Only English" }
+            local StringsEn = require("src.shared.StringsEn")
+            StringsEn["test.only_en"] = "Only English"
             assert.equals("Only English", Locale.t("ru", "test.only_en"))
-            Strings["test.only_en"] = nil
+            StringsEn["test.only_en"] = nil
         end)
 
         it("counts sleeps with two English and three Russian forms", function()

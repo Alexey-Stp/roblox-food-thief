@@ -25,7 +25,8 @@ local GameSystems = nil
 
 local TICK = 0.3 -- controller loop interval
 
--- Guard name pool (each needs an npc.<name> entry in Strings; a spec checks)
+-- Guard name pool (each needs an npc.<name> entry in StringsEn and StringsRu;
+-- a spec checks)
 local GUARD_NAMES = { "Officer Rex", "Deputy Mal", "Constable Vex" }
 HunterAI.GUARD_NAMES = GUARD_NAMES
 

@@ -148,7 +148,8 @@ src/
     ├── BuildUtil.lua               part / label / block-art helpers (server + client)
     ├── Locale.lua                  translation helper: language choice, templates, plurals, story overlay
     ├── LocaleStamp.lua             stamps prompts, signs, tools and NPC tags with keys each client renders
-    ├── Strings.lua                 every UI string in English and Russian, side by side
+    ├── StringsEn.lua               every UI string in English
+    ├── StringsRu.lua               the same strings in Russian (same keys, same order)
     ├── StoryContent.lua            all story text and block-art pictures — edit to change the story
     └── StoryContentRu.lua          the story's Russian text (same ids, text fields only)
 
@@ -188,10 +189,11 @@ Required GitHub secrets for the publish pipeline:
 },
 ```
 
-3. Give it a name in both languages in [src/shared/Strings.lua](src/shared/Strings.lua):
+3. Give it a name in both languages, at the same place in [src/shared/StringsEn.lua](src/shared/StringsEn.lua) and [src/shared/StringsRu.lua](src/shared/StringsRu.lua):
 
 ```lua
-["food.Taco"] = { en = "Taco", ru = "Тако" },
+["food.Taco"] = "Taco", -- StringsEn.lua
+["food.Taco"] = "Тако", -- StringsRu.lua
 ```
 
 Those two entries are all a new food needs (a spec fails if step 3 is missing).
@@ -233,7 +235,7 @@ All story text lives in [src/shared/StoryContent.lua](src/shared/StoryContent.lu
 
 The game is in English and Russian. Players switch with the ⚙ button right of the clock; a player whose Roblox language is Russian starts in Russian.
 
-- UI text lives in [src/shared/Strings.lua](src/shared/Strings.lua), one entry per key with both languages. Server code sends keys (`ToolUtil.notify(RemoteEvents, player, "notify.sold", { n = 3, money = 40 })`), and prompts and signs are stamped with keys that each client shows in its own language.
+- UI text lives in one file per language, [src/shared/StringsEn.lua](src/shared/StringsEn.lua) and [src/shared/StringsRu.lua](src/shared/StringsRu.lua), with the same keys in the same order (a spec checks). Server code sends keys (`ToolUtil.notify(RemoteEvents, player, "notify.sold", { n = 3, money = 40 })`), and prompts and signs are stamped with keys that each client shows in its own language.
 - In Creator Hub → Localization, keep **Automatic Translation** off for this experience, so Roblox doesn't machine-translate on top of the hand-written Russian.
 
 ## Seasonal Theme

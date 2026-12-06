@@ -445,18 +445,17 @@ describe("Config", function()
     -- Names players see have a Strings entry (both languages)
     -- -----------------------------------------------------------------------
     describe("localization", function()
-        local Strings = require("src.shared.Strings")
+        local StringsEn = require("src.shared.StringsEn")
+        local StringsRu = require("src.shared.StringsRu")
 
         -- english: the English text the entry must have (nil: any)
         local function assertTranslated(key, english)
-            local entry = Strings[key]
-            assert.is_table(entry, key .. " is missing from Strings.lua")
-            assert.is_true(type(entry.en) == "string" and #entry.en > 0, key .. " has no English text")
+            local en, ru = StringsEn[key], StringsRu[key]
+            assert.is_true(type(en) == "string" and #en > 0, key .. " is missing from StringsEn.lua")
             if english then
-                assert.equals(english, entry.en, key .. ": the English text must be the name itself")
+                assert.equals(english, en, key .. ": the English text must be the name itself")
             end
-            assert.is_string(entry.ru, key .. " has no Russian text")
-            assert.is_true(#entry.ru > 0, key .. " has empty Russian text")
+            assert.is_true(type(ru) == "string" and #ru > 0, key .. " is missing from StringsRu.lua")
         end
 
         it("names every food type", function()

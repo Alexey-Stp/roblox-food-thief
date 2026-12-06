@@ -2,11 +2,16 @@
 -- Guard rails for the English / Russian text:
 --   • every literal Strings key or story path used in src/ exists, so no
 --     player ever sees a raw key such as "notify.sold"
---   • every Strings entry has both languages, the same {param} names in both,
---     the right number of plural forms, and {@key} references that resolve
+--   • StringsEn and StringsRu have the same keys in the same order, the same
+--     {param} names, the right number of plural forms, and {@key} references
+--     that resolve
 
-local Strings = require("src.shared.Strings")
+local StringsEn = require("src.shared.StringsEn")
+local StringsRu = require("src.shared.StringsRu")
 local Locale = require("src.shared.Locale")
+
+-- The string table of each language
+local TEXT = { en = StringsEn, ru = StringsRu }
 
 -- Key namespaces (the part before the first dot)
 local NAMESPACES = {
@@ -17,7 +22,8 @@ local NAMESPACES = {
 
 -- Files whose string literals are text, not keys
 local SKIP = {
-    ["src/shared/Strings.lua"] = true,
+    ["src/shared/StringsEn.lua"] = true,
+    ["src/shared/StringsRu.lua"] = true,
     ["src/shared/StoryContent.lua"] = true,
     ["src/shared/StoryContentRu.lua"] = true,
 }
@@ -82,7 +88,7 @@ local PLURAL_FORMS = { en = 2, ru = 3 }
 
 describe("Localization", function()
     describe("keys used in src/", function()
-        it("all exist in Strings.lua or the story", function()
+        it("all exist in the string tables or the story", function()
             local missing = {}
             local checked = 0
             for _, path in ipairs(sourceFiles()) do
@@ -120,27 +126,49 @@ describe("Localization", function()
         end)
     end)
 
-    describe("Strings.lua", function()
-        it("has non-empty English and Russian text for every key", function()
-            for key, entry in pairs(Strings) do
-                assert.is_table(entry, key)
-                for _, lang in ipairs(Locale.LANGUAGES) do
-                    assert.is_string(entry[lang], key .. " has no " .. lang)
-                    assert.is_true(#entry[lang] > 0, key .. " has empty " .. lang)
-                end
+    describe("StringsEn.lua and StringsRu.lua", function()
+        -- The ["key"] entries of a string file, in file order
+        local function keysInOrder(path)
+            local keys = {}
+            for key in readFile(path):gmatch('\n\t%["([^"]+)"%] =') do
+                table.insert(keys, key)
+            end
+            return keys
+        end
+
+        it("give every key non-empty text in both languages", function()
+            local count = 0
+            for key, en in pairs(StringsEn) do
+                count = count + 1
+                assert.is_true(type(en) == "string" and #en > 0, key .. " has no English text")
+                local ru = StringsRu[key]
+                assert.is_true(type(ru) == "string" and #ru > 0, key .. " is missing from StringsRu.lua")
+            end
+            assert.is_true(count > 100, "read the English strings (" .. count .. ")")
+        end)
+
+        it("have no Russian key that English lacks", function()
+            for key in pairs(StringsRu) do
+                assert.is_string(StringsEn[key], key .. " is in StringsRu.lua but not StringsEn.lua")
             end
         end)
 
-        it("uses the same {params} in both languages", function()
-            for key, entry in pairs(Strings) do
-                assert.same(params(entry.en), params(entry.ru), key)
+        it("list the keys in the same order, so the files read side by side", function()
+            local en = keysInOrder("src/shared/StringsEn.lua")
+            assert.is_true(#en > 100, "found the English keys")
+            assert.same(en, keysInOrder("src/shared/StringsRu.lua"))
+        end)
+
+        it("use the same {params} in both languages", function()
+            for key, en in pairs(StringsEn) do
+                assert.same(params(en), params(StringsRu[key] or ""), key)
             end
         end)
 
-        it("gives English 2 plural forms and Russian 3", function()
-            for key, entry in pairs(Strings) do
-                for lang, count in pairs(PLURAL_FORMS) do
-                    for forms in entry[lang]:gmatch("{[%w_]+|([^{}]*)}") do
+        it("give English 2 plural forms and Russian 3", function()
+            for lang, count in pairs(PLURAL_FORMS) do
+                for key, text in pairs(TEXT[lang]) do
+                    for forms in text:gmatch("{[%w_]+|([^{}]*)}") do
                         local n = select(2, forms:gsub("|", "|")) + 1
                         assert.equals(count, n, ("%s (%s): %s"):format(key, lang, forms))
                     end
@@ -148,10 +176,10 @@ describe("Localization", function()
             end
         end)
 
-        it("only references keys that exist", function()
-            for key, entry in pairs(Strings) do
-                for _, lang in ipairs(Locale.LANGUAGES) do
-                    for _, ref in ipairs(references(entry[lang])) do
+        it("only reference keys that exist", function()
+            for lang, strings in pairs(TEXT) do
+                for key, text in pairs(strings) do
+                    for _, ref in ipairs(references(text)) do
                         assert.is_true(Locale.has(ref), ("%s (%s) references %s"):format(key, lang, ref))
                     end
                 end
@@ -173,10 +201,10 @@ describe("Localization", function()
             return into
         end
 
-        it("formats every template without leaving a placeholder", function()
-            for key, entry in pairs(Strings) do
+        it("format every template without leaving a placeholder", function()
+            for key, en in pairs(StringsEn) do
                 local sample = {}
-                for name in pairs(allParams(entry.en)) do
+                for name in pairs(allParams(en)) do
                     sample[name] = 3
                 end
                 for _, lang in ipairs(Locale.LANGUAGES) do

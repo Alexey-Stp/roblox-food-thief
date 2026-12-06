@@ -54,7 +54,7 @@ describe("MysteryRules", function()
         end)
     end)
 
-    it("is pure rules: requires no other module (its text lives in Strings)", function()
+    it("is pure rules: requires no other module (its text lives in the string tables)", function()
         local file = assert(io.open("src/shared/MysteryRules.lua", "rb"))
         local source = file:read("*a"):gsub("%-%-[^\n]*", "")
         file:close()
