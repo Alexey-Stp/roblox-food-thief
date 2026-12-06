@@ -34,6 +34,7 @@ local Players = game:GetService("Players")
 
 local Shared = game:GetService("ReplicatedStorage"):WaitForChild("Shared")
 local BuildUtil = require(Shared:WaitForChild("BuildUtil"))
+local Locale = require(Shared:WaitForChild("Locale"))
 local ToolUtil = require(script.Parent.ToolUtil)
 
 local LiftUtil = {}
@@ -429,7 +430,7 @@ function LiftUtil.build(parent, opts)
 			Name = "GoPrompt",
 			actionKey = "lift.go_to",
 			objectKey = title,
-			args = { stop = "@" .. stop.label },
+			params = { stop = Locale.ref(stop.label) },
 			Exclusivity = Enum.ProximityPromptExclusivity.AlwaysShow,
 			MaxActivationDistance = size,
 			HoldDuration = 0,
@@ -459,7 +460,7 @@ function LiftUtil.build(parent, opts)
 			Name = "CallPrompt",
 			actionKey = "lift.call",
 			objectKey = stop.label,
-			args = { title = "@" .. title },
+			params = { title = Locale.ref(title) },
 			MaxActivationDistance = 10,
 		})
 		prompt.Triggered:Connect(function()

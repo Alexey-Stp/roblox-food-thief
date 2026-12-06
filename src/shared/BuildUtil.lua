@@ -4,7 +4,7 @@
 -- Lives in ReplicatedStorage/Shared. Server modules require it with
 --   require(game:GetService("ReplicatedStorage"):WaitForChild("Shared"):WaitForChild("BuildUtil"))
 
-local Locale = require(script.Parent.Locale)
+local LocaleStamp = require(script.Parent.LocaleStamp)
 
 local BuildUtil = {}
 
@@ -64,13 +64,13 @@ function BuildUtil.makeDecor(part)
 end
 
 -- Prompt props that are not properties: the text's Strings keys and params
-local PROMPT_TEXT_KEYS = { actionKey = true, objectKey = true, args = true }
+local PROMPT_TEXT_KEYS = { actionKey = true, objectKey = true, params = true }
 
 -- Adds a ProximityPrompt to parent: key E and no line-of-sight check by
 -- default, then props (Name, MaxActivationDistance, HoldDuration, …) applied
 -- on top. Text is given as Strings keys, so each client shows it in its own
--- language: props.actionKey, props.objectKey and props.args (see
--- Locale.stampPrompt). Returns the prompt.
+-- language: props.actionKey, props.objectKey and props.params (see
+-- LocaleStamp.stampPrompt). Returns the prompt.
 function BuildUtil.makePrompt(parent, props)
 	props = props or {}
 	local prompt = Instance.new("ProximityPrompt")
@@ -82,7 +82,7 @@ function BuildUtil.makePrompt(parent, props)
 		end
 	end
 	if props.actionKey or props.objectKey then
-		Locale.stampPrompt(prompt, props.actionKey, props.objectKey, props.args)
+		LocaleStamp.stampPrompt(prompt, props.actionKey, props.objectKey, props.params)
 	end
 	prompt.Parent = parent
 	return prompt
@@ -127,8 +127,8 @@ function BuildUtil.makeSnowCloud(opts)
 end
 
 -- Full-face text label on one face of a part. text is a string, or
--- { key = Strings key, args = params } for text each client shows in its own
--- language (see Locale.stamp).
+-- a text spec { key = Strings key, params = {…} } for text each client shows in its own
+-- language (see LocaleStamp.stamp).
 function BuildUtil.addLabel(part, face, text, textColor, font)
 	local gui = Instance.new("SurfaceGui")
 	gui.Face = face
@@ -136,7 +136,7 @@ function BuildUtil.addLabel(part, face, text, textColor, font)
 	local lbl = Instance.new("TextLabel")
 	lbl.Size = UDim2.new(1, 0, 1, 0)
 	if type(text) == "table" then
-		Locale.stamp(lbl, text.key, text.args)
+		LocaleStamp.stamp(lbl, text.key, text.params)
 	else
 		lbl.Text = text
 	end

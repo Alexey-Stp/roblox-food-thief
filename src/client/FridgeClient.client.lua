@@ -9,7 +9,7 @@
 --
 -- The Store / Upgrade ProximityPrompts themselves are created and handled
 -- entirely on the server by RefrigeratorSystem.lua. Their text is changed
--- here through local keys (Locale.stampKeys), which the Localizer shows in
+-- here through local keys (LocaleStamp.stampKeys), which the Localizer shows in
 -- the player's language.
 
 local Players = game:GetService("Players")
@@ -22,6 +22,7 @@ local localPlayer = Players.LocalPlayer
 
 local Shared = ReplicatedStorage:WaitForChild("Shared")
 local Locale = require(Shared:WaitForChild("Locale"))
+local LocaleStamp = require(Shared:WaitForChild("LocaleStamp"))
 local eventsFolder = Shared:WaitForChild("Events")
 local GiveFood = eventsFolder:WaitForChild("GiveFood")
 local DropFood = eventsFolder:WaitForChild("DropFood")
@@ -204,7 +205,7 @@ local function refreshFridge(fridgePart)
 
 	local storePrompt = fridgePart:FindFirstChild("StorePrompt")
 	if storePrompt then
-		Locale.stampKeys(
+		LocaleStamp.stampKeys(
 			storePrompt,
 			{ ActionKey = "prompt.store_food_bonus", ObjectKey = "prompt.your_fridge_level" },
 			{ level = level, pct = bonusPct }
@@ -215,20 +216,20 @@ local function refreshFridge(fridgePart)
 	if upgradePrompt then
 		upgradePrompt.Enabled = nextCost ~= nil
 		if nextCost then
-			Locale.stampKeys(
+			LocaleStamp.stampKeys(
 				upgradePrompt,
 				{ ActionKey = "prompt.upgrade_fridge_to", ObjectKey = "prompt.your_fridge_level" },
 				{ level = level, next = level + 1, cost = nextCost }
 			)
 		else
-			Locale.stampKeys(upgradePrompt, { ObjectKey = "prompt.your_fridge_level" }, { level = level })
+			LocaleStamp.stampKeys(upgradePrompt, { ObjectKey = "prompt.your_fridge_level" }, { level = level })
 		end
 	end
 
 	local bb = fridgePart:FindFirstChild("FridgeBB")
 	local info = bb and bb:FindFirstChild("Info")
 	if info then
-		Locale.stamp(
+		LocaleStamp.stamp(
 			info,
 			nextCost and "fridge.info" or "fridge.info_max",
 			{ level = level, max = maxLevel, pct = bonusPct, cost = nextCost }

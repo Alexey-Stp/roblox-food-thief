@@ -22,6 +22,7 @@ local CollectionService = game:GetService("CollectionService")
 local Shared = game:GetService("ReplicatedStorage"):WaitForChild("Shared")
 local BuildUtil = require(Shared:WaitForChild("BuildUtil"))
 local Locale = require(Shared:WaitForChild("Locale"))
+local LocaleStamp = require(Shared:WaitForChild("LocaleStamp"))
 local ToolUtil = require(script.Parent.ToolUtil)
 
 local ChristmasDecor = {}
@@ -246,7 +247,7 @@ local function openPresent(player, position)
 	if wantsFood and player.Backpack and ToolUtil.hasRoomForFood(player, Config.MAX_FOOD_CARRIED) then
 		local ft = gifts[math.random(1, #gifts)]
 		ToolUtil.makeFoodTool(ft).Parent = player.Backpack
-		ToolUtil.notify(RemoteEvents, player, "notify.gift_food", { food = "@food." .. ft.name })
+		ToolUtil.notify(RemoteEvents, player, "notify.gift_food", { food = Locale.ref("food." .. ft.name) })
 	else
 		local range = Config.XMAS_GIFT_MONEY
 		local amount = math.random(range[1], range[2])
@@ -325,7 +326,7 @@ local function cardLabel(gui, key, y, height, color, font)
 	lbl.BackgroundTransparency = 1
 	lbl.Position = UDim2.new(0.05, 0, y, 0)
 	lbl.Size = UDim2.new(0.9, 0, height, 0)
-	Locale.stamp(lbl, key)
+	LocaleStamp.stamp(lbl, key)
 	lbl.TextColor3 = color
 	lbl.TextScaled = true
 	lbl.TextWrapped = true

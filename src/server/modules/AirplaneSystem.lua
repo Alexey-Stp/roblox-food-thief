@@ -11,6 +11,7 @@
 local Workspace = game:GetService("Workspace")
 
 local ToolUtil = require(script.Parent.ToolUtil)
+local Locale = require(game:GetService("ReplicatedStorage"):WaitForChild("Shared"):WaitForChild("Locale"))
 
 local AirplaneSystem = {}
 
@@ -35,7 +36,7 @@ local function dropFood(planePos)
 		name = ft.name .. "_AirDrop",
 		actionKey = "prompt.collect",
 		objectKey = "prompt.air_drop",
-		args = { food = "@food." .. ft.name },
+		params = { food = Locale.ref("food." .. ft.name) },
 		lifetime = Config.AIRPLANE_FOOD_DESPAWN,
 		maxCarried = Config.MAX_FOOD_CARRIED,
 		remoteEvents = RemoteEvents,

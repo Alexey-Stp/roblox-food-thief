@@ -31,6 +31,7 @@ local Players = game:GetService("Players")
 local Shared = game:GetService("ReplicatedStorage"):WaitForChild("Shared")
 local MysteryRules = require(Shared:WaitForChild("MysteryRules"))
 local Locale = require(Shared:WaitForChild("Locale"))
+local LocaleStamp = require(Shared:WaitForChild("LocaleStamp"))
 local ToolUtil = require(script.Parent.ToolUtil)
 local MysteryModels = require(script.Parent.MysteryModels)
 
@@ -69,7 +70,7 @@ end
 -- Params for a template with {sleeps}: "18 sleeps" / "18 ночей"
 local function sleepsParams()
 	return {
-		sleeps = "@mystery.sleeps",
+		sleeps = Locale.ref("mystery.sleeps"),
 		n = MysteryRules.sleepsUntil(os.time(), Config.MYSTERY_FINALE_AT, Config.MYSTERY_UTC_OFFSET_HOURS),
 	}
 end
@@ -391,7 +392,7 @@ function ChristmasMystery.refreshSign()
 		key, params = "story.MYSTERY.sign.counting", sleepsParams()
 	end
 	if refs and refs.signLabel then
-		Locale.stamp(refs.signLabel, key, params)
+		LocaleStamp.stamp(refs.signLabel, key, params)
 	end
 	return Locale.t(Locale.DEFAULT, key, params)
 end

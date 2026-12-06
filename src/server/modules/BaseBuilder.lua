@@ -8,6 +8,7 @@ local CollectionService = game:GetService("CollectionService")
 
 local ToolUtil = require(script.Parent.ToolUtil)
 local Locale = require(game:GetService("ReplicatedStorage"):WaitForChild("Shared"):WaitForChild("Locale"))
+local LocaleStamp = require(game:GetService("ReplicatedStorage"):WaitForChild("Shared"):WaitForChild("LocaleStamp"))
 
 local BaseBuilder = {}
 
@@ -44,16 +45,16 @@ end
 -- Shared helpers
 -- -------------------------------------------------------------------------
 
--- key / args: the label's Strings key and params (each client shows it in its
--- own language, see Locale.stamp)
-local function addSurfaceLabel(parent, face, key, textColor, args)
+-- key, params: the label's Strings key and its params (each client shows it in its
+-- own language, see LocaleStamp.stamp)
+local function addSurfaceLabel(parent, face, key, textColor, params)
 	local gui = Instance.new("SurfaceGui")
 	gui.Face = face
 	gui.Parent = parent
 
 	local label = Instance.new("TextLabel")
 	label.Size = UDim2.new(1, 0, 1, 0)
-	Locale.stamp(label, key, args)
+	LocaleStamp.stamp(label, key, params)
 	label.TextColor3 = textColor or Color3.new(0, 0, 0)
 	label.BackgroundTransparency = 1
 	label.TextScaled = true
@@ -119,7 +120,7 @@ local function buildSellStand(baseModel, basePosition)
 	addSurfaceLabel(stall, Enum.NormalId.Front, "label.sell_stand", Color3.new(0, 0, 0))
 
 	local prompt = Instance.new("ProximityPrompt")
-	Locale.stampPrompt(prompt, "prompt.sell_all", "prompt.market_stall")
+	LocaleStamp.stampPrompt(prompt, "prompt.sell_all", "prompt.market_stall")
 	prompt.KeyboardKeyCode = Enum.KeyCode.E
 	prompt.RequiresLineOfSight = false
 	prompt.MaxActivationDistance = 10
@@ -177,7 +178,7 @@ local function buildShop(baseModel, basePosition)
 		addSurfaceLabel(signPart, Enum.NormalId.Front, keys.label, Color3.new(0, 1, 0), { cost = cost })
 
 		local prompt = Instance.new("ProximityPrompt")
-		Locale.stampPrompt(prompt, keys.prompt, nil)
+		LocaleStamp.stampPrompt(prompt, keys.prompt, nil)
 		prompt.KeyboardKeyCode = Enum.KeyCode.E
 		prompt.RequiresLineOfSight = false
 		prompt.MaxActivationDistance = 8
@@ -264,7 +265,7 @@ local function buildWorldLeaderboard(baseModel, basePosition)
 				table.insert(rows, "\n" .. i .. ". " .. p.Name .. "  $" .. val)
 			end
 
-			Locale.stamp(label, "label.richest", { rows = table.concat(rows) })
+			LocaleStamp.stamp(label, "label.richest", { rows = table.concat(rows) })
 			task.wait(5)
 		end
 	end)
@@ -352,7 +353,7 @@ local function buildPrizeBox(baseModel, basePosition)
 	boxLight.Parent = box
 
 	local prompt = Instance.new("ProximityPrompt")
-	Locale.stampPrompt(prompt, "prompt.open_prize_box", "prompt.prize_box")
+	LocaleStamp.stampPrompt(prompt, "prompt.open_prize_box", "prompt.prize_box")
 	prompt.KeyboardKeyCode = Enum.KeyCode.E
 	prompt.RequiresLineOfSight = false
 	prompt.MaxActivationDistance = 8
@@ -517,7 +518,7 @@ function BaseBuilder.build()
 	local signLabel = addSurfaceLabel(machineSign, Enum.NormalId.Front, "label.multiplier", Color3.new(0, 1, 0))
 
 	local craftPrompt = Instance.new("ProximityPrompt")
-	Locale.stampPrompt(craftPrompt, "prompt.use_multiplier", "prompt.multiplier")
+	LocaleStamp.stampPrompt(craftPrompt, "prompt.use_multiplier", "prompt.multiplier")
 	craftPrompt.KeyboardKeyCode = Enum.KeyCode.E
 	craftPrompt.RequiresLineOfSight = false
 	craftPrompt.MaxActivationDistance = 10
@@ -532,7 +533,7 @@ function BaseBuilder.build()
 		indicator.BrickColor = busy and BrickColor.new("Bright yellow") or BrickColor.new("Lime green")
 		indicatorLight.Color = busy and Color3.new(1, 1, 0) or Color3.new(0, 1, 0)
 		chamber.Transparency = busy and 0.1 or 0.3
-		Locale.stamp(signLabel, busy and "label.multiplier_busy" or "label.multiplier")
+		LocaleStamp.stamp(signLabel, busy and "label.multiplier_busy" or "label.multiplier")
 	end
 
 	local function collect(player, job)
@@ -596,7 +597,7 @@ function BaseBuilder.build()
 			RemoteEvents,
 			player,
 			"notify.multiplier_inserted",
-			{ food = "@food." .. foodType.name, seconds = Config.MULTIPLIER_TIME }
+			{ food = Locale.ref("food." .. foodType.name), seconds = Config.MULTIPLIER_TIME }
 		)
 		refreshMachineVisuals()
 	end)

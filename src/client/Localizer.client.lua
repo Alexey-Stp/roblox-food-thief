@@ -1,21 +1,22 @@
 -- Localizer.client.lua
 -- Shows shared world text in this player's language. The server stamps
--- prompts, labels, tools and NPC name tags with Strings keys (Locale.stamp:
+-- prompts, labels, tools and NPC name tags with Strings keys (LocaleStamp.stamp:
 -- TextKey / TipKey / ActionKey / ObjectKey attributes, Arg_<name> params and
 -- the "Localized" tag) and writes the English text. This script is the only
 -- client writer of that text: it rewrites every tagged instance with
--- Locale.render when the instance appears, when its keys or text change (the
+-- LocaleStamp.render when the instance appears, when its keys or text change (the
 -- server re-stamped it, or a local script changed its keys) and when the
 -- player's Language attribute changes.
 --
 -- Scripts that relabel stamped text locally (LetterUI, FridgeClient) change
--- the keys with Locale.stampKeys, never the text.
+-- the keys with LocaleStamp.stampKeys, never the text.
 
 local CollectionService = game:GetService("CollectionService")
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
 local Locale = require(ReplicatedStorage:WaitForChild("Shared"):WaitForChild("Locale"))
+local LocaleStamp = require(ReplicatedStorage:WaitForChild("Shared"):WaitForChild("LocaleStamp"))
 
 local player = Players.LocalPlayer
 
@@ -26,10 +27,10 @@ local fonts = setmetatable({}, { __mode = "k" })
 
 local function render(instance)
 	local lang = Locale.of(player)
-	Locale.render(instance, lang)
+	LocaleStamp.render(instance, lang)
 	local font = fonts[instance]
 	if font then
-		local wanted = Locale.font(lang, font)
+		local wanted = LocaleStamp.font(lang, font)
 		if instance.Font ~= wanted then
 			instance.Font = wanted
 		end
@@ -68,7 +69,7 @@ local function watch(instance)
 		end)
 	)
 	-- The server re-stamping writes English text: show it in this language again
-	for _, byClass in pairs(Locale.TEXT_ATTRIBUTES) do
+	for _, byClass in pairs(LocaleStamp.TEXT_ATTRIBUTES) do
 		local property = byClass[instance.ClassName]
 		if property then
 			table.insert(
@@ -88,9 +89,9 @@ local function watch(instance)
 	render(instance)
 end
 
-CollectionService:GetInstanceAddedSignal(Locale.TAG):Connect(watch)
-CollectionService:GetInstanceRemovedSignal(Locale.TAG):Connect(unwatch)
-for _, instance in ipairs(CollectionService:GetTagged(Locale.TAG)) do
+CollectionService:GetInstanceAddedSignal(LocaleStamp.TAG):Connect(watch)
+CollectionService:GetInstanceRemovedSignal(LocaleStamp.TAG):Connect(unwatch)
+for _, instance in ipairs(CollectionService:GetTagged(LocaleStamp.TAG)) do
 	watch(instance)
 end
 

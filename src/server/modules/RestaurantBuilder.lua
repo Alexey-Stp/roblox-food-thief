@@ -6,7 +6,7 @@
 local ToolUtil = require(script.Parent.ToolUtil)
 local Shared = game:GetService("ReplicatedStorage"):WaitForChild("Shared")
 local BuildUtil = require(Shared:WaitForChild("BuildUtil"))
-local Locale = require(Shared:WaitForChild("Locale"))
+local LocaleStamp = require(Shared:WaitForChild("LocaleStamp"))
 
 local RestaurantBuilder = {}
 
@@ -29,14 +29,14 @@ local TABLE_COLORS = {
 -- -------------------------------------------------------------------------
 -- SurfaceGui label helper  (declared early so later helpers can use it)
 -- -------------------------------------------------------------------------
--- key: a Strings key (each client shows its language), args: its params
-local function addLabel(part, face, key, textColor, args)
+-- key: a Strings key (each client shows its language), params: its params
+local function addLabel(part, face, key, textColor, params)
 	local gui = Instance.new("SurfaceGui")
 	gui.Face = face
 	gui.Parent = part
 	local lbl = Instance.new("TextLabel")
 	lbl.Size = UDim2.new(1, 0, 1, 0)
-	Locale.stamp(lbl, key, args)
+	LocaleStamp.stamp(lbl, key, params)
 	lbl.TextColor3 = textColor or Color3.new(1, 1, 1)
 	lbl.BackgroundTransparency = 1
 	lbl.TextScaled = true
@@ -120,7 +120,7 @@ local function buildLightSwitch(parent, Config)
 	lbl.Parent = gui
 
 	local prompt = Instance.new("ProximityPrompt")
-	Locale.stampPrompt(prompt, "prompt.lights_off", "prompt.light_switch")
+	LocaleStamp.stampPrompt(prompt, "prompt.lights_off", "prompt.light_switch")
 	prompt.KeyboardKeyCode = Enum.KeyCode.E
 	prompt.MaxActivationDistance = 8
 	prompt.Parent = switch
@@ -132,7 +132,7 @@ local function buildLightSwitch(parent, Config)
 			light.Enabled = lightsOn
 		end
 		switch.BrickColor = lightsOn and BrickColor.new("Bright green") or BrickColor.new("Dark grey")
-		Locale.stampPrompt(prompt, lightsOn and "prompt.lights_off" or "prompt.lights_on", "prompt.light_switch")
+		LocaleStamp.stampPrompt(prompt, lightsOn and "prompt.lights_off" or "prompt.lights_on", "prompt.light_switch")
 	end)
 end
 
@@ -368,7 +368,7 @@ local function createHotelDoor(position, rotation, parent, doorName, debounceTim
 	door.Parent = parent
 
 	local prompt = Instance.new("ProximityPrompt")
-	Locale.stampPrompt(prompt, "prompt.open_door", "prompt.hotel_door")
+	LocaleStamp.stampPrompt(prompt, "prompt.open_door", "prompt.hotel_door")
 	prompt.KeyboardKeyCode = Enum.KeyCode.E
 	prompt.MaxActivationDistance = 15
 	prompt.Parent = door
@@ -389,7 +389,7 @@ local function createHotelDoor(position, rotation, parent, doorName, debounceTim
 		doorOpen = not doorOpen
 		door.CanCollide = not doorOpen
 		door.Transparency = doorOpen and 0.7 or 0
-		Locale.stampPrompt(prompt, doorOpen and "prompt.close_door" or "prompt.open_door", "prompt.hotel_door")
+		LocaleStamp.stampPrompt(prompt, doorOpen and "prompt.close_door" or "prompt.open_door", "prompt.hotel_door")
 	end)
 
 	return door
@@ -411,7 +411,7 @@ local function createFloorDoor(position, rotation, parent, doorName, debounceTim
 	addLabel(door, Enum.NormalId.Front, "label.lift", Color3.new(1, 1, 0))
 
 	local prompt = Instance.new("ProximityPrompt")
-	Locale.stampPrompt(prompt, "prompt.open_lift_door")
+	LocaleStamp.stampPrompt(prompt, "prompt.open_lift_door")
 	prompt.KeyboardKeyCode = Enum.KeyCode.E
 	prompt.MaxActivationDistance = 12
 	prompt.Parent = door
@@ -432,7 +432,7 @@ local function createFloorDoor(position, rotation, parent, doorName, debounceTim
 		doorOpen = not doorOpen
 		door.CanCollide = not doorOpen
 		door.Transparency = doorOpen and 0.7 or 0
-		Locale.stampPrompt(prompt, doorOpen and "prompt.close_lift_door" or "prompt.open_lift_door")
+		LocaleStamp.stampPrompt(prompt, doorOpen and "prompt.close_lift_door" or "prompt.open_lift_door")
 	end)
 
 	return door
@@ -565,7 +565,7 @@ local function buildLift(parent, Config, side)
 	end)
 
 	local prompt = Instance.new("ProximityPrompt")
-	Locale.stampPrompt(prompt, "prompt.ride_up", "prompt.hotel_lift", { n = lowFloor + 1 })
+	LocaleStamp.stampPrompt(prompt, "prompt.ride_up", "prompt.hotel_lift", { n = lowFloor + 1 })
 	prompt.KeyboardKeyCode = Enum.KeyCode.E
 	prompt.MaxActivationDistance = 10
 	prompt.Parent = platform
@@ -592,9 +592,9 @@ local function buildLift(parent, Config, side)
 			isAtBottom = targetIsBottom
 			isMoving = false
 			if isAtBottom then
-				Locale.stampPrompt(prompt, "prompt.ride_up", "prompt.hotel_lift", { n = lowFloor + 1 })
+				LocaleStamp.stampPrompt(prompt, "prompt.ride_up", "prompt.hotel_lift", { n = lowFloor + 1 })
 			else
-				Locale.stampPrompt(prompt, "prompt.ride_down", "prompt.hotel_lift", { n = lowFloor })
+				LocaleStamp.stampPrompt(prompt, "prompt.ride_down", "prompt.hotel_lift", { n = lowFloor })
 			end
 		end)
 	end
@@ -610,8 +610,8 @@ local function buildLift(parent, Config, side)
 	local floorYs = { yLow, yHigh }
 	-- The bottom button calls the lift down to go up, the top one the reverse
 	local callLabels = {
-		{ key = "label.call_up", args = { n = lowFloor + 1 } },
-		{ key = "label.call_down", args = { n = lowFloor } },
+		{ key = "label.call_up", params = { n = lowFloor + 1 } },
+		{ key = "label.call_down", params = { n = lowFloor } },
 	}
 
 	for fi, floorY in ipairs(floorYs) do
@@ -628,10 +628,10 @@ local function buildLift(parent, Config, side)
 		btn.Material = Enum.Material.Neon
 		btn.CanCollide = false
 		btn.Parent = parent
-		addLabel(btn, Enum.NormalId.Front, callLabels[fi].key, Color3.new(0, 0, 0), callLabels[fi].args)
+		addLabel(btn, Enum.NormalId.Front, callLabels[fi].key, Color3.new(0, 0, 0), callLabels[fi].params)
 
 		local callPrompt = Instance.new("ProximityPrompt")
-		Locale.stampPrompt(callPrompt, "prompt.call_lift", "prompt.elevator")
+		LocaleStamp.stampPrompt(callPrompt, "prompt.call_lift", "prompt.elevator")
 		callPrompt.MaxActivationDistance = 12
 		callPrompt.Parent = btn
 

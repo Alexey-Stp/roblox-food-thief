@@ -25,7 +25,7 @@ local Players = game:GetService("Players")
 local Lighting = game:GetService("Lighting")
 
 local ToolUtil = require(script.Parent.ToolUtil)
-local Locale = require(game:GetService("ReplicatedStorage"):WaitForChild("Shared"):WaitForChild("Locale"))
+local LocaleStamp = require(game:GetService("ReplicatedStorage"):WaitForChild("Shared"):WaitForChild("LocaleStamp"))
 local LiftUtil = require(script.Parent.LiftUtil)
 
 local FlyingCarpet = {}
@@ -79,7 +79,7 @@ end
 local function buildCarpetTool(isNightCarpet)
 	local tool = Instance.new("Tool")
 	tool.RequiresHandle = true
-	Locale.stampKeys(tool, {
+	LocaleStamp.stampKeys(tool, {
 		TextKey = "tool.carpet",
 		TipKey = isNightCarpet and "tool.carpet_night_tip" or "tool.carpet_tip",
 	})
@@ -169,7 +169,7 @@ spawnWorldCarpet = function()
 	light.Parent = part
 
 	local pp = Instance.new("ProximityPrompt")
-	Locale.stampPrompt(pp, "prompt.grab_carpet", "prompt.flying_carpet")
+	LocaleStamp.stampPrompt(pp, "prompt.grab_carpet", "prompt.flying_carpet")
 	pp.KeyboardKeyCode = Enum.KeyCode.E
 	pp.RequiresLineOfSight = false
 	pp.MaxActivationDistance = 8

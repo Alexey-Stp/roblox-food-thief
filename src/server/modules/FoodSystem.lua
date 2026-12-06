@@ -3,7 +3,7 @@
 -- Fires RemoteEvents to the client for visual effects.
 
 local ToolUtil = require(script.Parent.ToolUtil)
-local Locale = require(game:GetService("ReplicatedStorage"):WaitForChild("Shared"):WaitForChild("Locale"))
+local LocaleStamp = require(game:GetService("ReplicatedStorage"):WaitForChild("Shared"):WaitForChild("LocaleStamp"))
 
 local FoodSystem = {}
 
@@ -40,7 +40,7 @@ local function createFood(foodType, position)
 
 	-- E key proximity prompt for stealing
 	local prompt = Instance.new("ProximityPrompt")
-	Locale.stampPrompt(prompt, "prompt.take_food", "food." .. foodType.name)
+	LocaleStamp.stampPrompt(prompt, "prompt.take_food", "food." .. foodType.name)
 	prompt.KeyboardKeyCode = Enum.KeyCode.E
 	prompt.RequiresLineOfSight = false
 	prompt.MaxActivationDistance = 8

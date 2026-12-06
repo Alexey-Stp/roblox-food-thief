@@ -342,7 +342,7 @@ function QuestSystem.attachLetter(letterId, part)
 		Name = "LetterPrompt",
 		actionKey = "prompt.read_letter",
 		objectKey = "prompt.letter_for",
-		args = { n = info.number },
+		params = { n = info.number },
 		HoldDuration = 0.3,
 		MaxActivationDistance = 10,
 	})

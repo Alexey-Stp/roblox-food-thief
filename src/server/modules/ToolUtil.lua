@@ -8,6 +8,7 @@
 -- by "is not a bat / carpet" — weapons and future tools would be misread.
 
 local Locale = require(game:GetService("ReplicatedStorage"):WaitForChild("Shared"):WaitForChild("Locale"))
+local LocaleStamp = require(game:GetService("ReplicatedStorage"):WaitForChild("Shared"):WaitForChild("LocaleStamp"))
 
 local ToolUtil = {}
 
@@ -182,7 +183,7 @@ function ToolUtil.makeFoodTool(foodType, opts)
 	tool.RequiresHandle = true
 	-- The English name on the server; each client shows it in its own language.
 	-- Code identifies food by the handle's FoodId, never by this name
-	Locale.stamp(tool, "food." .. foodType.name)
+	LocaleStamp.stamp(tool, "food." .. foodType.name)
 
 	local handle = Instance.new("Part")
 	handle.Name = "Handle"
@@ -232,8 +233,8 @@ end
 -- Spawns an unanchored, server-owned food Part with a pickup prompt. The first
 -- player with room receives ToolUtil.makeFoodTool(foodType, toolOpts); a
 -- player at the carry limit is told so and the food stays.
--- opts: foodType, position, name, actionKey, objectKey, args (the prompt's
---       Strings keys and params, see Locale.stampPrompt), lifetime (seconds),
+-- opts: foodType, position, name, actionKey, objectKey, params (the prompt's
+--       Strings keys and params, see LocaleStamp.stampPrompt), lifetime (seconds),
 --       maxCarried, size (default foodType.size), toolOpts, remoteEvents
 function ToolUtil.spawnFoodPickup(opts)
 	local foodType = opts.foodType
@@ -251,7 +252,7 @@ function ToolUtil.spawnFoodPickup(opts)
 	ToolUtil.claimNetworkOwnership(part)
 
 	local pp = Instance.new("ProximityPrompt")
-	Locale.stampPrompt(pp, opts.actionKey, opts.objectKey, opts.args)
+	LocaleStamp.stampPrompt(pp, opts.actionKey, opts.objectKey, opts.params)
 	pp.KeyboardKeyCode = Enum.KeyCode.E
 	pp.RequiresLineOfSight = false
 	pp.MaxActivationDistance = 8

@@ -13,7 +13,7 @@ local CollectionService = game:GetService("CollectionService")
 
 local Shared = game:GetService("ReplicatedStorage"):WaitForChild("Shared")
 local BuildUtil = require(Shared:WaitForChild("BuildUtil"))
-local Locale = require(Shared:WaitForChild("Locale"))
+local LocaleStamp = require(Shared:WaitForChild("LocaleStamp"))
 local NpcUtil = require(script.Parent.NpcUtil)
 
 local MysteryModels = {}
@@ -288,7 +288,7 @@ function MysteryModels.buildPresent(parent, spot)
 	local label = Instance.new("TextLabel")
 	label.Size = UDim2.new(1, 0, 1, 0)
 	label.BackgroundTransparency = 1
-	Locale.stamp(label, "label.present_tag")
+	LocaleStamp.stamp(label, "label.present_tag")
 	label.TextColor3 = Color3.fromRGB(255, 245, 220)
 	label.TextStrokeTransparency = 0.4
 	label.TextScaled = true

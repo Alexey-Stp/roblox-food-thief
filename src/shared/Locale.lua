@@ -23,13 +23,8 @@
 -- A player's language is the "Language" Player attribute (published by
 -- GameSystems), else a guess from their Roblox locale, else English.
 --
--- Shared world text (prompt text, signs, tool names, NPC name tags) is the same
--- for everyone on the server, so it is stamped instead of translated: stamp()
--- writes the English text plus the key attributes, one Arg_<name> attribute per
--- param and the "Localized" tag, and Localizer.client re-renders it locally in
--- the player's language.
-
-local CollectionService = game:GetService("CollectionService")
+-- Locale is pure text and runs anywhere. Shared world text (prompts, signs,
+-- tool names, NPC name tags) is stamped on instances by LocaleStamp.
 
 local Strings = require(script.Parent.Strings)
 local StoryContent = require(script.Parent.StoryContent)
@@ -41,18 +36,6 @@ Locale.LANGUAGES = { "en", "ru" }
 Locale.DEFAULT = "en"
 -- Player attribute holding the player's language ("en" / "ru")
 Locale.ATTRIBUTE = "Language"
--- CollectionService tag on every instance whose text Localizer.client renders
-Locale.TAG = "Localized"
--- Attribute name prefix for a stamped param
-Locale.ARG_PREFIX = "Arg_"
-
--- Which property each key attribute drives, by class
-Locale.TEXT_ATTRIBUTES = {
-	TextKey = { TextLabel = "Text", TextButton = "Text", Tool = "Name", Humanoid = "DisplayName" },
-	TipKey = { Tool = "ToolTip" },
-	ActionKey = { ProximityPrompt = "ActionText" },
-	ObjectKey = { ProximityPrompt = "ObjectText" },
-}
 
 local SUPPORTED = { en = true, ru = true }
 local OVERLAYS = { ru = StoryContentRu }
@@ -307,120 +290,6 @@ end
 -- Makes a param value that resolves a key in the reader's language
 function Locale.ref(key)
 	return "@" .. key
-end
-
--- -------------------------------------------------------------------------
--- Stamps: shared world text, translated by each client
--- -------------------------------------------------------------------------
-
--- The params stored on an instance as Arg_<name> attributes
-function Locale.argsOf(instance)
-	local args = {}
-	local prefixLength = #Locale.ARG_PREFIX
-	for name, value in pairs(instance:GetAttributes()) do
-		if string.sub(name, 1, prefixLength) == Locale.ARG_PREFIX then
-			args[string.sub(name, prefixLength + 1)] = value
-		end
-	end
-	return args
-end
-
-local function setArgs(instance, params)
-	for name in pairs(instance:GetAttributes()) do
-		if string.sub(name, 1, #Locale.ARG_PREFIX) == Locale.ARG_PREFIX then
-			instance:SetAttribute(name, nil)
-		end
-	end
-	for name, value in pairs(params or {}) do
-		instance:SetAttribute(Locale.ARG_PREFIX .. name, value)
-	end
-end
-
--- keys = { TextKey = "…", TipKey = "…", ActionKey = "…", ObjectKey = "…" }
--- (any subset). Writes each key's English text into the property it drives,
--- stores the keys and params, and tags the instance. Returns the instance.
-function Locale.stampKeys(instance, keys, params)
-	setArgs(instance, params)
-	for attribute, key in pairs(keys) do
-		local property = Locale.TEXT_ATTRIBUTES[attribute] and Locale.TEXT_ATTRIBUTES[attribute][instance.ClassName]
-		if property then
-			instance:SetAttribute(attribute, key)
-			instance[property] = translate(Locale.DEFAULT, key, params, 0)
-		end
-	end
-	if not CollectionService:HasTag(instance, Locale.TAG) then
-		CollectionService:AddTag(instance, Locale.TAG)
-	end
-	return instance
-end
-
--- A label's Text, a tool's Name or a Humanoid's DisplayName
-function Locale.stamp(instance, key, params)
-	return Locale.stampKeys(instance, { TextKey = key }, params)
-end
-
--- A ProximityPrompt's ActionText and (when objectKey is given) ObjectText
-function Locale.stampPrompt(prompt, actionKey, objectKey, params)
-	return Locale.stampKeys(prompt, { ActionKey = actionKey, ObjectKey = objectKey }, params)
-end
-
--- Takes the keys, params and tag off an instance; its text stays as it is
-function Locale.unstamp(instance)
-	setArgs(instance, nil)
-	for attribute in pairs(Locale.TEXT_ATTRIBUTES) do
-		if instance:GetAttribute(attribute) ~= nil then
-			instance:SetAttribute(attribute, nil)
-		end
-	end
-	if CollectionService:HasTag(instance, Locale.TAG) then
-		CollectionService:RemoveTag(instance, Locale.TAG)
-	end
-	return instance
-end
-
--- For client UI: spec = { key = "…", args = {…} } stamps the label (the
--- Localizer keeps it in the player's language); a plain string is shown as
--- it is, with any earlier stamp removed.
-function Locale.show(instance, spec)
-	if type(spec) == "table" then
-		return Locale.stamp(instance, spec.key, spec.args)
-	end
-	Locale.unstamp(instance)
-	instance.Text = spec or ""
-	return instance
-end
-
--- Rewrites every stamped property of an instance in lang. Writes only when the
--- text differs, so a property-changed listener doesn't loop.
-function Locale.render(instance, lang)
-	local args = nil
-	for attribute, byClass in pairs(Locale.TEXT_ATTRIBUTES) do
-		local property = byClass[instance.ClassName]
-		local key = property and instance:GetAttribute(attribute)
-		if key then
-			args = args or Locale.argsOf(instance)
-			local text = translate(lang, key, args, 0)
-			if instance[property] ~= text then
-				instance[property] = text
-			end
-		end
-	end
-end
-
--- -------------------------------------------------------------------------
--- Fonts
--- -------------------------------------------------------------------------
-
--- FredokaOne and Kalam have no Cyrillic letters: swap them in Russian
-function Locale.font(lang, font)
-	if lang == "ru" then
-		if font == Enum.Font.FredokaOne then
-			return Enum.Font.GothamBlack
-		elseif font == Enum.Font.Kalam then
-			return Enum.Font.Gotham
-		end
-	end
-	return font
 end
 
 return Locale

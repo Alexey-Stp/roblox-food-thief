@@ -8,6 +8,7 @@
 -- Only tools tagged IsFood can be given or dropped.
 
 local ToolUtil = require(script.Parent.ToolUtil)
+local Locale = require(game:GetService("ReplicatedStorage"):WaitForChild("Shared"):WaitForChild("Locale"))
 
 local FoodInventory = {}
 
@@ -60,7 +61,7 @@ function FoodInventory.init(remoteEvents, config)
 			RemoteEvents,
 			targetPlayer,
 			"notify.gift_received",
-			{ name = sender.Name, food = "@food." .. (data and data.id or foodTool.Name) }
+			{ name = sender.Name, food = Locale.ref("food." .. (data and data.id or foodTool.Name)) }
 		)
 	end)
 

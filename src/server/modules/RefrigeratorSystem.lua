@@ -22,6 +22,7 @@ local CollectionService = game:GetService("CollectionService")
 
 local ToolUtil = require(script.Parent.ToolUtil)
 local Locale = require(game:GetService("ReplicatedStorage"):WaitForChild("Shared"):WaitForChild("Locale"))
+local LocaleStamp = require(game:GetService("ReplicatedStorage"):WaitForChild("Shared"):WaitForChild("LocaleStamp"))
 
 local RefrigeratorSystem = {}
 
@@ -126,7 +127,7 @@ end
 local function makePrompt(parent, name, actionKey, keyCode, holdDuration)
 	local pp = Instance.new("ProximityPrompt")
 	pp.Name = name
-	Locale.stampPrompt(pp, actionKey, "prompt.your_fridge")
+	LocaleStamp.stampPrompt(pp, actionKey, "prompt.your_fridge")
 	pp.KeyboardKeyCode = keyCode
 	pp.HoldDuration = holdDuration
 	pp.RequiresLineOfSight = false
@@ -151,7 +152,7 @@ local function buildBillboard(fridgePart)
 	lbl.TextScaled = true
 	lbl.Font = Enum.Font.SourceSansBold
 	-- Restamped per player by FridgeClient
-	Locale.stamp(lbl, "fridge.info_default")
+	LocaleStamp.stamp(lbl, "fridge.info_default")
 	lbl.Parent = bb
 end
 

@@ -33,6 +33,7 @@ local CollectionService = game:GetService("CollectionService")
 local Shared = game:GetService("ReplicatedStorage"):WaitForChild("Shared")
 local BuildUtil = require(Shared:WaitForChild("BuildUtil"))
 local Locale = require(Shared:WaitForChild("Locale"))
+local LocaleStamp = require(Shared:WaitForChild("LocaleStamp"))
 local ToolUtil = require(script.Parent.ToolUtil)
 local LiftUtil = require(script.Parent.LiftUtil)
 local NpcUtil = require(script.Parent.NpcUtil)
@@ -534,7 +535,7 @@ local function buildHealingFood(parent, def)
 		Name = "EatPrompt",
 		actionKey = "prompt.eat",
 		objectKey = "prompt.healing_food",
-		args = { food = "@food." .. def.name, hp = def.heal },
+		params = { food = Locale.ref("food." .. def.name), hp = def.heal },
 		MaxActivationDistance = 7,
 	})
 
@@ -665,7 +666,7 @@ local function buildKeeper(parent, feet)
 	label.TextScaled = true
 	label.TextColor3 = GOLD
 	label.TextStrokeTransparency = 0.3
-	Locale.stamp(label, "label.keeper")
+	LocaleStamp.stamp(label, "label.keeper")
 	label.Parent = tag
 
 	local talk = BuildUtil.makePrompt(head, {

@@ -97,6 +97,22 @@ describe("Localization", function()
             assert.same({}, missing)
         end)
 
+        -- "@" .. key and = "@key" outside Locale.lua, which defines ref
+        it("builds @ references with Locale.ref, never by hand", function()
+            local found = {}
+            for _, path in ipairs(sourceFiles()) do
+                if path ~= "src/shared/Locale.lua" then
+                    local text = readFile(path)
+                    for _, pattern in ipairs({ '("@[^"\n]*"%s*%.%.)', '(=%s*"@[^"\n]*")' }) do
+                        for site in text:gmatch(pattern) do
+                            table.insert(found, path .. ": " .. site)
+                        end
+                    end
+                end
+            end
+            assert.same({}, found)
+        end)
+
         it("finds a missing key (the scan itself works)", function()
             local keys = keyLiterals('notify(player, "notify.no_such_key") x("food.") y("story.MYSTERY.clues.")')
             assert.same({ "notify.no_such_key" }, keys)

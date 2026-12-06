@@ -6,6 +6,7 @@ local Players = game:GetService("Players")
 
 local ToolUtil = require(script.Parent.ToolUtil)
 local Locale = require(game:GetService("ReplicatedStorage"):WaitForChild("Shared"):WaitForChild("Locale"))
+local LocaleStamp = require(game:GetService("ReplicatedStorage"):WaitForChild("Shared"):WaitForChild("LocaleStamp"))
 local NpcUtil = require(script.Parent.NpcUtil)
 local SkinUtil = require(script.Parent.SkinUtil)
 
@@ -704,7 +705,7 @@ local function payHelpers(Config, model, kindName, kind, opts)
 			RemoteEvents,
 			player,
 			"notify.creature_defeated",
-			{ money = reward.money, creature = "@creature." .. kindName }
+			{ money = reward.money, creature = Locale.ref("creature." .. kindName) }
 		)
 		ToolUtil.questEvent(RemoteEvents, player, "defeated", opts and opts.questId or kindName)
 	end
@@ -731,7 +732,7 @@ function EnemyAI.spawn(creatureName, startPosition, Config, levelOrKind, opts)
 	-- Its name tag in each player's language (npc.<name without its number>)
 	local nameKey = "npc." .. string.gsub(creatureName, "%d+$", "")
 	if Locale.has(nameKey) then
-		Locale.stamp(humanoid, nameKey)
+		LocaleStamp.stamp(humanoid, nameKey)
 	end
 
 	-- Health bar over the Head part, for every player within 60 studs

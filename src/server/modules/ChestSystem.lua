@@ -13,7 +13,7 @@ local Players = game:GetService("Players")
 local TweenService = game:GetService("TweenService")
 
 local ToolUtil = require(script.Parent.ToolUtil)
-local Locale = require(game:GetService("ReplicatedStorage"):WaitForChild("Shared"):WaitForChild("Locale"))
+local LocaleStamp = require(game:GetService("ReplicatedStorage"):WaitForChild("Shared"):WaitForChild("LocaleStamp"))
 local NpcUtil = require(script.Parent.NpcUtil)
 
 local ChestSystem = {}
@@ -66,7 +66,7 @@ local function buildPistol()
 	tool.RequiresHandle = true
 	-- The id the client sends when firing: the Name is translated on each client
 	tool:SetAttribute("WeaponId", "Pistol")
-	Locale.stampKeys(tool, { TextKey = "tool.pistol", TipKey = "tool.pistol_tip" })
+	LocaleStamp.stampKeys(tool, { TextKey = "tool.pistol", TipKey = "tool.pistol_tip" })
 
 	local handle = Instance.new("Part")
 	handle.Name = "Handle"
@@ -96,7 +96,7 @@ local function buildRifle()
 	local tool = Instance.new("Tool")
 	tool.RequiresHandle = true
 	tool:SetAttribute("WeaponId", "Rifle")
-	Locale.stampKeys(tool, { TextKey = "tool.rifle", TipKey = "tool.rifle_tip" })
+	LocaleStamp.stampKeys(tool, { TextKey = "tool.rifle", TipKey = "tool.rifle_tip" })
 
 	local handle = Instance.new("Part")
 	handle.Name = "Handle"
@@ -214,7 +214,7 @@ local function buildChest(pos)
 
 	-- ProximityPrompt
 	local pp = Instance.new("ProximityPrompt")
-	Locale.stampPrompt(pp, "prompt.open", "prompt.loot_chest")
+	LocaleStamp.stampPrompt(pp, "prompt.open", "prompt.loot_chest")
 	pp.KeyboardKeyCode = Enum.KeyCode.E
 	pp.RequiresLineOfSight = false
 	pp.MaxActivationDistance = 8

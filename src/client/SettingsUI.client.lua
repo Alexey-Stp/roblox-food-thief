@@ -16,6 +16,7 @@ local localPlayer = Players.LocalPlayer
 
 local Shared = ReplicatedStorage:WaitForChild("Shared")
 local Locale = require(Shared:WaitForChild("Locale"))
+local LocaleStamp = require(Shared:WaitForChild("LocaleStamp"))
 local SetLanguage = Shared:WaitForChild("Events"):WaitForChild("SetLanguage")
 
 local PARCHMENT = Color3.fromRGB(250, 238, 205)
@@ -87,7 +88,7 @@ title.Font = Enum.Font.FredokaOne
 title.TextSize = 26
 title.TextColor3 = BERRY
 title.Parent = panel
-Locale.stamp(title, "settings.title")
+LocaleStamp.stamp(title, "settings.title")
 
 local languageLabel = Instance.new("TextLabel")
 languageLabel.Size = UDim2.new(1, -24, 0, 20)
@@ -119,7 +120,7 @@ local close = button(panel, BROWN)
 close.AnchorPoint = Vector2.new(0.5, 1)
 close.Position = UDim2.new(0.5, 0, 1, -12)
 close.Size = UDim2.new(0, 140, 0, 34)
-Locale.stamp(close, "ui.close")
+LocaleStamp.stamp(close, "ui.close")
 
 local function refreshLanguage()
 	local current = Locale.of(localPlayer)

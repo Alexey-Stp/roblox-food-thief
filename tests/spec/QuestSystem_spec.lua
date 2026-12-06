@@ -775,6 +775,7 @@ describe("QuestSystem", function()
     -- -----------------------------------------------------------------------
     describe("in Russian", function()
         local Locale = require("src.shared.Locale")
+        local LocaleStamp = require("src.shared.LocaleStamp")
 
         local function joinRussian(userId)
             local player = makePlayer(userId)
@@ -829,7 +830,7 @@ describe("QuestSystem", function()
             part.Parent = workspace
             env.QuestSystem.registerLetters({ xmas_card = part })
             local prompt = part:FindFirstChild("LetterPrompt")
-            Locale.render(prompt, "ru")
+            LocaleStamp.render(prompt, "ru")
             assert.equals("Прочитать письмо", prompt.ActionText)
             assert.equals("Письмо №1 для Агаты", prompt.ObjectText)
         end)

@@ -887,6 +887,7 @@ describe("ChristmasMystery", function()
     -- ---------------------------------------------------------------------
     describe("in Russian", function()
         local Locale = require("src.shared.Locale")
+        local LocaleStamp = require("src.shared.LocaleStamp")
 
         local function russian(env, userId, name)
             local player = join(userId, name)
@@ -941,7 +942,7 @@ describe("ChristmasMystery", function()
             local label = env.refs.signLabel
             assert.equals("story.MYSTERY.sign.counting", label:GetAttribute("TextKey"))
             assert.equals(18, label:GetAttribute("Arg_n"))
-            Locale.render(label, "ru")
+            LocaleStamp.render(label, "ru")
             assert.equals(fill(ru(env).sign.counting, { sleeps = "18 ночей" }), label.Text)
         end)
     end)
