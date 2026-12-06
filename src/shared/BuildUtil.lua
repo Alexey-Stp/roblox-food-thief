@@ -4,6 +4,8 @@
 -- Lives in ReplicatedStorage/Shared. Server modules require it with
 --   require(game:GetService("ReplicatedStorage"):WaitForChild("Shared"):WaitForChild("BuildUtil"))
 
+local Locale = require(script.Parent.Locale)
+
 local BuildUtil = {}
 
 -- Properties applied before the rest: Shape resets Size, and CFrame must win
@@ -61,15 +63,26 @@ function BuildUtil.makeDecor(part)
 	return part
 end
 
+-- Prompt props that are not properties: the text's Strings keys and params
+local PROMPT_TEXT_KEYS = { actionKey = true, objectKey = true, args = true }
+
 -- Adds a ProximityPrompt to parent: key E and no line-of-sight check by
--- default, then props (Name, ActionText, ObjectText, MaxActivationDistance, …)
--- applied on top. Returns the prompt.
+-- default, then props (Name, MaxActivationDistance, HoldDuration, …) applied
+-- on top. Text is given as Strings keys, so each client shows it in its own
+-- language: props.actionKey, props.objectKey and props.args (see
+-- Locale.stampPrompt). Returns the prompt.
 function BuildUtil.makePrompt(parent, props)
+	props = props or {}
 	local prompt = Instance.new("ProximityPrompt")
 	prompt.KeyboardKeyCode = Enum.KeyCode.E
 	prompt.RequiresLineOfSight = false
-	for key, value in pairs(props or {}) do
-		prompt[key] = value
+	for key, value in pairs(props) do
+		if not PROMPT_TEXT_KEYS[key] then
+			prompt[key] = value
+		end
+	end
+	if props.actionKey or props.objectKey then
+		Locale.stampPrompt(prompt, props.actionKey, props.objectKey, props.args)
 	end
 	prompt.Parent = parent
 	return prompt
@@ -113,14 +126,20 @@ function BuildUtil.makeSnowCloud(opts)
 	return cloud
 end
 
--- Full-face text label on one face of a part.
+-- Full-face text label on one face of a part. text is a string, or
+-- { key = Strings key, args = params } for text each client shows in its own
+-- language (see Locale.stamp).
 function BuildUtil.addLabel(part, face, text, textColor, font)
 	local gui = Instance.new("SurfaceGui")
 	gui.Face = face
 	gui.Parent = part
 	local lbl = Instance.new("TextLabel")
 	lbl.Size = UDim2.new(1, 0, 1, 0)
-	lbl.Text = text
+	if type(text) == "table" then
+		Locale.stamp(lbl, text.key, text.args)
+	else
+		lbl.Text = text
+	end
 	lbl.TextColor3 = textColor or Color3.new(1, 1, 1)
 	lbl.BackgroundTransparency = 1
 	lbl.TextScaled = true

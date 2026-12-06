@@ -72,8 +72,13 @@ local RemoteEvents = {
 	-- -----------------------------------------------------------------------
 	-- UI / cosmetic
 	-- -----------------------------------------------------------------------
-	-- Server → Client: short toast message (any system via ToolUtil.notify → Hud)
+	-- Server → Client: short toast message, already in the player's language
+	-- (any system via ToolUtil.notify → Hud)
 	Notify = getOrCreate(eventsFolder, "Notify", "RemoteEvent"),
+	-- Client → Server: the player picked a language in Settings ("en" / "ru");
+	-- the server saves it and sets the "Language" Player attribute
+	-- (SettingsUI.client → GameSystems)
+	SetLanguage = getOrCreate(eventsFolder, "SetLanguage", "RemoteEvent"),
 	-- Server → All Clients: airplane flight parameters; clients animate the model
 	-- (AirplaneSystem → AirplaneClient)
 	AirplaneFlight = getOrCreate(eventsFolder, "AirplaneFlight", "RemoteEvent"),

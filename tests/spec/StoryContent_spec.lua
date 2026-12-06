@@ -305,11 +305,15 @@ describe("StoryContent", function()
             end
         end)
 
-        it("has the format slots the server fills", function()
+        it("has the placeholders the server fills", function()
+            local Locale = require("src.shared.Locale")
             local M = load().MYSTERY
-            assert.is_truthy(string.find(string.format(M.present.notYet, 5, 6), "5/6", 1, true))
+            assert.is_truthy(
+                string.find(Locale.format(M.present.notYet, "en", { found = 5, total = 6 }), "5/6", 1, true)
+            )
             for _, template in ipairs({ M.present.tooEarly, M.allFoundEarly, M.sign.counting }) do
-                assert.is_truthy(string.find(string.format(template, "3 sleeps"), "3 sleeps", 1, true), template)
+                local text = Locale.format(template, "en", { sleeps = "@mystery.sleeps", n = 3 })
+                assert.is_truthy(string.find(text, "3 sleeps", 1, true), template)
             end
         end)
 
@@ -327,6 +331,186 @@ describe("StoryContent", function()
             for _, key in ipairs({ "childLetter", "thankYouNote" }) do
                 nonEmpty(M[key].title, key .. ".title")
                 nonEmpty(M[key].body, key .. ".body")
+            end
+        end)
+    end)
+
+    -- -----------------------------------------------------------------------
+    -- The Russian overlay (StoryContentRu), merged by Locale.story("ru")
+    -- -----------------------------------------------------------------------
+    describe("Russian overlay", function()
+        -- Fields that are ids or data, never text
+        local NON_TEXT = {
+            id = true, anchor = true, requiresFlag = true, icon = true, shape = true, rulesOut = true,
+            doneIfFlag = true, completeDialogue = true, trigger = true, veteranSkip = true,
+        }
+        local NON_TEXT_TOP = {
+            CHILD_NAME = true, TRIGGER_KINDS = true, FLAGS = true, CASTLE_QUEST_ID = true, PIXEL_ART = true,
+        }
+
+        local function isRecordList(t)
+            return type(t[1]) == "table" and t[1].id ~= nil
+        end
+        local function isValueList(t)
+            return #t > 0 and type(t[1]) ~= "table"
+        end
+        local function placeholders(text)
+            local list = {}
+            for token in string.gmatch(text, "{[^{}]*}") do
+                table.insert(list, token)
+            end
+            table.sort(list)
+            return table.concat(list, " ")
+        end
+
+        -- Walks the English story beside the overlay and lists text the
+        -- overlay is missing, keys it adds that English doesn't have, and
+        -- strings whose placeholders differ
+        local function compare(base, over, path, problems, top)
+            if type(base) == "string" then
+                if type(over) ~= "string" or over == "" then
+                    table.insert(problems, "missing " .. path)
+                elseif placeholders(base) ~= placeholders(over) then
+                    table.insert(problems, "placeholders differ at " .. path)
+                end
+                return
+            end
+            if type(base) ~= "table" then
+                return
+            end
+            if type(over) ~= "table" then
+                table.insert(problems, "missing " .. path)
+                return
+            end
+            if isRecordList(base) then
+                local ids = {}
+                for _, record in ipairs(base) do
+                    ids[record.id] = true
+                    compare(record, over[record.id], path .. "." .. record.id, problems)
+                end
+                for key in pairs(over) do
+                    if not ids[key] then
+                        table.insert(problems, "unknown " .. path .. "." .. tostring(key))
+                    end
+                end
+                return
+            end
+            if isValueList(base) then
+                if #over ~= #base then
+                    table.insert(problems, path .. " has " .. #over .. " lines, English has " .. #base)
+                end
+                for i, line in ipairs(base) do
+                    compare(line, over[i], path .. "[" .. i .. "]", problems)
+                end
+                return
+            end
+            local function skipped(key)
+                return NON_TEXT[key] or (top and NON_TEXT_TOP[key])
+            end
+            for key, value in pairs(base) do
+                if not skipped(key) then
+                    compare(value, over[key], path .. "." .. tostring(key), problems)
+                end
+            end
+            for key in pairs(over) do
+                if base[key] == nil or skipped(key) then
+                    table.insert(problems, "unknown " .. path .. "." .. tostring(key))
+                end
+            end
+        end
+
+        local function ru()
+            package.loaded["src.shared.StoryContentRu"] = nil
+            package.loaded["src.shared.Locale"] = nil
+            local Locale = require("src.shared.Locale")
+            return Locale.story("ru", load()), Locale
+        end
+
+        it("translates every English text field and adds nothing unknown", function()
+            package.loaded["src.shared.StoryContentRu"] = nil
+            local problems = {}
+            compare(load(), require("src.shared.StoryContentRu"), "", problems, true)
+            table.sort(problems)
+            assert.same({}, problems)
+        end)
+
+        it("keeps ids, triggers and the account name in English", function()
+            local S = load()
+            local R = ru()
+            assert.equals(S.CHILD_NAME, R.CHILD_NAME)
+            for i, step in ipairs(S.QUESTS) do
+                assert.equals(step.id, R.QUESTS[i].id)
+            end
+            for i, clue in ipairs(S.MYSTERY.clues) do
+                assert.equals(clue.id, R.MYSTERY.clues[i].id)
+                assert.equals(clue.rulesOut, R.MYSTERY.clues[i].rulesOut)
+            end
+        end)
+
+        it("keeps Pip a secret before the finale", function()
+            local R = ru()
+            local secretKeys = { finale = true, childLetter = true, thankYouNote = true, afterFinale = true }
+            local banned = { "Пип", "пип", "ПИП", "дракон", "Дракон", "Pip", "dragon" }
+            local function walk(value, path)
+                if type(value) == "string" then
+                    for _, word in ipairs(banned) do
+                        assert.is_nil(string.find(value, word, 1, true), path .. " says " .. word)
+                    end
+                elseif type(value) == "table" then
+                    for key, child in pairs(value) do
+                        if not secretKeys[key] then
+                            walk(child, path .. "." .. tostring(key))
+                        end
+                    end
+                end
+            end
+            walk(R.MYSTERY, "MYSTERY")
+        end)
+
+        it("keeps every form of the child's name out of public text", function()
+            local R = ru()
+            local M = R.MYSTERY
+            local public = { M.present.objectText, M.present.tag, M.sign.counting, M.sign.open }
+            for _, clue in ipairs(M.clues) do
+                table.insert(public, clue.messenger)
+            end
+            for _, text in ipairs(public) do
+                for _, form in pairs(R.CHILD_FORMS) do
+                    assert.is_nil(string.find(text, form, 1, true), text)
+                end
+                assert.is_nil(string.find(text, R.CHILD_NAME, 1, true), text)
+            end
+        end)
+
+        it("addresses the first letter to the child", function()
+            local R = ru()
+            local named = false
+            for _, form in pairs(R.CHILD_FORMS) do
+                named = named or string.find(R.LETTERS[1].body, form, 1, true) ~= nil
+            end
+            assert.is_true(named)
+        end)
+
+        it("tells the snowman by his red scarf", function()
+            local snowman
+            for _, clue in ipairs(ru().MYSTERY.clues) do
+                if clue.id == "snowman" then
+                    snowman = clue
+                end
+            end
+            assert.truthy(string.find(snowman.hint, "красном шарфе", 1, true), snowman.hint)
+            assert.truthy(string.find(snowman.pointer, "красном шарфе", 1, true), snowman.pointer)
+        end)
+
+        it("formats the server's templates in Russian", function()
+            local R, Locale = ru()
+            local M = R.MYSTERY
+            local notYet = Locale.format(M.present.notYet, "ru", { found = 5, total = 6 })
+            assert.truthy(string.find(notYet, "5", 1, true) and string.find(notYet, "6", 1, true), notYet)
+            assert.is_nil(string.find(notYet, "{", 1, true), notYet)
+            for _, template in ipairs({ M.present.tooEarly, M.allFoundEarly, M.sign.counting }) do
+                local text = Locale.format(template, "ru", { sleeps = "@mystery.sleeps", n = 3 })
+                assert.truthy(string.find(text, "3 ночи", 1, true), text)
             end
         end)
     end)

@@ -9,9 +9,9 @@
 -- door while moving.
 --
 --   local lift = LiftUtil.build(parent, {
---     name = "SkyElevator", title = "Sky Elevator",
+--     name = "SkyElevator", title = "lift.sky_elevator",
 --     position = Vector3.new(0, 0, 285),      -- cab centre (X/Z; heights come from stops)
---     stops = { { y = 0.5, label = "Ground" }, { y = 300, label = "Castle Gate" } },
+--     stops = { { y = 0.5, label = "lift.stop.ground" }, { y = 300, label = "lift.stop.sky_castle" } },
 --     doorSide = "south",                     -- north/south/east/west (+Z/-Z/+X/-X)
 --     size = 12, height = 10, speed = 25,     -- speed is capped at MAX_SPEED
 --     shaft = true,                           -- false: no glass shaft (e.g. inside a tower)
@@ -22,6 +22,8 @@
 --   lift.moveTo(2); lift.call(2); lift.currentStop(); lift.isMoving(); lift.riders()
 --   (call = a call button: goes now, or remembers the stop until the cab is free)
 --
+-- title and the stop labels are Strings keys, so each client shows its own
+-- language (text that is no key shows as it is).
 -- Stops must be listed bottom to top; the cab is built at stop 1.
 -- Riders (players whose HumanoidRootPart is inside the cab when it leaves) get
 -- the Player attribute RidingLift = true until it arrives, so FlyingCarpet's
@@ -30,7 +32,8 @@
 
 local Players = game:GetService("Players")
 
-local BuildUtil = require(game:GetService("ReplicatedStorage"):WaitForChild("Shared"):WaitForChild("BuildUtil"))
+local Shared = game:GetService("ReplicatedStorage"):WaitForChild("Shared")
+local BuildUtil = require(Shared:WaitForChild("BuildUtil"))
 local ToolUtil = require(script.Parent.ToolUtil)
 
 local LiftUtil = {}
@@ -420,12 +423,13 @@ function LiftUtil.build(parent, opts)
 			Material = Enum.Material.Neon,
 			CanCollide = false,
 		})
-		BuildUtil.addLabel(buttonPart, side.face, stop.label, Color3.fromRGB(60, 30, 0))
+		BuildUtil.addLabel(buttonPart, side.face, { key = stop.label }, Color3.fromRGB(60, 30, 0))
 
 		local prompt = BuildUtil.makePrompt(buttonPart, {
 			Name = "GoPrompt",
-			ActionText = "Go to " .. stop.label,
-			ObjectText = title,
+			actionKey = "lift.go_to",
+			objectKey = title,
+			args = { stop = "@" .. stop.label },
 			Exclusivity = Enum.ProximityPromptExclusivity.AlwaysShow,
 			MaxActivationDistance = size,
 			HoldDuration = 0,
@@ -453,8 +457,9 @@ function LiftUtil.build(parent, opts)
 		})
 		local prompt = BuildUtil.makePrompt(callPart, {
 			Name = "CallPrompt",
-			ActionText = "Call " .. title,
-			ObjectText = stop.label,
+			actionKey = "lift.call",
+			objectKey = stop.label,
+			args = { title = "@" .. title },
 			MaxActivationDistance = 10,
 		})
 		prompt.Triggered:Connect(function()

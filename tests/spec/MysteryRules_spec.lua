@@ -59,6 +59,13 @@ describe("MysteryRules", function()
             assert.equals("1 sleep", R.sleepsText(1))
             assert.equals("18 sleeps", R.sleepsText(18))
         end)
+
+        it("counts nights in Russian with three plural forms", function()
+            assert.equals("1 ночь", R.sleepsText(1, "ru"))
+            assert.equals("3 ночи", R.sleepsText(3, "ru"))
+            assert.equals("18 ночей", R.sleepsText(18, "ru"))
+            assert.equals("21 ночь", R.sleepsText(21, "ru"))
+        end)
     end)
 
     describe("flags", function()

@@ -15,6 +15,7 @@ local Players = game:GetService("Players")
 local StarterPack = game:GetService("StarterPack")
 
 local ToolUtil = require(script.Parent.ToolUtil)
+local Locale = require(game:GetService("ReplicatedStorage"):WaitForChild("Shared"):WaitForChild("Locale"))
 local NpcUtil = require(script.Parent.NpcUtil)
 
 local BatCombat = {}
@@ -73,7 +74,7 @@ local function buildBat()
 	local tool = Instance.new("Tool")
 	tool.Name = "Bat"
 	tool.RequiresHandle = true
-	tool.ToolTip = "Castle Defender Bat"
+	Locale.stampKeys(tool, { TextKey = "tool.bat", TipKey = "tool.bat_tip" })
 	tool.GripForward = Vector3.new(0, -1, 0)
 
 	-- Handle (grip shaft)

@@ -439,6 +439,8 @@ function Instance.new(className)
         inst.CharacterAdded = makeSignal()
         inst.CharacterRemoving = makeSignal()
         rawset(inst, "DisplayName", "")
+        -- Roblox account language; specs set "ru-ru" to test the Russian default
+        rawset(inst, "LocaleId", "en-us")
         -- Roblox friends check (a web call). Specs set player._friends =
         -- { [userId] = true } or player._friendsError = true; _friendChecks
         -- counts the calls.
@@ -697,7 +699,15 @@ local function makeService(name)
     elseif name == "CollectionService" then
         local tagged = {}   -- tag -> { instance, ... }
         local added = {}    -- tag -> { handler, ... }
+        function svc:HasTag(inst, tag)
+            for _, other in ipairs(tagged[tag] or {}) do
+                if other == inst then return true end
+            end
+            return false
+        end
+        -- Like Roblox, tagging twice is a no-op
         function svc:AddTag(inst, tag)
+            if svc:HasTag(inst, tag) then return end
             tagged[tag] = tagged[tag] or {}
             table.insert(tagged[tag], inst)
             for _, fn in ipairs(added[tag] or {}) do fn(inst) end

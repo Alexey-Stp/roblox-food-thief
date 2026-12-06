@@ -21,6 +21,7 @@ local CollectionService = game:GetService("CollectionService")
 
 local Shared = game:GetService("ReplicatedStorage"):WaitForChild("Shared")
 local BuildUtil = require(Shared:WaitForChild("BuildUtil"))
+local Locale = require(Shared:WaitForChild("Locale"))
 local ToolUtil = require(script.Parent.ToolUtil)
 
 local ChristmasDecor = {}
@@ -228,19 +229,15 @@ local PRESENT_DEFS = {
 local function openPresent(player, position)
 	-- The saved cooldown isn't known until the player's data has loaded
 	if not GameSystems.isDataReady(player) then
-		ToolUtil.notify(RemoteEvents, player, "🎁 One moment… try again in a second!")
+		ToolUtil.notify(RemoteEvents, player, "notify.gift_loading")
 		return
 	end
 	local ready, left = GameSystems.tryStartCooldown(player, GIFT_COOLDOWN_KEY, Config.XMAS_GIFT_COOLDOWN)
 	if not ready then
-		ToolUtil.notify(
-			RemoteEvents,
-			player,
-			("🎁 The elves are wrapping your next present! Back in %dm %02ds"):format(
-				math.floor(left / 60),
-				left % 60
-			)
-		)
+		ToolUtil.notify(RemoteEvents, player, "notify.gift_wait", {
+			min = math.floor(left / 60),
+			sec = string.format("%02d", math.floor(left % 60)),
+		})
 		return
 	end
 
@@ -249,12 +246,12 @@ local function openPresent(player, position)
 	if wantsFood and player.Backpack and ToolUtil.hasRoomForFood(player, Config.MAX_FOOD_CARRIED) then
 		local ft = gifts[math.random(1, #gifts)]
 		ToolUtil.makeFoodTool(ft).Parent = player.Backpack
-		ToolUtil.notify(RemoteEvents, player, "🎁 You unwrapped a " .. ft.name .. "! Sell it at the market stall.")
+		ToolUtil.notify(RemoteEvents, player, "notify.gift_food", { food = "@food." .. ft.name })
 	else
 		local range = Config.XMAS_GIFT_MONEY
 		local amount = math.random(range[1], range[2])
 		GameSystems.addMoney(player, amount)
-		ToolUtil.notify(RemoteEvents, player, "🎁 You unwrapped $" .. amount .. "! Merry Christmas!")
+		ToolUtil.notify(RemoteEvents, player, "notify.gift_money", { money = amount })
 	end
 
 	-- Sparkle burst for the player who opened it
@@ -300,8 +297,8 @@ local function buildPresent(parent, position, def, index)
 	})
 
 	local prompt = BuildUtil.makePrompt(box, {
-		ActionText = "Open present",
-		ObjectText = "Christmas Present",
+		actionKey = "prompt.open_present",
+		objectKey = "prompt.christmas_present",
 		HoldDuration = 0.5,
 		MaxActivationDistance = 8,
 	})
@@ -322,12 +319,13 @@ end
 -- -------------------------------------------------------------------------
 -- Christmas card for Agata (faces +X, toward the base spawn)
 -- -------------------------------------------------------------------------
-local function cardLabel(gui, text, y, height, color, font)
+-- key: a story path such as "story.CHRISTMAS_CARD.title" (each client shows its language)
+local function cardLabel(gui, key, y, height, color, font)
 	local lbl = Instance.new("TextLabel")
 	lbl.BackgroundTransparency = 1
 	lbl.Position = UDim2.new(0.05, 0, y, 0)
 	lbl.Size = UDim2.new(0.9, 0, height, 0)
-	lbl.Text = text
+	Locale.stamp(lbl, key)
 	lbl.TextColor3 = color
 	lbl.TextScaled = true
 	lbl.TextWrapped = true
@@ -337,7 +335,6 @@ local function cardLabel(gui, text, y, height, color, font)
 end
 
 local function buildCard(parent, treePos)
-	local card = StoryContent.CHRISTMAS_CARD
 	local cardSize = Vector3.new(10, 7, 0.4)
 	local center = treePos + Vector3.new(15, 4.1, 9)
 
@@ -365,9 +362,9 @@ local function buildCard(parent, treePos)
 	gui.SizingMode = Enum.SurfaceGuiSizingMode.PixelsPerStud
 	gui.PixelsPerStud = 40
 	gui.Parent = part
-	cardLabel(gui, card.title, 0.05, 0.28, Color3.fromRGB(200, 20, 40), Enum.Font.FredokaOne)
-	cardLabel(gui, card.body, 0.36, 0.38, Color3.fromRGB(20, 90, 40), Enum.Font.GothamMedium)
-	cardLabel(gui, card.signature, 0.78, 0.17, Color3.fromRGB(120, 60, 200), Enum.Font.Cartoon)
+	cardLabel(gui, "story.CHRISTMAS_CARD.title", 0.05, 0.28, Color3.fromRGB(200, 20, 40), Enum.Font.FredokaOne)
+	cardLabel(gui, "story.CHRISTMAS_CARD.body", 0.36, 0.38, Color3.fromRGB(20, 90, 40), Enum.Font.GothamMedium)
+	cardLabel(gui, "story.CHRISTMAS_CARD.signature", 0.78, 0.17, Color3.fromRGB(120, 60, 200), Enum.Font.Cartoon)
 
 	-- Block-art heart floating above the card
 	local art = StoryContent.PIXEL_ART.heart

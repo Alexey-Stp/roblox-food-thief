@@ -50,12 +50,18 @@ function FoodInventory.init(remoteEvents, config)
 			return
 		end
 		if not ToolUtil.hasRoomForFood(targetPlayer, Config.MAX_FOOD_CARRIED) then
-			ToolUtil.notify(RemoteEvents, sender, targetPlayer.Name .. "'s hands are full!")
+			ToolUtil.notify(RemoteEvents, sender, "notify.their_hands_full", { name = targetPlayer.Name })
 			return
 		end
 
 		foodTool.Parent = targetPlayer.Backpack
-		ToolUtil.notify(RemoteEvents, targetPlayer, sender.Name .. " gave you " .. foodTool.Name)
+		local data = ToolUtil.readFoodData(foodTool)
+		ToolUtil.notify(
+			RemoteEvents,
+			targetPlayer,
+			"notify.gift_received",
+			{ name = sender.Name, food = "@food." .. (data and data.id or foodTool.Name) }
+		)
 	end)
 
 	-- DropFood — no argument needed; server drops whatever food the player holds.

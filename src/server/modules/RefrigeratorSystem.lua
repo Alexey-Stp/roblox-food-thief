@@ -21,6 +21,7 @@ local Players = game:GetService("Players")
 local CollectionService = game:GetService("CollectionService")
 
 local ToolUtil = require(script.Parent.ToolUtil)
+local Locale = require(game:GetService("ReplicatedStorage"):WaitForChild("Shared"):WaitForChild("Locale"))
 
 local RefrigeratorSystem = {}
 
@@ -86,14 +87,14 @@ local function storeFood(player)
 	end
 
 	if count == 0 then
-		ToolUtil.notify(RemoteEvents, player, "No food to store — everything is already chilled at Lv " .. level)
+		ToolUtil.notify(RemoteEvents, player, "notify.fridge_nothing", { level = level })
 		return
 	end
 
-	local label = count == 1 and "1 item" or (count .. " items")
+	local label = Locale.t(Locale.of(player), "fridge.items", { n = count })
 	RemoteEvents.FridgeStoredFeedback:FireClient(player, label, totalBase, totalFinal - totalBase, totalFinal)
 	if newItems > 0 then
-		ToolUtil.notify(RemoteEvents, player, "+" .. (newItems * Config.SCORE_STORE) .. " Score")
+		ToolUtil.notify(RemoteEvents, player, "notify.score_plus", { score = newItems * Config.SCORE_STORE })
 	end
 end
 
@@ -104,28 +105,28 @@ local function upgradeFridge(player)
 
 	local level = GameSystems.getFridgeLevel(player)
 	if level >= Config.FRIDGE_MAX_LEVEL then
-		ToolUtil.notify(RemoteEvents, player, "Your fridge is already at MAX level")
+		ToolUtil.notify(RemoteEvents, player, "notify.fridge_max")
 		return
 	end
 
 	local cost = RefrigeratorSystem.upgradeCost(level)
 	if not GameSystems.trySpend(player, cost) then
-		ToolUtil.notify(RemoteEvents, player, "Need $" .. cost .. " to upgrade your fridge")
+		ToolUtil.notify(RemoteEvents, player, "notify.fridge_need_money", { cost = cost })
 		return
 	end
 
 	GameSystems.setFridgeLevel(player, level + 1)
-	ToolUtil.notify(RemoteEvents, player, "Fridge upgraded to Lv " .. (level + 1) .. "!")
+	ToolUtil.notify(RemoteEvents, player, "notify.fridge_upgraded", { level = level + 1 })
 end
 
 -- -------------------------------------------------------------------------
--- Fridge decoration
+-- Fridge decoration (FridgeClient restamps the prompt and billboard keys
+-- locally with each player's own level and costs)
 -- -------------------------------------------------------------------------
-local function makePrompt(parent, name, actionText, keyCode, holdDuration)
+local function makePrompt(parent, name, actionKey, keyCode, holdDuration)
 	local pp = Instance.new("ProximityPrompt")
 	pp.Name = name
-	pp.ActionText = actionText
-	pp.ObjectText = "Your Fridge"
+	Locale.stampPrompt(pp, actionKey, "prompt.your_fridge")
 	pp.KeyboardKeyCode = keyCode
 	pp.HoldDuration = holdDuration
 	pp.RequiresLineOfSight = false
@@ -149,8 +150,8 @@ local function buildBillboard(fridgePart)
 	lbl.TextColor3 = Color3.fromRGB(255, 220, 0)
 	lbl.TextScaled = true
 	lbl.Font = Enum.Font.SourceSansBold
-	-- Overwritten per player by FridgeClient
-	lbl.Text = "Fridge — [E] store food · hold [R] upgrade"
+	-- Restamped per player by FridgeClient
+	Locale.stamp(lbl, "fridge.info_default")
 	lbl.Parent = bb
 end
 
@@ -162,8 +163,10 @@ local function setupFridge(fridgePart)
 
 	buildBillboard(fridgePart)
 
-	makePrompt(fridgePart, "StorePrompt", "Store Food", Enum.KeyCode.E, 0).Triggered:Connect(storeFood)
-	makePrompt(fridgePart, "UpgradePrompt", "Upgrade Fridge", Enum.KeyCode.R, 0.5).Triggered:Connect(upgradeFridge)
+	makePrompt(fridgePart, "StorePrompt", "prompt.store_food", Enum.KeyCode.E, 0).Triggered:Connect(storeFood)
+	makePrompt(fridgePart, "UpgradePrompt", "prompt.upgrade_fridge", Enum.KeyCode.R, 0.5).Triggered:Connect(
+		upgradeFridge
+	)
 end
 
 -- -------------------------------------------------------------------------

@@ -5,6 +5,7 @@
 local Players = game:GetService("Players")
 
 local ToolUtil = require(script.Parent.ToolUtil)
+local Locale = require(game:GetService("ReplicatedStorage"):WaitForChild("Shared"):WaitForChild("Locale"))
 local NpcUtil = require(script.Parent.NpcUtil)
 local SkinUtil = require(script.Parent.SkinUtil)
 
@@ -699,7 +700,12 @@ local function payHelpers(Config, model, kindName, kind, opts)
 			GameSystems.addMoney(player, reward.money)
 			GameSystems.addScore(player, reward.score)
 		end
-		ToolUtil.notify(RemoteEvents, player, ("+%d coins — %s defeated!"):format(reward.money, kind.label))
+		ToolUtil.notify(
+			RemoteEvents,
+			player,
+			"notify.creature_defeated",
+			{ money = reward.money, creature = "@creature." .. kindName }
+		)
 		ToolUtil.questEvent(RemoteEvents, player, "defeated", opts and opts.questId or kindName)
 	end
 end
@@ -722,6 +728,11 @@ function EnemyAI.spawn(creatureName, startPosition, Config, levelOrKind, opts)
 	-- A skin model from ServerStorage.CreatureSkins, if one is stored for this
 	-- kind; the blocks stay underneath as hitboxes
 	SkinUtil.apply(Config, model, torso, kindName)
+	-- Its name tag in each player's language (npc.<name without its number>)
+	local nameKey = "npc." .. string.gsub(creatureName, "%d+$", "")
+	if Locale.has(nameKey) then
+		Locale.stamp(humanoid, nameKey)
+	end
 
 	-- Health bar over the Head part, for every player within 60 studs
 	humanoid.MaxHealth = kind.hp

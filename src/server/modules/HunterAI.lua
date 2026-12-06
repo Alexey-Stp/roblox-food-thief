@@ -15,6 +15,7 @@
 local Players = game:GetService("Players")
 
 local ToolUtil = require(script.Parent.ToolUtil)
+local Locale = require(game:GetService("ReplicatedStorage"):WaitForChild("Shared"):WaitForChild("Locale"))
 local NpcUtil = require(script.Parent.NpcUtil)
 
 local HunterAI = {}
@@ -121,6 +122,10 @@ local function buildGuard(name, startPos)
 
 	-- Humanoid
 	local humanoid = Instance.new("Humanoid")
+	-- Name tag in each player's language (the model name keeps the Guard_ prefix)
+	if Locale.has("npc." .. name) then
+		Locale.stamp(humanoid, "npc." .. name)
+	end
 	humanoid.WalkSpeed = Config.GUARD_PATROL_SPEED
 	humanoid.MaxHealth = 100
 	humanoid.Health = 100

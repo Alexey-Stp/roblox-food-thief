@@ -38,8 +38,9 @@ local ChristmasDecor = safeRequire(modules.ChristmasDecor, "ChristmasDecor")
 local QuestSystem = safeRequire(modules.QuestSystem, "QuestSystem")
 local ChristmasMystery = safeRequire(modules.ChristmasMystery, "ChristmasMystery")
 
--- 1. Init scoring and DataStore first (players may have already joined)
-GameSystems.init(Config)
+-- 1. Init scoring and DataStore first (players may have already joined);
+-- it also handles the Settings language pick (SetLanguage)
+GameSystems.init(Config, RemoteEvents)
 
 -- 2. Wire RemoteEvents and dependencies into subsystems
 FoodSystem.init(RemoteEvents, GameSystems, Config)

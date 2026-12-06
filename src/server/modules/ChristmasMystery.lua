@@ -30,6 +30,7 @@ local Players = game:GetService("Players")
 
 local Shared = game:GetService("ReplicatedStorage"):WaitForChild("Shared")
 local MysteryRules = require(Shared:WaitForChild("MysteryRules"))
+local Locale = require(Shared:WaitForChild("Locale"))
 local ToolUtil = require(script.Parent.ToolUtil)
 local MysteryModels = require(script.Parent.MysteryModels)
 
@@ -56,8 +57,21 @@ local function themeOn()
 	return Config.SEASONAL_THEME == "christmas"
 end
 
-local function notify(player, text)
-	ToolUtil.notify(RemoteEvents, player, text)
+local function notify(player, key, params)
+	ToolUtil.notify(RemoteEvents, player, key, params)
+end
+
+-- The mystery's text in the player's language (ids and order as in MYSTERY)
+local function mysteryFor(lang)
+	return Locale.story(lang, StoryContent).MYSTERY
+end
+
+-- Params for a template with {sleeps}: "18 sleeps" / "18 ночей"
+local function sleepsParams()
+	return {
+		sleeps = "@mystery.sleeps",
+		n = MysteryRules.sleepsUntil(os.time(), Config.MYSTERY_FINALE_AT, Config.MYSTERY_UTC_OFFSET_HOURS),
+	}
 end
 
 local function append(list, items)
@@ -162,30 +176,32 @@ end
 -- Talking to a messenger
 -- -------------------------------------------------------------------------
 
-local function sleepsLeft()
-	return MysteryRules.sleepsUntil(os.time(), Config.MYSTERY_FINALE_AT, Config.MYSTERY_UTC_OFFSET_HOURS)
-end
-
 -- Where to go next: the next missing clue's pointer, or (every clue found)
--- the way to the Christmas Eve finale.
-local function reminder(found, index)
-	local nextClue = MysteryRules.nextMissing(MYSTERY.clues, found, index)
+-- the way to the Christmas Eve finale. M is the mystery in language lang.
+local function reminder(M, lang, found, index)
+	local nextClue = MysteryRules.nextMissing(M.clues, found, index)
 	if nextClue then
 		return nextClue.pointer
 	end
 	if os.time() < Config.MYSTERY_FINALE_AT then
-		return string.format(MYSTERY.allFoundEarly, MysteryRules.sleepsText(sleepsLeft()))
+		return Locale.format(M.allFoundEarly, lang, sleepsParams())
 	end
-	return MYSTERY.allFoundOpen
+	return M.allFoundOpen
 end
 
 -- The Castle Keeper's tip for the player's current quest step, if any
-local function keeperTip(player)
+local function keeperTip(player, M, lang)
 	local step = QuestSystem and QuestSystem.currentStep and QuestSystem.currentStep(player)
-	if step and type(step.tip) == "string" and step.tip ~= "" then
-		return MYSTERY.tipLead .. step.tip
+	if not step or type(step.tip) ~= "string" or step.tip == "" then
+		return nil
 	end
-	return nil
+	local tip = step.tip
+	for _, localized in ipairs(Locale.story(lang, StoryContent).QUESTS) do
+		if localized.id == step.id and type(localized.tip) == "string" then
+			tip = localized.tip
+		end
+	end
+	return M.tipLead .. tip
 end
 
 -- Night is ClockTime >= 20 or < 6, polled from Lighting (as everywhere else)
@@ -201,7 +217,7 @@ function ChristmasMystery.talk(player, clueId)
 	end
 	local clue = MYSTERY.clues[index]
 	if not GameSystems.isDataReady(player) then
-		notify(player, MYSTERY.loading)
+		notify(player, "story.MYSTERY.loading")
 		return
 	end
 	if ToolUtil.onCooldown(lastTalk, player.UserId, Config.MYSTERY_TALK_COOLDOWN) then
@@ -212,48 +228,51 @@ function ChristmasMystery.talk(player, clueId)
 	if player.Parent ~= Players then
 		return -- left while the friend check yielded: their rejoined session must not get this
 	end
+	local lang = Locale.of(player)
+	local M = mysteryFor(lang)
+	local text = M.clues[index] -- this clue in the player's language
 	local found = foundSet(player)
-	local tip = keeperTip(player)
+	local tip = keeperTip(player, M, lang)
 	local lines = {}
 
 	if GameSystems.hasStoryFlag(player, MysteryRules.FINALE_FLAG) then
-		append(lines, MYSTERY.afterFinale)
+		append(lines, M.afterFinale)
 		if tip then
 			table.insert(lines, tip)
 		end
 	elseif found[clueId] then
-		table.insert(lines, kind == "child" and MYSTERY.greetings.againChild or MYSTERY.greetings.again)
-		table.insert(lines, reminder(found, index))
+		table.insert(lines, kind == "child" and M.greetings.againChild or M.greetings.again)
+		table.insert(lines, reminder(M, lang, found, index))
 		if tip then
 			table.insert(lines, tip)
 		end
 	else
-		append(lines, MYSTERY.greetings[kind])
+		append(lines, M.greetings[kind])
 		if kind == "child" then
-			table.insert(lines, clue.childLine)
+			table.insert(lines, text.childLine)
 		end
-		append(lines, clue.lines)
+		append(lines, text.lines)
 		-- The flag goes in before the reward, so a clue never pays twice
 		if GameSystems.addStoryFlag(player, MysteryRules.clueFlag(clueId)) then
 			GameSystems.payReward(player, Config.MYSTERY_CLUE_REWARD)
 		end
 		found[clueId] = true
-		table.insert(lines, reminder(found, index))
+		table.insert(lines, reminder(M, lang, found, index))
 		if MysteryRules.foundCount(MYSTERY.clues, found) == 1 then
-			notify(player, MYSTERY.firstClueToast)
+			notify(player, "story.MYSTERY.firstClueToast")
 		end
 		ChristmasMystery.sendUpdate(player)
 	end
 
-	if clue.night and isNight() then
-		table.insert(lines, 1, clue.night)
+	if text.night and isNight() then
+		table.insert(lines, 1, text.night)
 	end
 	ToolUtil.fireClient(
 		Config,
 		RemoteEvents,
 		"ShowDialogue",
 		player,
-		{ speaker = clue.messenger, icon = clue.icon, lines = lines }
+		{ speaker = text.messenger, icon = clue.icon, lines = lines }
 	)
 end
 
@@ -304,8 +323,7 @@ local function giveGiftFood(player)
 	end
 end
 
-local function finaleLines(player, kind)
-	local finale = MYSTERY.finale
+local function finaleLines(player, kind, finale)
 	local lines = {}
 	append(lines, finale.pip)
 	if next(GameSystems.getLetters(player)) ~= nil then
@@ -318,7 +336,7 @@ end
 
 function ChristmasMystery.openPresent(player)
 	if not GameSystems.isDataReady(player) then
-		notify(player, MYSTERY.loading)
+		notify(player, "story.MYSTERY.loading")
 		return
 	end
 	if ToolUtil.onCooldown(lastOpen, player.UserId, Config.MYSTERY_TALK_COOLDOWN) then
@@ -326,11 +344,11 @@ function ChristmasMystery.openPresent(player)
 	end
 	local found = MysteryRules.foundCount(MYSTERY.clues, foundSet(player))
 	if found < #MYSTERY.clues then
-		notify(player, string.format(MYSTERY.present.notYet, found, #MYSTERY.clues))
+		notify(player, "story.MYSTERY.present.notYet", { found = found, total = #MYSTERY.clues })
 		return
 	end
 	if os.time() < Config.MYSTERY_FINALE_AT then
-		notify(player, string.format(MYSTERY.present.tooEarly, MysteryRules.sleepsText(sleepsLeft())))
+		notify(player, "story.MYSTERY.present.tooEarly", sleepsParams())
 		return
 	end
 
@@ -357,25 +375,25 @@ function ChristmasMystery.openPresent(player)
 		player,
 		{ variant = kind, position = refs and refs.presentPart.Position }
 	)
+	local finale = mysteryFor(Locale.of(player)).finale
 	ToolUtil.fireClient(Config, RemoteEvents, "ShowDialogue", player, {
-		speaker = MYSTERY.finale.speaker,
+		speaker = finale.speaker,
 		icon = MYSTERY.finale.icon,
-		lines = finaleLines(player, kind),
+		lines = finaleLines(player, kind, finale),
 	})
 end
 
--- Sets the countdown sign's text (the same for everyone) and returns it
+-- Stamps the countdown sign (each client shows it in its language) and
+-- returns its English text
 function ChristmasMystery.refreshSign()
-	local text
-	if os.time() >= Config.MYSTERY_FINALE_AT then
-		text = MYSTERY.sign.open
-	else
-		text = string.format(MYSTERY.sign.counting, MysteryRules.sleepsText(sleepsLeft()))
+	local key, params = "story.MYSTERY.sign.open", nil
+	if os.time() < Config.MYSTERY_FINALE_AT then
+		key, params = "story.MYSTERY.sign.counting", sleepsParams()
 	end
 	if refs and refs.signLabel then
-		refs.signLabel.Text = text
+		Locale.stamp(refs.signLabel, key, params)
 	end
-	return text
+	return Locale.t(Locale.DEFAULT, key, params)
 end
 
 -- -------------------------------------------------------------------------
@@ -482,7 +500,7 @@ function ChristmasMystery.build()
 		end
 	end
 
-	local presentPart, presentPrompt = MysteryModels.buildPresent(model, Config.MYSTERY_SPOTS.present, MYSTERY)
+	local presentPart, presentPrompt = MysteryModels.buildPresent(model, Config.MYSTERY_SPOTS.present)
 	local _, signLabel = MysteryModels.buildSign(model, Config.MYSTERY_SPOTS.sign)
 
 	presentPrompt.Triggered:Connect(ChristmasMystery.openPresent)

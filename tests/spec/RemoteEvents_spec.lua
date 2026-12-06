@@ -140,4 +140,16 @@ describe("RemoteEvents", function()
         end)
     end)
 
+    -- -----------------------------------------------------------------------
+    -- Settings
+    -- -----------------------------------------------------------------------
+    describe("settings events", function()
+        it("creates SetLanguage inside the Events folder", function()
+            local RE = require("src.shared.RemoteEvents")
+            local eventsFolder = _G._mockSharedFolder:FindFirstChild("Events")
+            assert.equals("RemoteEvent", RE.SetLanguage.ClassName)
+            assert.equals(RE.SetLanguage, eventsFolder:FindFirstChild("SetLanguage"))
+        end)
+    end)
+
 end)

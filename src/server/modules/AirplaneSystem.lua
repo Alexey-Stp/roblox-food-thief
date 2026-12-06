@@ -33,8 +33,9 @@ local function dropFood(planePos)
 		-- Horizontal scatter so drops feel natural
 		position = planePos + Vector3.new(math.random(-6, 6), -8, math.random(-6, 6)),
 		name = ft.name .. "_AirDrop",
-		actionText = "Collect",
-		objectText = ft.name .. " (Air Drop!)",
+		actionKey = "prompt.collect",
+		objectKey = "prompt.air_drop",
+		args = { food = "@food." .. ft.name },
 		lifetime = Config.AIRPLANE_FOOD_DESPAWN,
 		maxCarried = Config.MAX_FOOD_CARRIED,
 		remoteEvents = RemoteEvents,

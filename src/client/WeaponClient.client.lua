@@ -120,7 +120,12 @@ end
 -- Hook a weapon tool's Activated event (once per tool)
 -- -------------------------------------------------------------------------
 -- Weapons are identified by their handle tag (set by ChestSystem), never by
--- name; the name only picks the crosshair style and the server-side stats.
+-- name. The WeaponId attribute ("Pistol" / "Rifle") picks the crosshair style
+-- and the server-side stats: the tool's Name is translated on each client.
+local function weaponId(tool)
+	return tool:GetAttribute("WeaponId") or tool.Name
+end
+
 local function isWeapon(item)
 	if not item:IsA("Tool") then
 		return false
@@ -136,10 +141,10 @@ local function hookWeaponTool(tool)
 	hookedTools[tool] = true
 
 	tool.Activated:Connect(function()
-		-- Send tool name + camera look vector; server re-validates everything
+		-- Send the weapon id + camera look vector; server re-validates everything
 		local cam = workspace.CurrentCamera
 		local aimDir = cam and cam.CFrame.LookVector or Vector3.new(0, 0, -1)
-		ShootWeapon:FireServer(tool.Name, aimDir)
+		ShootWeapon:FireServer(weaponId(tool), aimDir)
 	end)
 end
 
@@ -153,14 +158,14 @@ local function onCharacterAdded(character)
 	for _, child in ipairs(character:GetChildren()) do
 		if isWeapon(child) then
 			hookWeaponTool(child)
-			showCrosshair(child.Name)
+			showCrosshair(weaponId(child))
 		end
 	end
 
 	character.ChildAdded:Connect(function(child)
 		if isWeapon(child) then
 			hookWeaponTool(child)
-			showCrosshair(child.Name)
+			showCrosshair(weaponId(child))
 		end
 	end)
 	character.ChildRemoved:Connect(function(child)

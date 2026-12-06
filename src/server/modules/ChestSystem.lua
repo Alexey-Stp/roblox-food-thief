@@ -13,6 +13,7 @@ local Players = game:GetService("Players")
 local TweenService = game:GetService("TweenService")
 
 local ToolUtil = require(script.Parent.ToolUtil)
+local Locale = require(game:GetService("ReplicatedStorage"):WaitForChild("Shared"):WaitForChild("Locale"))
 local NpcUtil = require(script.Parent.NpcUtil)
 
 local ChestSystem = {}
@@ -64,7 +65,9 @@ local function buildPistol()
 	local tool = Instance.new("Tool")
 	tool.Name = "Pistol"
 	tool.RequiresHandle = true
-	tool.ToolTip = "Pistol — 15 dmg, 60 studs"
+	-- The id the client sends when firing: the Name is translated on each client
+	tool:SetAttribute("WeaponId", "Pistol")
+	Locale.stampKeys(tool, { TextKey = "tool.pistol", TipKey = "tool.pistol_tip" })
 
 	local handle = Instance.new("Part")
 	handle.Name = "Handle"
@@ -94,7 +97,8 @@ local function buildRifle()
 	local tool = Instance.new("Tool")
 	tool.Name = "Rifle"
 	tool.RequiresHandle = true
-	tool.ToolTip = "Rifle — 30 dmg, 120 studs"
+	tool:SetAttribute("WeaponId", "Rifle")
+	Locale.stampKeys(tool, { TextKey = "tool.rifle", TipKey = "tool.rifle_tip" })
 
 	local handle = Instance.new("Part")
 	handle.Name = "Handle"
@@ -133,7 +137,7 @@ local function giveLoot(player, lootName)
 	-- Carpet is rare and limited to one per player; otherwise heal instead
 	if lootName == "MagicCarpet" then
 		if FlyingCarpet.giveCarpet(player, false) then
-			ToolUtil.notify(RemoteEvents, player, "You found a Magic Carpet!")
+			ToolUtil.notify(RemoteEvents, player, "notify.found_carpet")
 			return
 		end
 		lootName = "HealingFood"
@@ -143,7 +147,7 @@ local function giveLoot(player, lootName)
 		if humanoid and humanoid.Health > 0 then
 			humanoid.Health = math.min(humanoid.Health + 50, humanoid.MaxHealth)
 		end
-		ToolUtil.notify(RemoteEvents, player, "Healing food: +50 HP")
+		ToolUtil.notify(RemoteEvents, player, "notify.healing_food")
 	elseif lootName == "Pistol" then
 		local tool = buildPistol()
 		tool.Parent = player.Backpack
@@ -212,8 +216,7 @@ local function buildChest(pos)
 
 	-- ProximityPrompt
 	local pp = Instance.new("ProximityPrompt")
-	pp.ActionText = "Open"
-	pp.ObjectText = "Loot Chest"
+	Locale.stampPrompt(pp, "prompt.open", "prompt.loot_chest")
 	pp.KeyboardKeyCode = Enum.KeyCode.E
 	pp.RequiresLineOfSight = false
 	pp.MaxActivationDistance = 8
