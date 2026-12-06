@@ -164,6 +164,15 @@ describe("ChristmasMystery", function()
     -- Building
     -- ---------------------------------------------------------------------
     describe("build", function()
+        it("records which way each messenger faces, for the client's idle motion", function()
+            local env = setup()
+            for _, id in ipairs(CLUE_IDS) do
+                local model = env.refs.prompts[id].Parent.Parent
+                assert.equals(id, model:GetAttribute("ClueId"))
+                assert.equals(env.Config.MYSTERY_SPOTS[id].face, model:GetAttribute("Face"), id)
+            end
+        end)
+
         it("builds six messengers at their spots, plus the present and the sign", function()
             local env = setup()
             for _, id in ipairs(CLUE_IDS) do

@@ -2,6 +2,8 @@
 -- The Christmas Mystery's world effects, on this player's screen only:
 --   • Envelopes: messengers whose clue this player already has show a faded
 --     envelope with no glow. Other players still see their own state
+--   • Idle motion: the messengers bob gently and turn toward this player when
+--     they come close. Moved locally, so each player sees them turn to them
 --   • PlayFinale: Pip flies down over the Mystery Present, bursts into
 --     sparkles, bobs for a while and fades away; for the child, fireworks go
 --     up around the present. Built locally, so only the player who opened
@@ -64,6 +66,81 @@ local function dimAllEnvelopes()
 	end
 end
 
+-- -------------------------------------------------------------------------
+-- Idle motion
+-- -------------------------------------------------------------------------
+local IDLE_TURN_RANGE = 15 -- studs: closer than this, the animal turns to you
+local IDLE_MAX_TURN = math.rad(70)
+local IDLE_TURN_RATE = 4 -- how quickly it turns
+local IDLE_BOB = 0.15 -- studs up and down
+local IDLE_ACTIVE_RANGE = 150 -- animals farther from the camera stay still
+
+local idlers = {} -- [model] = { rest = CFrame, yaw, phase, parts = { [part] = offset from rest } }
+
+local function addIdler(model)
+	if idlers[model] then
+		return
+	end
+	local body = model:FindFirstChild("Body") or model:WaitForChild("Body", 5)
+	local face = model:GetAttribute("Face") -- set by MysteryModels
+	if not body or not model.Parent or typeof(face) ~= "Vector3" or face.Magnitude < 0.5 then
+		return
+	end
+	local rest = CFrame.lookAt(body.Position, body.Position + face)
+	local idler = { rest = rest, yaw = 0, phase = math.random() * 2 * math.pi, parts = {} }
+	-- Each part keeps its offset from the rest pose. Parts that replicate
+	-- later arrive in the rest pose, so their offset is right too
+	local function track(part)
+		if part:IsA("BasePart") then
+			idler.parts[part] = rest:ToObjectSpace(part.CFrame)
+		end
+	end
+	for _, part in ipairs(model:GetDescendants()) do
+		track(part)
+	end
+	model.DescendantAdded:Connect(track)
+	idlers[model] = idler
+end
+
+local function idleStep(dt)
+	local camera = workspace.CurrentCamera
+	if not camera or next(idlers) == nil then
+		return
+	end
+	local character = localPlayer.Character
+	local root = character and character:FindFirstChild("HumanoidRootPart")
+	local now = os.clock()
+	for _, idler in pairs(idlers) do
+		local restPos = idler.rest.Position
+		if (camera.CFrame.Position - restPos).Magnitude <= IDLE_ACTIVE_RANGE then
+			local targetYaw = 0
+			local toPlayer = root and (root.Position - restPos) * Vector3.new(1, 0, 1)
+			if toPlayer and toPlayer.Magnitude > 0.5 and toPlayer.Magnitude <= IDLE_TURN_RANGE then
+				local look = idler.rest.LookVector
+				local dir = toPlayer.Unit
+				-- Signed angle from the rest facing to the player, around the vertical
+				targetYaw = math.clamp(math.atan2(look:Cross(dir).Y, look:Dot(dir)), -IDLE_MAX_TURN, IDLE_MAX_TURN)
+			end
+			idler.yaw = idler.yaw + (targetYaw - idler.yaw) * math.min(1, dt * IDLE_TURN_RATE)
+			local bob = math.sin(now * 2 + idler.phase) * IDLE_BOB
+			local pose = idler.rest * CFrame.new(0, bob, 0) * CFrame.Angles(0, idler.yaw, 0)
+			for part, offset in pairs(idler.parts) do
+				if part.Parent then
+					part.CFrame = pose * offset
+				else
+					idler.parts[part] = nil
+				end
+			end
+		end
+	end
+end
+
+RunService.Heartbeat:Connect(idleStep)
+
+CollectionService:GetInstanceRemovedSignal(MESSENGER_TAG):Connect(function(model)
+	idlers[model] = nil
+end)
+
 CollectionService:GetInstanceAddedSignal(MESSENGER_TAG):Connect(function(model)
 	-- The envelope can replicate just after the tagged model
 	task.spawn(function()
@@ -72,8 +149,13 @@ CollectionService:GetInstanceAddedSignal(MESSENGER_TAG):Connect(function(model)
 			envelope:WaitForChild("EnvelopeGlow", 5)
 		end
 		dimEnvelope(model)
+		addIdler(model)
 	end)
 end)
+
+for _, model in ipairs(CollectionService:GetTagged(MESSENGER_TAG)) do
+	task.spawn(addIdler, model)
+end
 
 -- -------------------------------------------------------------------------
 -- Gold star over the child's shoulder
