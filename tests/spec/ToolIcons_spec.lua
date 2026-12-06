@@ -61,4 +61,24 @@ describe("Tool icons", function()
             assert.equals(ft.texture, ToolUtil.makeFoodTool(ft).TextureId, ft.name)
         end
     end)
+
+    -- A tool added later must come with a picture too
+    it("every file that makes a Tool gives it a picture", function()
+        local pipe = assert(io.popen('find src -name "*.lua"'))
+        local makers, missing = 0, {}
+        for path in pipe:lines() do
+            local file = assert(io.open(path, "rb"))
+            local source = file:read("*a")
+            file:close()
+            if source:find('Instance.new("Tool")', 1, true) then
+                makers = makers + 1
+                if not source:find(".TextureId =", 1, true) then
+                    table.insert(missing, path)
+                end
+            end
+        end
+        pipe:close()
+        assert.is_true(makers >= 4, "found only " .. makers .. " files that make tools")
+        assert.same({}, missing)
+    end)
 end)

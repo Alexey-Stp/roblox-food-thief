@@ -153,3 +153,55 @@ describe("ChestSystem weapon shots", function()
 		assert.equals(100, below.Health)
 	end)
 end)
+
+describe("ChestSystem loot", function()
+	-- Opens the first chest with math.random() returning roll (0..1 of the
+	-- loot weights: HealingFood 50, Pistol 25, Rifle 20, MagicCarpet 5)
+	local function openChestWithRoll(roll)
+		loadChestSystem()
+		package.loaded["src.server.modules.ChestSystem"].spawnAll()
+		local prompt
+		for _, child in ipairs(workspace:GetChildren()) do
+			if child.Name == "LootChest" and not prompt then
+				for _, d in ipairs(child:GetDescendants()) do
+					if d.ClassName == "ProximityPrompt" then
+						prompt = d
+					end
+				end
+			end
+		end
+		assert.is_not_nil(prompt, "a chest prompt")
+
+		local player = Instance.new("Player")
+		player.UserId = 7
+		player.Backpack = Instance.new("Backpack")
+		local character = Instance.new("Model")
+		local humanoid = Instance.new("Humanoid")
+		humanoid.Parent = character
+		player.Character = character
+
+		local realRandom = math.random
+		math.random = function(...)
+			if select("#", ...) == 0 then
+				return roll
+			end
+			return realRandom(...)
+		end
+		local ok, err = pcall(function()
+			prompt.Triggered:_fire(player)
+		end)
+		math.random = realRandom
+		assert(ok, err)
+		return player.Backpack:GetChildren()[1]
+	end
+
+	it("a chest's pistol and rifle show their pictures", function()
+		local icons = loadConfig().TOOL_ICONS
+		local pistol = openChestWithRoll(0.6)
+		assert.equals("Pistol", pistol:GetAttribute("WeaponId"))
+		assert.equals(icons.Pistol, pistol.TextureId)
+		local rifle = openChestWithRoll(0.85)
+		assert.equals("Rifle", rifle:GetAttribute("WeaponId"))
+		assert.equals(icons.Rifle, rifle.TextureId)
+	end)
+end)

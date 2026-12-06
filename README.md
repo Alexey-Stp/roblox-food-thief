@@ -186,8 +186,7 @@ Required GitHub secrets for the publish pipeline:
     name        = "Taco",
     color       = BrickColor.new("Bright orange"),
     size        = Vector3.new(2, 0.8, 1.5),
-    texture     = "rbxassetid://YOUR_ID_HERE",
-    sideTexture = nil,
+    texture     = "rbxassetid://YOUR_IMAGE_ID",  -- hotbar icon + picture on top
     sellPrice   = 18,
     rarity      = "Common",  -- "Common" | "Rare" | "Epic"
 },
@@ -201,6 +200,8 @@ Required GitHub secrets for the publish pipeline:
 ```
 
 Those two entries are all a new food needs (a spec fails if step 3 is missing).
+
+**The picture.** `texture` is the food's hotbar icon and the picture on top of it in the world, so pick one of its own: in Studio, Toolbox → Images (or the Creator Store), a free icon with a transparent background. Use the *Image* id: a Decal's own id shows nothing. In Studio, put the decal on a part and copy the id from its `Texture`. The bat, guns and carpet icons are `Config.TOOL_ICONS`.
 
 ## Creature Skins & Textures
 
