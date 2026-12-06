@@ -46,6 +46,59 @@ describe("RobloxLanguage", function()
         assert.same({ "en", "en" }, chosen)
     end)
 
+    describe("start", function()
+        -- getTranslator fails `failures` times, then hands out the translator
+        local function flaky(failures, translator)
+            local calls = 0
+            return function()
+                calls = calls + 1
+                if calls <= failures then
+                    error("translator not ready")
+                end
+                return translator
+            end, function()
+                return calls
+            end
+        end
+
+        it("retries a failed Translator request with growing waits, then follows it once", function()
+            local translator = fakeTranslator("en-us")
+            local getTranslator, calls = flaky(2, translator)
+            local waits, chosen = {}, {}
+            load().start(getTranslator, function(lang)
+                table.insert(chosen, lang)
+            end, function(seconds)
+                table.insert(waits, seconds)
+            end)
+            assert.equals(3, calls())
+            assert.is_true(waits[1] > 0 and waits[2] > waits[1], "waits grow")
+            assert.equals(2, #waits)
+            translator:_pick("ru-ru")
+            assert.same({ "ru" }, chosen, "one listener")
+        end)
+
+        it("gives up after a few tries without erroring", function()
+            local getTranslator, calls = flaky(math.huge, nil)
+            local waits = {}
+            local RobloxLanguage = load()
+            assert.is_nil(RobloxLanguage.start(getTranslator, function() end, function(seconds)
+                table.insert(waits, seconds)
+            end))
+            assert.equals(#RobloxLanguage.RETRY_DELAYS + 1, calls())
+            assert.same(RobloxLanguage.RETRY_DELAYS, waits)
+        end)
+
+        it("sends nothing at start: the language at join stays a guess", function()
+            local chosen = {}
+            load().start(function()
+                return fakeTranslator("ru-ru")
+            end, function(lang)
+                table.insert(chosen, lang)
+            end, function() end)
+            assert.same({}, chosen)
+        end)
+    end)
+
     it("sends nothing until the player picks", function()
         local chosen = {}
         load().follow(fakeTranslator("ru-ru"), function(lang)

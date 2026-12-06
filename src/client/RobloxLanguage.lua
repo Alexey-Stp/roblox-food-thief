@@ -18,4 +18,26 @@ function RobloxLanguage.follow(translator, choose)
 	end)
 end
 
+-- Seconds to wait before each retry of a failed Translator request
+RobloxLanguage.RETRY_DELAYS = { 2, 4, 8, 16, 32 }
+
+-- Gets the Translator (getTranslator may error: the request can fail) and
+-- follows it, retrying after each of RETRY_DELAYS. Returns the connection,
+-- or nil after the last try fails; then only the ⚙ panel switches language.
+-- wait(seconds) defaults to task.wait. Call it from its own thread: it yields.
+function RobloxLanguage.start(getTranslator, choose, wait)
+	wait = wait or task.wait
+	for attempt = 1, #RobloxLanguage.RETRY_DELAYS + 1 do
+		local ok, translator = pcall(getTranslator)
+		if ok and translator then
+			return RobloxLanguage.follow(translator, choose)
+		end
+		local delay = RobloxLanguage.RETRY_DELAYS[attempt]
+		if delay then
+			wait(delay)
+		end
+	end
+	return nil
+end
+
 return RobloxLanguage

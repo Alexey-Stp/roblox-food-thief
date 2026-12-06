@@ -159,12 +159,12 @@ Locale.onChange(localPlayer, refreshLanguage)
 refreshLanguage()
 
 -- Roblox's own language menu switches the game too. Getting the Translator
--- yields (and can fail), so the panel above is built first.
+-- yields and can fail (RobloxLanguage retries), so the panel above is built
+-- first.
 task.spawn(function()
-	local ok, translator = pcall(LocalizationService.GetTranslatorForPlayerAsync, LocalizationService, localPlayer)
-	if ok and translator then
-		RobloxLanguage.follow(translator, function(lang)
-			SetLanguage:FireServer(lang)
-		end)
-	end
+	RobloxLanguage.start(function()
+		return LocalizationService:GetTranslatorForPlayerAsync(localPlayer)
+	end, function(lang)
+		SetLanguage:FireServer(lang)
+	end)
 end)
