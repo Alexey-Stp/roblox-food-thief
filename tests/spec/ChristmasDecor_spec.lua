@@ -1,8 +1,10 @@
 -- ChristmasDecor_spec.lua
 -- Tests for the seasonal Christmas decorations: theme switch, tree lights,
 -- presents (per-player cooldown, gift food, money) and Agata's card.
+-- The present cooldown is the real GameSystems one (saved, wall-clock), so
+-- players join through the mock DataStore and os.time is faked.
 
-local realClock = os.clock
+local realTime = os.time
 local fakeTime = 0
 
 local function loadModules()
@@ -14,6 +16,7 @@ local function loadModules()
 	package.loaded["src.server.modules.ChristmasDecor"] = nil
 	package.loaded["src.shared.BuildUtil"] = nil
 	package.loaded["src.shared.StoryContent"] = nil
+	package.loaded["src.server.modules.GameSystems"] = nil
 	local Config = require("src.server.modules.Config")
 	local ChristmasDecor = require("src.server.modules.ChristmasDecor")
 	local StoryContent = require("src.shared.StoryContent")
@@ -21,10 +24,16 @@ local function loadModules()
 	return Config, ChristmasDecor, StoryContent, ToolUtil
 end
 
-local function makeGameSystems()
-	local gs = { money = {} }
+-- Records money per player; the cooldown is the real GameSystems one
+local function makeGameSystems(Config)
+	local real = require("src.server.modules.GameSystems")
+	real.init(Config)
+	local gs = { money = {}, real = real }
 	function gs.addMoney(player, amount)
 		gs.money[player] = (gs.money[player] or 0) + amount
+	end
+	function gs.tryStartCooldown(...)
+		return real.tryStartCooldown(...)
 	end
 	return gs
 end
@@ -44,12 +53,18 @@ local function makeRemoteEvents()
 	return re
 end
 
+-- Joins a player (GameSystems loads their saved data); userId to rejoin
 local nextUserId = 500
-local function makePlayer()
-	nextUserId = nextUserId + 1
+local function makePlayer(userId)
+	if not userId then
+		nextUserId = nextUserId + 1
+		userId = nextUserId
+	end
 	local player = Instance.new("Player")
-	player.UserId = nextUserId
+	player.UserId = userId
 	player.Backpack = Instance.new("Backpack")
+	player.Parent = game:GetService("Players")
+	game:GetService("Players")._onPlayerAdded(player)
 	return player
 end
 
@@ -58,7 +73,7 @@ local function build(themeOverride)
 	if themeOverride ~= nil then
 		Config.SEASONAL_THEME = themeOverride ~= false and themeOverride or nil
 	end
-	local gs, re = makeGameSystems(), makeRemoteEvents()
+	local gs, re = makeGameSystems(Config), makeRemoteEvents()
 	ChristmasDecor.init(Config, gs, re, StoryContent)
 	local model = ChristmasDecor.build()
 	return {
@@ -91,14 +106,14 @@ end
 
 describe("ChristmasDecor", function()
 	before_each(function()
-		fakeTime = 1000
-		os.clock = function()
+		fakeTime = 1000000
+		os.time = function()
 			return fakeTime
 		end
 	end)
 
 	after_each(function()
-		os.clock = realClock
+		os.time = realTime
 	end)
 
 	describe("theme switch", function()
@@ -167,7 +182,7 @@ describe("ChristmasDecor", function()
 			ground.Name = "Ground"
 			ground.Material = "Enum.Material.Grass"
 			ground.Parent = workspace
-			ChristmasDecor.init(Config, makeGameSystems(), makeRemoteEvents(), StoryContent)
+			ChristmasDecor.init(Config, makeGameSystems(Config), makeRemoteEvents(), StoryContent)
 			ChristmasDecor.build()
 			assert.equals(Enum.Material.Snow, ground.Material)
 		end)
@@ -231,7 +246,6 @@ describe("ChristmasDecor", function()
 		it("the first present is never blocked by the cooldown", function()
 			local env = build()
 			env.Config.XMAS_GIFT_FOOD_CHANCE = 0
-			fakeTime = 0.5 -- os.clock() starts near 0 on a fresh server
 			local player = makePlayer()
 			open(presentPrompt(1), player)
 			assert.is_true((env.gs.money[player] or 0) > 0)
@@ -292,6 +306,20 @@ describe("ChristmasDecor", function()
 			open(presentPrompt(1), bob)
 			assert.is_true(env.gs.money[alice] > 0)
 			assert.is_true(env.gs.money[bob] > 0)
+		end)
+
+		it("keeps the cooldown when the player rejoins", function()
+			local env = build()
+			env.Config.XMAS_GIFT_FOOD_CHANCE = 0
+			local player = makePlayer()
+			open(presentPrompt(1), player)
+			game:GetService("Players")._onPlayerRemoving(player)
+
+			fakeTime = fakeTime + 30
+			local again = makePlayer(player.UserId)
+			open(presentPrompt(1), again)
+			assert.is_nil(env.gs.money[again], "rejoining skipped the cooldown")
+			assert.is_truthy(string.find(env.re.notes[#env.re.notes], "Back in 9m 30s", 1, true))
 		end)
 
 		it("opens again after the cooldown", function()
