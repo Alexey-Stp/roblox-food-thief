@@ -25,8 +25,9 @@ local RemoteEvents = {
 	-- (BatCombat, ChestSystem, EnemyAI → Effects.client)
 	HitFlash = getOrCreate(eventsFolder, "HitFlash", "RemoteEvent"),
 
-	-- Server → Client: sparkle effect at a position: food stolen or a Christmas present
-	-- opened (FoodSystem, ChristmasDecor → Effects.client)
+	-- Server → Client: sparkle effect at a position: food stolen, a Christmas present
+	-- opened or one of Pip's letters found (FoodSystem, ChristmasDecor, QuestSystem
+	-- → Effects.client)
 	FoodStolen = getOrCreate(eventsFolder, "FoodStolen", "RemoteEvent"),
 
 	-- -----------------------------------------------------------------------
@@ -90,7 +91,8 @@ local RemoteEvents = {
 
 	-- -----------------------------------------------------------------------
 	-- Server-to-server signal (BindableEvent — never replicated to clients)
-	-- Fires when any player steals food (FoodSystem → HunterAI, which alerts guards).
+	-- Fires when any player steals food (FoodSystem → HunterAI, which alerts guards,
+	-- and QuestSystem, which counts "steal" quest steps).
 	-- -----------------------------------------------------------------------
 	FoodStolenServer = getOrCreate(Shared, "FoodStolenServer", "BindableEvent"),
 	-- Fires (player, kind, id) when something quest-relevant happens; sent with
