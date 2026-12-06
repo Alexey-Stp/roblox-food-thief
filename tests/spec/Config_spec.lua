@@ -75,6 +75,36 @@ describe("Config", function()
         it("LEVEL_SPEEDS has exactly 3 entries (one per floor)", function()
             assert.equals(3, #Config.LEVEL_SPEEDS)
         end)
+
+        it("maps the three hotel levels to wolf, bear and occultist", function()
+            assert.are.same({ "wolf", "bear", "occultist" }, Config.CREATURE_LEVEL_KINDS)
+        end)
+
+        it("gives every kind the fields EnemyAI reads", function()
+            assert.not_nil(Config.CREATURE_KINDS)
+            for name, k in pairs(Config.CREATURE_KINDS) do
+                for _, f in ipairs({ "label", "hp", "damage", "windup", "attackRange", "recover", "speeds",
+                                     "targets", "foodKnock", "knockback", "reward", "agent" }) do
+                    assert.not_nil(k[f], name .. "." .. f)
+                end
+                assert.is_true(k.targets == "food" or k.targets == "any", name)
+                assert.is_true(k.speeds.chase > k.speeds.wander, name)
+                assert.equals(Config.SCORE_DEFEAT[name], k.reward.score)
+                assert.is_number(k.knockback.horizontal, name)
+                assert.is_number(k.knockback.up, name)
+                assert.is_number(k.agent.radius, name)
+                assert.is_number(k.agent.height, name)
+            end
+        end)
+
+        it("uses the user's damage and money: 10/15/20 and 10/20/35", function()
+            local k = Config.CREATURE_KINDS
+            assert.are.same({ 10, 15, 20 }, { k.wolf.damage, k.bear.damage, k.occultist.damage })
+            assert.are.same({ 10, 20, 35 }, { k.wolf.reward.money, k.bear.reward.money, k.occultist.reward.money })
+            assert.are.same({ 80, 120, 100 }, { k.wolf.hp, k.bear.hp, k.occultist.hp })
+            assert.are.same({ 5, 10, 15 }, { Config.SCORE_DEFEAT.wolf, Config.SCORE_DEFEAT.bear, Config.SCORE_DEFEAT.occultist })
+            assert.equals(0.7, k.wolf.windup)
+        end)
     end)
 
     -- -----------------------------------------------------------------------

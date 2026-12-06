@@ -189,6 +189,7 @@ Config.FOOD_TYPES = {
 Config.SCORE_STEAL = 10
 Config.SCORE_STORE = 25
 Config.SCORE_COLLECT = 50
+Config.SCORE_DEFEAT = { wolf = 5, bear = 10, occultist = 15 } -- per creature kind
 
 -- -------------------------------------------------------------------------
 -- Bat combat (PvP)
@@ -244,6 +245,66 @@ Config.READING_GRACE_MAX = 12 -- also the grace for a letter
 Config.READING_GRACE_COOLDOWN = 20 -- seconds before the same player gets another grace
 -- Seconds dropped or knocked-out food stays on the ground
 Config.DROPPED_FOOD_LIFETIME = 60
+
+-- Creature kinds (EnemyAI.spawn). Hotel levels 1-3 map to CREATURE_LEVEL_KINDS.
+--   hp, damage      health and HP removed per landed attack
+--   windup          seconds a creature telegraphs before it strikes (dodge window)
+--   attackRange     studs: the target must still be this close when it strikes
+--   recover         seconds of pause after an attack
+--   targets         "food" chases only food carriers; "any" chases every player
+--   foodKnock       food items a landed attack knocks out of the target's hands
+--   knockback       launch speed of a landed attack
+--   reward          paid to the killer and everyone who helped (CREATURE_HELPER_WINDOW)
+--   agent           pathfinding agent size
+--   flies           hovers instead of walking
+Config.CREATURE_LEVEL_KINDS = { "wolf", "bear", "occultist" }
+Config.CREATURE_KINDS = {
+	wolf = {
+		label = "wolf",
+		hp = 80,
+		damage = 10,
+		windup = 0.7,
+		attackRange = 6,
+		recover = 1.0,
+		speeds = Config.LEVEL_SPEEDS[1],
+		targets = "food",
+		foodKnock = 1,
+		knockback = { horizontal = 50, up = 20 },
+		reward = { money = 10, score = Config.SCORE_DEFEAT.wolf },
+		agent = { radius = 2, height = 3 },
+		flies = false,
+	},
+	bear = {
+		label = "bear",
+		hp = 120,
+		damage = Config.HIT_DAMAGE,
+		windup = 0.7,
+		attackRange = 6,
+		recover = 1.0,
+		speeds = Config.LEVEL_SPEEDS[2],
+		targets = "food",
+		foodKnock = 1,
+		knockback = { horizontal = 50, up = 20 },
+		reward = { money = 20, score = Config.SCORE_DEFEAT.bear },
+		agent = { radius = 3, height = 5 },
+		flies = false,
+	},
+	occultist = {
+		label = "occultist",
+		hp = 100,
+		damage = 20,
+		windup = 0.7,
+		attackRange = 6,
+		recover = 1.0,
+		speeds = Config.LEVEL_SPEEDS[3],
+		targets = "food",
+		foodKnock = 1,
+		knockback = { horizontal = 50, up = 20 },
+		reward = { money = 35, score = Config.SCORE_DEFEAT.occultist },
+		agent = { radius = 2, height = 6 },
+		flies = false,
+	},
+}
 
 -- -------------------------------------------------------------------------
 -- Flying carpet (night reward)
