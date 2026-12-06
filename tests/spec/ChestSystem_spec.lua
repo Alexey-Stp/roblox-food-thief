@@ -98,7 +98,7 @@ describe("ChestSystem weapon shots", function()
 		shoot(RemoteEvents, shooter, "Pistol")
 		assert.is_true(humanoid.Health < 100)
 		assert.equals(shooter, model:FindFirstChild("Hitter").Value)
-		assert.is_false(model:GetAttribute("LastHitStagger"))
+		assert.is_nil(model:GetAttribute("StaggerAt"))
 	end)
 
 	it("a tagged Pistol damages a guard in the line of fire", function()

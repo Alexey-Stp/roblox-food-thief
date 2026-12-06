@@ -623,6 +623,15 @@ describe("EnemyAI", function()
             end
         end)
 
+        it("keeps its chase goal inside its area when the target stands near the ceiling", function()
+            local t = castleFlier("bat")
+            local _, _, hrp = visitor(Vector3.new(45, BOUNDS.max.Y - 1, 30))
+            runTicks(t.loop, 3)
+            local goal = t.align.Position
+            assert.equals(hrp.Position.X, goal.X)
+            assert.is_true(goal.Y <= BOUNDS.max.Y, ("chase goal %.1f studs above the area"):format(goal.Y - BOUNDS.max.Y))
+        end)
+
         it("holds its position during a wind-up", function()
             local t = castleFlier("bat")
             local _, _, hrp = visitor(t.torso.Position + Vector3.new(15, 0, 0))
@@ -931,6 +940,64 @@ describe("EnemyAI", function()
             end)
             assert.equals(85, t.playerHumanoid.Health)
             assert.equals("strike", t.model:GetAttribute("AttackState"))
+        end)
+
+        it("keeps a bat's stagger when a gun hit lands in the same tick", function()
+            local t = creatureAndTarget(2)
+            local shooter = makePlayer("Shooter", t.torso.Position + Vector3.new(-20, 0, 0))
+            table.insert(game:GetService("Players")._playerList, shooter)
+            runTicks(t.loop, strikeTicks(t, "bear"), function(i)
+                if i == 1 then
+                    assert.is_true(NpcUtil.damageNpc(t.Config, t.model, t.player, 20, true))
+                    assert.is_true(NpcUtil.damageNpc(t.Config, t.model, shooter, 10, false))
+                end
+            end)
+            assert.equals(100, t.playerHumanoid.Health)
+            assert.is_nil(t.model:GetAttribute("AttackState"))
+        end)
+
+        it("honours a counted bat hit even if the batter leaves its area before the next tick", function()
+            local t = creatureAndTarget(2)
+            local batter, _, _, _, batterHrp = makePlayer("Batter", t.torso.Position + Vector3.new(-4, 0, 0))
+            table.insert(game:GetService("Players")._playerList, batter)
+            runTicks(t.loop, strikeTicks(t, "bear"), function(i)
+                if i == 1 then
+                    assert.is_true(NpcUtil.damageNpc(t.Config, t.model, batter, 20, true))
+                    batterHrp.Position = OUTDOOR_SPAWN + Vector3.new(500, 0, 0)
+                end
+            end)
+            assert.equals(100, t.playerHumanoid.Health)
+            assert.is_nil(t.model:GetAttribute("AttackState"))
+        end)
+
+        it("misses a player who respawned during the wind-up, even in reach", function()
+            local t = creatureAndTarget(2)
+            runTicks(t.loop, strikeTicks(t, "bear"), function(i)
+                if i == 1 then
+                    local _, fresh = makePlayer("Thief", t.hrp.Position) -- a new character, same spot
+                    t.player.Character = fresh
+                end
+            end)
+            assert.equals("miss", t.model:GetAttribute("AttackState"))
+            assert.equals(100, t.player.Character:FindFirstChildOfClass("Humanoid").Health)
+        end)
+
+        it("misses when the target leaves its area during the wind-up, even in reach", function()
+            local EnemyAI = loadEnemyAI()
+            local Config  = loadConfig()
+            EnemyAI.init({ HitFlash = { FireClient = function() end } }, nil)
+            local bounds = { min = Vector3.new(0, 300, 0), max = Vector3.new(60, 320, 60) }
+            local model, loop = spawnWithLoop(EnemyAI, Config, "Gallery Knight", Vector3.new(57, 305, 30), "knight",
+                { mode = "castle", bounds = bounds })
+            local torso = model:FindFirstChild("Torso")
+            local player, _, playerHumanoid, _, hrp = makePlayer("Visitor", torso.Position + Vector3.new(2, 0, 0))
+            table.insert(game:GetService("Players")._playerList, player)
+            runTicks(loop, 1 + math.ceil(Config.CREATURE_KINDS.knight.windup / 0.25), function(i)
+                -- Through the doorway: x = 62 is past the area's edge but within the knight's 7-stud reach
+                if i == 1 then hrp.Position = torso.Position + Vector3.new(5, 0, 0) end
+            end)
+            assert.equals(100, playerHumanoid.Health)
+            assert.equals("miss", model:GetAttribute("AttackState"))
         end)
 
         it("turns on an attacker without food", function()

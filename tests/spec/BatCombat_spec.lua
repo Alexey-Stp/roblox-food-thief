@@ -436,7 +436,7 @@ describe("BatCombat", function()
 
 			assert.equals(100 - Config.BAT_DAMAGE, humanoid.Health)
 			assert.equals(attacker, creature:FindFirstChild("Hitter").Value)
-			assert.is_true(creature:GetAttribute("LastHitStagger"))
+			assert.not_nil(creature:GetAttribute("StaggerAt"))
 		end)
 
 		it("does not damage a Guard_ NPC that is out of BAT_RANGE", function()

@@ -203,7 +203,23 @@ describe("NpcUtil", function()
 			assert.equals(50, tag:GetAttribute("At"))
 			assert.equals(p.UserId, npc:GetAttribute("LastHitBy"))
 			assert.equals(50, npc:GetAttribute("LastHitAt"))
-			assert.is_true(npc:GetAttribute("LastHitStagger"))
+			assert.equals(50, npc:GetAttribute("StaggerAt"))
+			assert.equals(p.UserId, npc:GetAttribute("StaggerBy"))
+		end)
+
+		it("keeps a pending bat stagger when a hit without stagger follows", function()
+			local Config, NpcUtil = loadConfig(), loadNpcUtil()
+			local batter = attackerAt(Vector3.new(5, 0, 0))
+			local shooter = attackerAt(Vector3.new(-5, 0, 0))
+			local npc = npcAt(AREA_MIN, AREA_MAX)
+			clock.now = 1
+			NpcUtil.damageNpc(Config, npc, batter, 20, true)
+			clock.now = 2
+			NpcUtil.damageNpc(Config, npc, shooter, 10, false)
+			assert.equals(shooter.UserId, npc:GetAttribute("LastHitBy"))
+			assert.equals(2, npc:GetAttribute("LastHitAt"))
+			assert.equals(1, npc:GetAttribute("StaggerAt"))
+			assert.equals(batter.UserId, npc:GetAttribute("StaggerBy"))
 		end)
 
 		it("refreshes one tag when the same player hits again", function()
@@ -222,7 +238,7 @@ describe("NpcUtil", function()
 				end
 			end
 			assert.equals(1, tags)
-			assert.is_false(npc:GetAttribute("LastHitStagger"))
+			assert.is_nil(npc:GetAttribute("StaggerAt"))
 		end)
 
 		it("does not count a hit from outside AreaMin/AreaMax", function()
@@ -231,7 +247,7 @@ describe("NpcUtil", function()
 			assert.is_false(NpcUtil.damageNpc(Config, npc, attackerAt(Vector3.new(50, 0, 0)), 20, true))
 			assert.is_nil(npc:FindFirstChild("Hitter"))
 			assert.is_nil(npc:GetAttribute("LastHitBy"))
-			assert.is_nil(npc:GetAttribute("LastHitStagger"))
+			assert.is_nil(npc:GetAttribute("StaggerAt"))
 		end)
 
 		it("does not count a hit from inside a safe spot", function()

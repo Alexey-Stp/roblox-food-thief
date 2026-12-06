@@ -201,6 +201,19 @@ local function track(model)
 	end)
 	onCarrying(model)
 
+	-- Parts can replicate after the model's attributes. Once the Head arrives,
+	-- show the state as it is then (a wind-up that already ended shows nothing)
+	if not model:FindFirstChild("Head") then
+		local waiting
+		waiting = model.ChildAdded:Connect(function(child)
+			if child.Name == "Head" then
+				waiting:Disconnect()
+				onAttackState(model)
+				onCarrying(model)
+			end
+		end)
+	end
+
 	task.spawn(function()
 		local humanoid = model:WaitForChild("Humanoid", 10)
 		if not humanoid then

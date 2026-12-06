@@ -828,16 +828,19 @@ function EnemyAI.spawn(creatureName, startPosition, Config, levelOrKind, opts)
 			and math.abs(position.Y - torso.Position.Y) <= REACH_HEIGHT
 	end
 
-	-- True when an attack resolving now hits the player: still alive, in
-	-- range, in sight and attackable (no safe spot, no reading grace)
-	local function landsOn(player)
-		local character = player and player.Character
-		local hrp = character and character:FindFirstChild("HumanoidRootPart")
-		local targetHumanoid = character and character:FindFirstChildOfClass("Humanoid")
+	-- True when an attack resolving now hits the player: the character it
+	-- wound up at (not one they respawned as), still alive, in range, in this
+	-- creature's area, in sight and attackable (no safe spot, no reading grace)
+	local function landsOn(player, character)
+		if not player or not character or player.Character ~= character then
+			return false
+		end
+		local hrp = character:FindFirstChild("HumanoidRootPart")
+		local targetHumanoid = character:FindFirstChildOfClass("Humanoid")
 		if not hrp or not targetHumanoid or targetHumanoid.Health <= 0 then
 			return false
 		end
-		if not inReach(hrp.Position) then
+		if not inReach(hrp.Position) or not behaviour.inArea(hrp.Position) then
 			return false
 		end
 		return NpcUtil.canBeAttacked(Config, player, hrp.Position)
@@ -932,12 +935,23 @@ function EnemyAI.spawn(creatureName, startPosition, Config, levelOrKind, opts)
 			end
 		end
 
+		-- position moved into this creature's area box: a flier's goals go
+		-- straight to align.Position, so this keeps it on its own floor
+		local function clampToArea(position)
+			local low, high = behaviour.areaMin, behaviour.areaMax
+			return Vector3.new(
+				math.min(math.max(position.X, low.X), high.X),
+				math.min(math.max(position.Y, low.Y), high.Y),
+				math.min(math.max(position.Z, low.Z), high.Z)
+			)
+		end
+
 		local function chase(hrp, sight)
 			setSpeed(kind.speeds.chase)
 			eyeLight.Brightness = 5
 			eyeLight.Range = 20
 			if align then
-				moveTo(hrp.Position + FLY_ABOVE) -- fliers go straight there
+				moveTo(clampToArea(hrp.Position + FLY_ABOVE)) -- fliers go straight there
 			elseif sight then
 				moveTo(hrp.Position)
 			else
@@ -955,7 +969,7 @@ function EnemyAI.spawn(creatureName, startPosition, Config, levelOrKind, opts)
 					ctrl.lookingSince = now
 					ctrl.lookCenter = torso.Position -- look around here, reached or not
 				elseif align then
-					moveTo(ctrl.lastSeen + FLY_ABOVE)
+					moveTo(clampToArea(ctrl.lastSeen + FLY_ABOVE))
 					return
 				else
 					NpcUtil.followPath(ctrl, humanoid, torso, ctrl.lastSeen, kind.agent)
@@ -975,17 +989,10 @@ function EnemyAI.spawn(creatureName, startPosition, Config, levelOrKind, opts)
 		-- Fly straight away from the robbed player, staying inside the area
 		local function flee(now, from)
 			local goal = torso.Position + flatDirection(from, torso.Position) * FLEE_DISTANCE
-			local low, high = behaviour.areaMin, behaviour.areaMax
 			ctrl.target, ctrl.aggro, ctrl.lastSeen, ctrl.lookingSince, ctrl.goal = nil, nil, nil, nil, nil
 			setState("flee", now)
 			setSpeed(kind.speeds.chase)
-			moveTo(
-				Vector3.new(
-					math.min(math.max(goal.X, low.X), high.X),
-					goal.Y,
-					math.min(math.max(goal.Z, low.Z), high.Z)
-				)
-			)
+			moveTo(clampToArea(goal))
 		end
 
 		-- A target who died, lost their character or left the area isn't searched for
@@ -998,32 +1005,40 @@ function EnemyAI.spawn(creatureName, startPosition, Config, levelOrKind, opts)
 				or not behaviour.inArea(hrp.Position)
 		end
 
-		-- A counted hit (NpcUtil.damageNpc) from a player in this creature's
-		-- area makes them the target; a bat hit also staggers it
+		-- The player with this UserId and their HumanoidRootPart, if any
+		local function playerRoot(userId)
+			local player = userId and Players:GetPlayerByUserId(userId)
+			local character = player and player.Character
+			return player, character and character:FindFirstChild("HumanoidRootPart")
+		end
+
+		-- A counted hit (NpcUtil.damageNpc) makes the attacker the target while
+		-- they are still in this creature's area. A counted bat hit staggers it
+		-- whatever the batter does next: the hit was checked when it landed
 		local function readHits(now)
 			local hitAt = model:GetAttribute("LastHitAt")
-			if hitAt == nil or hitAt == ctrl.seenHitAt then
-				return
+			if hitAt ~= nil and hitAt ~= ctrl.seenHitAt then
+				ctrl.seenHitAt = hitAt
+				local attacker, hrp = playerRoot(model:GetAttribute("LastHitBy"))
+				if hrp and behaviour.inArea(hrp.Position) then
+					ctrl.aggro = attacker
+					ctrl.target = attacker
+					ctrl.lastSeen = hrp.Position
+					ctrl.lookingSince = nil
+				end
 			end
-			ctrl.seenHitAt = hitAt
-			local userId = model:GetAttribute("LastHitBy")
-			local attacker = userId and Players:GetPlayerByUserId(userId)
-			local character = attacker and attacker.Character
-			local hrp = character and character:FindFirstChild("HumanoidRootPart")
-			if not hrp or not behaviour.inArea(hrp.Position) then
-				return
-			end
-			ctrl.aggro = attacker
-			ctrl.target = attacker
-			ctrl.lastSeen = hrp.Position
-			ctrl.lookingSince = nil
 
-			if model:GetAttribute("LastHitStagger") == true then
+			local staggerAt = model:GetAttribute("StaggerAt")
+			if staggerAt ~= nil and staggerAt ~= ctrl.seenStaggerAt then
+				ctrl.seenStaggerAt = staggerAt
 				ctrl.recoverAfterStagger = ctrl.state == "windup" or ctrl.state == "recover"
 				model:SetAttribute("AttackState", nil)
 				setState("stagger", now)
 				moveTo(torso.Position)
-				torso.AssemblyLinearVelocity = flatDirection(hrp.Position, torso.Position) * STAGGER_PUSH
+				local _, batterRoot = playerRoot(model:GetAttribute("StaggerBy"))
+				if batterRoot then
+					torso.AssemblyLinearVelocity = flatDirection(batterRoot.Position, torso.Position) * STAGGER_PUSH
+				end
 			end
 		end
 
@@ -1047,6 +1062,7 @@ function EnemyAI.spawn(creatureName, startPosition, Config, levelOrKind, opts)
 					-- Telegraph: stop and wind up; the hit resolves after kind.windup
 					moveTo(torso.Position)
 					ctrl.attackTarget = best -- fixed: a hit from someone else doesn't redirect it
+					ctrl.attackCharacter = best.Character -- a respawn during the wind-up is a miss
 					model:SetAttribute("AttackState", "windup")
 					setState("windup", now)
 					return
@@ -1079,7 +1095,7 @@ function EnemyAI.spawn(creatureName, startPosition, Config, levelOrKind, opts)
 
 			if ctrl.state == "windup" and now - ctrl.stateAt >= kind.windup then
 				local victim = ctrl.attackTarget
-				local landed = landsOn(victim)
+				local landed = landsOn(victim, ctrl.attackCharacter)
 				if landed then
 					strike(victim)
 					model:SetAttribute("AttackState", "strike")

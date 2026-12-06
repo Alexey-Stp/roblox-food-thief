@@ -163,7 +163,8 @@ end
 -- Deals amount damage to the model's Humanoid. A hit that counts also tags
 -- the attacker as a helper (a "Hitter" ObjectValue with an At time, refreshed
 -- on repeat hits), tells the NPC's controller who hit it (LastHitBy UserId,
--- LastHitAt, LastHitStagger: true for a bat hit) and ends the attacker's
+-- LastHitAt; a stagger hit, the bat's, also stamps StaggerAt and StaggerBy,
+-- which a later hit without stagger leaves alone) and ends the attacker's
 -- reading grace. Returns true when the hit counted.
 function NpcUtil.damageNpc(config, model, attacker, amount, stagger)
 	local counted = hitCounts(config, model, attacker)
@@ -188,7 +189,10 @@ function NpcUtil.damageNpc(config, model, attacker, amount, stagger)
 
 		model:SetAttribute("LastHitBy", attacker.UserId)
 		model:SetAttribute("LastHitAt", now)
-		model:SetAttribute("LastHitStagger", stagger == true)
+		if stagger == true then
+			model:SetAttribute("StaggerAt", now)
+			model:SetAttribute("StaggerBy", attacker.UserId)
+		end
 		ToolUtil.endReadingGrace(attacker)
 	end
 
