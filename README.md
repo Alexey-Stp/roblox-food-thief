@@ -32,7 +32,7 @@ PvE heist game on Roblox. Players sneak into the Grand Hotel, steal food from 3 
 | F | Give equipped food to nearest player (≤12 studs) |
 | G | Drop equipped food as world pickup |
 | WASD + Space / Shift | Fly while the Flying Carpet is equipped |
-| L | Open Pip's letters (or click the ✉ button under the clock) |
+| L | Open Pip's letters and, at Christmas, the 🎄 Mystery tab (or click the ✉ button under the clock) |
 | Enter | Next line of a dialogue (or click **Next**) |
 | E / R / T | Elevator buttons: each destination shown gets its own key |
 
@@ -173,6 +173,16 @@ All story text lives in [src/shared/StoryContent.lua](src/shared/StoryContent.lu
 ## Seasonal Theme
 
 `Config.SEASONAL_THEME = "christmas"` turns on the Christmas decorations. Set it to `nil` after the holidays: the decorations, snow and presents disappear, and Gingerbread / Candy Cane already in players' saved inventories still load and sell.
+
+## Christmas Mystery
+
+While the Christmas theme is on, a second story runs alongside the Castle Keeper's quests: **who leaves the presents under the big tree?**
+
+- Six animals in red scarves are hiding around the world, from the Safe Base all the way up to the Sky Castle. Walk up to one and press **E** to talk. Each one tells you a clue and points you to an animal you haven't met yet. You can meet them in any order.
+- Press **L** and open the **🎄 Mystery** tab to read your clues again, see which suspects are ruled out, and count the sleeps until Christmas Eve. Clues you are still missing come with a hint.
+- The **Mystery Present** sits under the big Christmas tree. Once you have all six clues, open it on Christmas Eve (Central European Time) to find out who it was.
+
+Your clues are saved, so you can come back over several days. Story text lives in `StoryContent.MYSTERY`, and the dates, rewards and animal spots in the `MYSTERY_*` values in [Config.lua](src/server/modules/Config.lua).
 
 ## License
 

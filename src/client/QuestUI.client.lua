@@ -2,7 +2,7 @@
 -- The Castle Keeper's quests on this player's screen:
 --   • Quest tracker (left, under the clock and the letters button): the
 --     current step, what to do, and a progress bar for counted steps
---   • Dialogue panel (bottom-centre): speaker + lines typed out one by one;
+--   • Dialogue panel (bottom-centre): icon + speaker + lines typed out one by one;
 --     the Next button (or Enter) pages through them
 --   • "Quest complete!" banner when a step is finished
 -- Everything comes from the server (QuestUpdate, ShowDialogue); nothing is sent back.
@@ -337,7 +337,7 @@ round(nextButton, 8)
 local TYPE_STEP = 2 -- graphemes per tick
 local TYPE_TICK = 0.02
 
-local queue = {} -- dialogues waiting their turn: { speaker, lines }
+local queue = {} -- dialogues waiting their turn: { speaker, lines, icon? }
 local current = nil
 local lineIndex = 0
 local typingToken = 0
@@ -382,7 +382,7 @@ local function openNextDialogue()
 		dialogue.Visible = false
 		return
 	end
-	speakerLabel.Text = "🏰 " .. tostring(current.speaker or "")
+	speakerLabel.Text = (current.icon or "🏰") .. " " .. tostring(current.speaker or "")
 	lineIndex = 1
 	dialogue.Visible = true
 	showLine()
@@ -429,7 +429,8 @@ ShowDialogue.OnClientEvent:Connect(function(payload)
 	if type(payload) ~= "table" or type(payload.lines) ~= "table" or #payload.lines == 0 then
 		return
 	end
-	table.insert(queue, { speaker = payload.speaker, lines = payload.lines })
+	local icon = type(payload.icon) == "string" and payload.icon or nil
+	table.insert(queue, { speaker = payload.speaker, lines = payload.lines, icon = icon })
 	if not current then
 		openNextDialogue()
 	end

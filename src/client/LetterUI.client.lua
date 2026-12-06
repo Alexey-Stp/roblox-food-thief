@@ -6,7 +6,11 @@
 --     StoryContent (shared), so the server only sends the letter id
 --   • Letters this player has already read get a "read ✓" prompt and a softer
 --     glow, changed locally so other players still see them as new
--- Found letters arrive in QuestUpdate (letters.ids), through EventState.
+--   • While the Christmas Mystery is on (or this player has clues), the window
+--     gets "✉ Letters | 🎄 Mystery" tabs; the Mystery tab is MysteryPage.
+--     L and the button reopen whichever tab was shown last
+-- Found letters arrive in QuestUpdate (letters.ids, through EventState), the
+-- mystery in MysteryUpdate.
 
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
@@ -21,6 +25,8 @@ local StoryContent = require(Shared:WaitForChild("StoryContent"))
 local eventsFolder = Shared:WaitForChild("Events")
 local EventState = require(script.Parent:WaitForChild("EventState")) -- owns QuestUpdate (QuestUI needs it too)
 local ShowLetter = eventsFolder:WaitForChild("ShowLetter")
+local MysteryUpdate = eventsFolder:WaitForChild("MysteryUpdate")
+local MysteryPage = require(script.Parent:WaitForChild("MysteryPage"))
 
 local LETTER_TAG = "PipLetter" -- matches QuestSystem.LETTER_TAG
 
@@ -28,6 +34,9 @@ local PARCHMENT = Color3.fromRGB(250, 238, 205)
 local INK = Color3.fromRGB(70, 45, 25)
 local BERRY = Color3.fromRGB(190, 40, 80)
 local WHITE = Color3.fromRGB(255, 255, 255)
+local TAB_ON = BERRY
+local TAB_OFF = Color3.fromRGB(205, 175, 135)
+local LETTER_SIGN = "🐉 " .. StoryContent.LETTER_SIGNATURE
 
 local letterNumber = {} -- [letterId] = n
 for n, letter in ipairs(StoryContent.LETTERS) do
@@ -95,7 +104,7 @@ local function refreshButton()
 end
 
 -- -------------------------------------------------------------------------
--- Parchment popup (one letter)
+-- Parchment popup (a letter, a clue or Pip's finale letter)
 -- -------------------------------------------------------------------------
 local letterFrame = Instance.new("Frame")
 letterFrame.Name = "Letter"
@@ -170,7 +179,6 @@ letterSignature.Font = Enum.Font.Kalam
 letterSignature.TextSize = 20
 letterSignature.TextColor3 = BERRY
 letterSignature.TextXAlignment = Enum.TextXAlignment.Right
-letterSignature.Text = "🐉 " .. StoryContent.LETTER_SIGNATURE
 letterSignature.Parent = letterFrame
 
 local closeLetter = button(letterFrame, "Close", Color3.fromRGB(150, 105, 60))
@@ -222,7 +230,6 @@ listTitle.Parent = listFrame
 local rows = {} -- [n] = TextButton
 
 local openLetter -- forward declaration (rows open letters)
-local listWasOpen = false
 
 for n, letter in ipairs(StoryContent.LETTERS) do
 	local row = button(listFrame, "", Color3.fromRGB(235, 220, 185))
@@ -237,8 +244,6 @@ for n, letter in ipairs(StoryContent.LETTERS) do
 	rowPadding.Parent = row
 	row.Activated:Connect(function()
 		if found[letter.id] then
-			listWasOpen = true
-			listFrame.Visible = false
 			openLetter(letter.id)
 		end
 	end)
@@ -279,58 +284,146 @@ local function refreshList()
 	end
 end
 
-local function showList(visible)
-	if visible then
-		letterFrame.Visible = false
-		refreshList()
-		listFrame.Visible = true
-		popIn(listScale)
-	else
-		listFrame.Visible = false
-	end
-end
-
 -- -------------------------------------------------------------------------
 -- Opening and closing
 -- -------------------------------------------------------------------------
+local mysteryPage -- the 🎄 Mystery window, mounted below
+local returnTo = nil -- "letters" | "mystery": the tab the open parchment came from
+
+local function openTab()
+	if listFrame.Visible then
+		return "letters"
+	elseif mysteryPage.frame.Visible then
+		return "mystery"
+	end
+	return nil
+end
+
+local function hideWindows()
+	listFrame.Visible = false
+	mysteryPage.frame.Visible = false
+end
+
+-- signature is optional: only Pip's letters are signed under the text
+local function openParchment(header, title, body, signature)
+	returnTo = openTab()
+	hideWindows()
+	letterHeader.Text = header
+	letterTitle.Text = title
+	letterBody.Text = body
+	letterSignature.Text = signature or ""
+	letterScroll.CanvasPosition = Vector2.new(0, 0)
+	letterFrame.Visible = true
+	popIn(letterScale)
+end
+
 openLetter = function(letterId)
 	local n = letterNumber[letterId]
 	local letter = n and StoryContent.LETTERS[n]
 	if not letter then
 		return
 	end
-	listFrame.Visible = false
-	letterHeader.Text = ("✉ Letter %d of %d"):format(n, #StoryContent.LETTERS)
-	letterTitle.Text = letter.title
-	letterBody.Text = letter.body
-	letterScroll.CanvasPosition = Vector2.new(0, 0)
-	letterFrame.Visible = true
-	popIn(letterScale)
+	openParchment(("✉ Letter %d of %d"):format(n, #StoryContent.LETTERS), letter.title, letter.body, LETTER_SIGN)
+end
+
+mysteryPage = MysteryPage.mount(screenGui, {
+	button = button,
+	round = round,
+	stroke = stroke,
+	PARCHMENT = PARCHMENT,
+	INK = INK,
+	BERRY = BERRY,
+	openParchment = openParchment,
+})
+
+local mysteryScale = Instance.new("UIScale")
+mysteryScale.Parent = mysteryPage.frame
+
+-- -------------------------------------------------------------------------
+-- Tabs: "✉ Letters | 🎄 Mystery" on top of both windows
+-- -------------------------------------------------------------------------
+local mysteryAvailable = false -- the mystery is on, or this player has clues
+local lastTab = "letters" -- L and the letters button reopen this tab
+local tabStrips = {}
+local showTab -- forward declaration (the tab buttons switch tabs)
+
+local function tabStrip(parent, current)
+	local strip = Instance.new("Frame")
+	strip.Name = "Tabs"
+	strip.Size = UDim2.new(1, 0, 0, 30)
+	strip.BackgroundTransparency = 1
+	strip.Visible = false
+	strip.Parent = parent
+	local lettersTab = button(strip, "✉ Letters", current == "letters" and TAB_ON or TAB_OFF)
+	lettersTab.Size = UDim2.new(0.5, -3, 1, 0)
+	lettersTab.TextSize = 15
+	local mysteryTab = button(strip, "🎄 Mystery", current == "mystery" and TAB_ON or TAB_OFF)
+	mysteryTab.Position = UDim2.new(0.5, 3, 0, 0)
+	mysteryTab.Size = UDim2.new(0.5, -3, 1, 0)
+	mysteryTab.TextSize = 15
+	lettersTab.Activated:Connect(function()
+		showTab("letters")
+	end)
+	mysteryTab.Activated:Connect(function()
+		showTab("mystery")
+	end)
+	table.insert(tabStrips, strip)
+	return strip
+end
+
+tabStrip(listFrame, "letters").LayoutOrder = -1 -- above the list title
+tabStrip(mysteryPage.tabSlot, "mystery").Size = UDim2.new(1, 0, 1, 0)
+
+showTab = function(tab)
+	if tab == "mystery" and not mysteryAvailable then
+		tab = "letters"
+	end
+	local wasOpen = openTab() ~= nil
+	lastTab = tab
+	returnTo = nil
+	letterFrame.Visible = false
+	if tab == "mystery" then
+		listFrame.Visible = false
+		mysteryPage.frame.Visible = true
+		if not wasOpen then
+			popIn(mysteryScale)
+		end
+	else
+		mysteryPage.frame.Visible = false
+		refreshList()
+		listFrame.Visible = true
+		if not wasOpen then
+			popIn(listScale)
+		end
+	end
+end
+
+local function toggleWindows()
+	if openTab() then
+		hideWindows()
+	else
+		showTab(lastTab)
+	end
 end
 
 closeLetter.Activated:Connect(function()
 	letterFrame.Visible = false
-	if listWasOpen then
-		listWasOpen = false
-		showList(true) -- back to the list it was opened from
+	if returnTo then
+		local tab = returnTo
+		returnTo = nil
+		showTab(tab) -- back to the tab it was opened from
 	end
 end)
 
-closeList.Activated:Connect(function()
-	showList(false)
-end)
+closeList.Activated:Connect(hideWindows)
 
-lettersButton.Activated:Connect(function()
-	listWasOpen = false
-	showList(not listFrame.Visible)
-end)
+lettersButton.Activated:Connect(toggleWindows)
 
 UserInputService.InputBegan:Connect(function(input, processed)
 	if processed or input.KeyCode ~= Enum.KeyCode.L then
 		return
 	end
-	listWasOpen = false
-	showList(not listFrame.Visible)
+	toggleWindows()
 end)
 
 -- -------------------------------------------------------------------------
@@ -391,6 +484,30 @@ EventState.get("QuestUpdate").subscribe(function(payload)
 end)
 
 ShowLetter.OnClientEvent:Connect(function(letterId)
-	listWasOpen = false
 	openLetter(letterId)
+end)
+
+local lastClueCount = nil
+
+MysteryUpdate.OnClientEvent:Connect(function(payload)
+	if type(payload) ~= "table" then
+		return
+	end
+	local clueCount = type(payload.found) == "table" and #payload.found or 0
+	mysteryAvailable = payload.active == true or clueCount > 0
+	for _, strip in ipairs(tabStrips) do
+		strip.Visible = mysteryAvailable
+	end
+	-- A newly found clue makes L open the Mystery tab next ("Press L to read your clues")
+	if lastClueCount and clueCount > lastClueCount then
+		lastTab = "mystery"
+	end
+	lastClueCount = clueCount
+	mysteryPage.render(payload)
+	if mysteryAvailable then
+		refreshButton()
+		lettersButton.Visible = true
+	elseif mysteryPage.frame.Visible then
+		showTab("letters")
+	end
 end)
