@@ -12,11 +12,11 @@ local function store()
     return game:GetService("DataStoreService")._stores["PlayerData_v3"]
 end
 
-local function makeLivePlayer(userId)
+local function makeLivePlayer(userId, localeId)
     local player = Instance.new("Player")
     player.Name = "Lang" .. userId
     player.UserId = userId
-    player.LocaleId = "en-us"
+    player.LocaleId = localeId or "en-us"
     player.Backpack = Instance.new("Backpack")
     player.CharacterAdded = {
         Connect = function() return { Disconnect = function() end } end,
@@ -42,7 +42,7 @@ describe("LanguageSystem", function()
 
     -- A loaded player and the SetLanguage remote, with GameSystems and
     -- LanguageSystem freshly initialised
-    local function setup(userId)
+    local function setup(userId, localeId)
         resetServices()
         _G._mockSharedFolder._children = {}
         package.loaded["src.shared.RemoteEvents"] = nil
@@ -54,7 +54,7 @@ describe("LanguageSystem", function()
         GameSystems.init(loadConfig())
         LanguageSystem.init(RemoteEvents, GameSystems)
         store()._data[tostring(userId)] = {}
-        local player = makeLivePlayer(userId)
+        local player = makeLivePlayer(userId, localeId)
         game:GetService("Players")._onPlayerAdded(player)
         return RemoteEvents.SetLanguage, player
     end
@@ -65,6 +65,20 @@ describe("LanguageSystem", function()
         assert.equals("ru", player:GetAttribute("Language"))
         game:GetService("Players")._onPlayerRemoving(player)
         assert.equals("ru", store()._data["2101"].language)
+    end)
+
+    -- SettingsUI sends a click on the language already shown, so a guess from
+    -- the Roblox locale becomes a saved choice
+    it("saves a choice of the language the player already has", function()
+        local remote, player = setup(2105, "ru-ru")
+        assert.equals("ru", player:GetAttribute("Language"), "guessed from the locale")
+        game:GetService("Players")._onPlayerRemoving(player)
+        assert.is_nil(store()._data["2105"].language, "a guess is not saved")
+
+        remote, player = setup(2106, "ru-ru")
+        remote.OnServerEvent:_fire(player, "ru")
+        game:GetService("Players")._onPlayerRemoving(player)
+        assert.equals("ru", store()._data["2106"].language)
     end)
 
     it("ignores anything but a supported language string", function()

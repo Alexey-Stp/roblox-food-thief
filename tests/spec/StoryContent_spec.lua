@@ -506,25 +506,87 @@ describe("StoryContent", function()
         end)
 
         -- Letters, quests and dialogue are read by every player: past-tense
-        -- verbs and adjectives about the reader must not have a gender. A word
-        -- ending in -ла / -лась is a feminine past tense unless it is listed
-        -- here (nouns, or a verb whose subject is not the reader)
+        -- verbs and adjectives about the reader must not have a gender.
+        --   • Feminine, anywhere: a word ending in -ла / -лась (unless listed in
+        --     NOT_ABOUT_THE_READER: nouns, or a verb whose subject is not the
+        --     reader) and the adjectives in FEMININE_ADJECTIVES.
+        --   • Masculine, right after "ты" ("Ты нашёл", "ты уже готов"): a word
+        --     ending in -л / -лся and the adjectives in MASCULINE_ADJECTIVES.
+        --     Masculine forms elsewhere are Pip and the Keeper speaking of
+        --     themselves ("Я спрятал"), which is allowed.
         local NOT_ABOUT_THE_READER = { ["стола"] = true, ["зала"] = true, ["задула"] = true }
-        local FEMININE_ADJECTIVES = { ["смелой"] = true, ["готова"] = true, ["рада"] = true, ["сама"] = true }
+        local FEMININE_ADJECTIVES =
+            { ["смелой"] = true, ["готова"] = true, ["рада"] = true, ["сама"] = true, ["дорогая"] = true }
+        local MASCULINE_ADJECTIVES = { ["готов"] = true, ["рад"] = true, ["сам"] = true }
+
+        -- string.lower leaves Cyrillic as it is
+        local CYRILLIC_LOWER = {}
+        do
+            local letter = "[\208\209][\128-\191]"
+            local lowers = {}
+            for ch in ("абвгдеёжзийклмнопрстуфхцчшщъыьэюя"):gmatch(letter) do
+                table.insert(lowers, ch)
+            end
+            local i = 0
+            for ch in ("АБВГДЕЁЖЗИЙКЛМНОПРСТУФХЦЧШЩЪЫЬЭЮЯ"):gmatch(letter) do
+                i = i + 1
+                CYRILLIC_LOWER[ch] = lowers[i]
+            end
+        end
+        local function lower(text)
+            return (text:lower():gsub("[\208\209][\128-\191]", CYRILLIC_LOWER))
+        end
+        local function endsWith(word, suffix)
+            return word:sub(-#suffix) == suffix
+        end
+
+        local function genderedWords(text)
+            local found = {}
+            -- The girl in Pip's stories is Agata herself, as in English
+            text = lower(text):gsub("о смелой девочке", "")
+            local words = {}
+            for word in (text .. " "):gmatch("([^%s%p]+)") do
+                table.insert(words, word)
+            end
+            for i, word in ipairs(words) do
+                local feminineVerb = (endsWith(word, "ла") or endsWith(word, "лась"))
+                    and not NOT_ABOUT_THE_READER[word]
+                if feminineVerb or FEMININE_ADJECTIVES[word] then
+                    table.insert(found, word)
+                end
+                if word == "ты" then
+                    for j = i + 1, math.min(i + 2, #words) do
+                        local next = words[j]
+                        if endsWith(next, "л") or endsWith(next, "лся") or MASCULINE_ADJECTIVES[next] then
+                            table.insert(found, "ты " .. next)
+                        end
+                    end
+                end
+            end
+            return found
+        end
+
+        it("spots words that give the reader a gender", function()
+            for _, text in ipairs({ "Ты нашёл письмо!", "Ты уже нашла его?", "Ты готов?", "Дорогая Агата!" }) do
+                assert.is_true(#genderedWords(text) > 0, text)
+            end
+            local neutral = {
+                "Небесный лифт найден!", "Ты меня слышишь?", "Здравствуй, Агата!",
+                -- Pip and the Keeper speak of themselves in the masculine
+                "Я спрятал письмо.", "Хранитель потерял ключ.",
+            }
+            for _, text in ipairs(neutral) do
+                assert.same({}, genderedWords(text), text)
+            end
+        end)
 
         it("never gives the reader a gender in letters, quests and dialogue", function()
             local R = ru()
             local found = {}
             local function scan(node, path)
                 if type(node) == "string" then
-                    -- The girl in Pip's stories is Agata herself, as in English
-                    node = node:gsub("о смелой девочке", "")
-                    for word in (node:lower() .. " "):gmatch("([^%s%p]+)") do
-                        local feminineVerb = (word:sub(-4) == "ла" or word:sub(-8) == "лась")
-                            and not NOT_ABOUT_THE_READER[word]
-                        if feminineVerb or FEMININE_ADJECTIVES[word] then
-                            table.insert(found, path .. ": " .. word)
-                        end
+                    for _, word in ipairs(genderedWords(node)) do
+                        table.insert(found, path .. ": " .. word)
                     end
                 elseif type(node) == "table" then
                     for key, value in pairs(node) do

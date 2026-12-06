@@ -214,8 +214,10 @@ Ru.DIALOGUE = {
 }
 
 -- -------------------------------------------------------------------------
--- Pip's letters. Addressed to the child, so they may use feminine forms.
--- Each riddle points to the same place as the English one.
+-- Pip's letters. Addressed to the child, but they lie in the shared world and
+-- any player may read them, so they never give the reader a gender (no
+-- "Дорогая"). Feminine forms for the child belong only in the mystery finale
+-- lines she alone sees. Each riddle points to the same place as the English one.
 -- -------------------------------------------------------------------------
 local SIGNATURE = "Твой друг " .. PIP .. ", облачный дракончик"
 Ru.LETTER_SIGNATURE = SIGNATURE
@@ -223,7 +225,7 @@ Ru.LETTER_SIGNATURE = SIGNATURE
 Ru.LETTERS = {
 	letter_1 = {
 		title = "С Рождеством!",
-		body = "Дорогая "
+		body = "Здравствуй, "
 			.. CHILD.nom
 			.. "!\n\nС Рождеством! Меня зовут "
 			.. PIP

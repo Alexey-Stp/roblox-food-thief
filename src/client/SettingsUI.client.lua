@@ -108,10 +108,10 @@ for index, lang in ipairs(Locale.LANGUAGES) do
 	b.Size = UDim2.new(0.5, -18, 0, 40)
 	b.Position = UDim2.new((index - 1) * 0.5, index == 1 and 12 or 6, 0, 78)
 	b.Text = LANGUAGE_NAMES[lang] or lang
+	-- Sent even for the language already shown: that may only be the guess
+	-- from the Roblox locale, and the click makes it a saved choice
 	b.Activated:Connect(function()
-		if Locale.of(localPlayer) ~= lang then
-			SetLanguage:FireServer(lang)
-		end
+		SetLanguage:FireServer(lang)
 	end)
 	languageButtons[lang] = b
 end
