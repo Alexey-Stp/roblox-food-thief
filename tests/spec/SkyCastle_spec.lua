@@ -300,6 +300,38 @@ describe("SkyCastle", function()
 			assert.equals("sky_elevator", rides[1].id)
 		end)
 
+		it("counts walking into the ground station as finding the Sky Elevator", function()
+			local env = build()
+			local zone = descendantsNamed(env.model, "ElevatorStationZone")[1]
+			assert.not_nil(zone, "station zone")
+			assert.is_true(zone.CanTouch)
+			assert.is_false(zone.CanCollide)
+			assert.is_false(zone.CanQuery)
+			assert.equals(1, zone.Transparency)
+			local e = env.Config.SKY_ELEVATOR_POS
+			assert.is_true(math.abs(zone.Position.X - e.X) < 20 and math.abs(zone.Position.Z - e.Z) < 25)
+			assert.is_true(zone.Position.Y < 10, "on the ground")
+
+			local player, hrp = makePlayer(Vector3.new(e.X, 3, e.Z - 14))
+			zone.Touched:_fire(hrp)
+			zone.Touched:_fire(hrp) -- one event per visit, not one per touching part
+			local visits = questEvents(env, "visit")
+			assert.equals(1, #visits)
+			assert.equals(player, visits[1].player)
+			assert.equals("sky_elevator", visits[1].id)
+		end)
+
+		it("counts a ride up as finding the Sky Elevator too", function()
+			local env = build()
+			local e = env.Config.SKY_ELEVATOR_POS
+			local rider = makePlayer(Vector3.new(e.X, 3, e.Z))
+			env.refs.elevator.moveTo(2)
+			local visits = questEvents(env, "visit")
+			assert.equals(1, #visits)
+			assert.equals(rider, visits[1].player)
+			assert.equals("sky_elevator", visits[1].id)
+		end)
+
 		it("opens the Sky Portal only after a player's first ride", function()
 			local env = build()
 			local player, hrp = makePlayer(env.Config.SKY_PORTAL_POS)

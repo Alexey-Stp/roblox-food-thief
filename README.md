@@ -20,7 +20,7 @@ PvE heist game on Roblox. Players sneak into the Grand Hotel, steal food from 3 
 9. Ride the glass **Sky Elevator** (behind the hotel) up to the **Sky Castle**: a Great Hall with healing food and a carpet chest, a library, a picture gallery, a throne room, and three towers with their own lifts and beacons. Knights, ghosts and bats roam it (see Castle creatures). Nobody can hurt other players in the castle. After your first ride, the purple **Sky Portal** next to the elevator takes you straight up, and the **Home** portal in the courtyard takes you back down
 10. Scores, money, upgrades, fridge level and carried food persist between sessions via DataStore
 11. **Christmas** 🎄: snow everywhere, a giant twinkling tree between the hotel and the base, presents to open (press **E**), snowmen, candy canes and a card from Pip the little cloud dragon
-12. **Quests** 📜: a chain of quests (tracker on the left) that pay Money and Score: steal, sell, ride the Sky Elevator, meet the Castle Keeper, light the three tower beacons, find the lost library key, and **Clear the Castle** by defeating 5 castle creatures. Talk to the Keeper (press **E**) for a hint about your current quest
+12. **Quests** 📜: a chain of quests (tracker on the left) that pay Money and Score: steal, sell, find the Sky Elevator behind the hotel, ride it up, meet the Castle Keeper, light the three tower beacons, find the lost library key, and **Clear the Castle** by defeating 5 castle creatures. Talk to the Keeper (press **E**) for a hint about your current quest
 13. **Pip's letters** ✉: Pip the little cloud dragon hid 8 glowing letters around the world. Each letter's riddle leads to the next; press **L** to read the ones you found again
 
 ## Key Controls
@@ -73,7 +73,7 @@ Use the lift platforms (press **E** on the lift) or the exterior staircase (east
 | Buy Speed Boost                 | −100 Money                        |
 | Buy Jump Boost                  | −150 Money                        |
 | Open a Christmas present        | $20–60 or a Gingerbread / Candy Cane (one per player every 10 min) |
-| Finish a quest step             | Money + Score (set per step in `StoryContent.QUESTS`) |
+| Finish a quest step             | Money + Score (set per step in `Config.QUEST_REWARDS`) |
 | Find one of Pip's letters       | +$15, +25 Score (first time only) |
 | Open the Sky Castle carpet chest | +$50 and a Flying Carpet (once every 30 s per player) |
 | Defeat a wolf / bear / occultist | +$10 / $20 / $35 and +5 / 10 / 15 Score, for everyone who hit it in the last 10 s |
@@ -180,7 +180,7 @@ No other code changes required.
 
 ## Story & Quests
 
-All story text lives in [src/shared/StoryContent.lua](src/shared/StoryContent.lua): the Castle Keeper's quest steps, his dialogue, Pip's 8 letters and the block-art pictures. Edit that file to change the story; no other code changes are needed.
+All story text lives in [src/shared/StoryContent.lua](src/shared/StoryContent.lua): the Castle Keeper's quest steps, his dialogue, Pip's 8 letters and the block-art pictures. Edit that file to change the story; a new quest step also needs its reward in `Config.QUEST_REWARDS` (a spec checks every step has one).
 
 - A quest step is done when its `id` is saved in the player's story flags, so **never rename a released step or letter id**. New steps can be added anywhere in the chain.
 - `trigger = { kind, id?, count?, unique? }` says what completes a step. The kinds are listed in `StoryContent.TRIGGER_KINDS`, and systems report them with `ToolUtil.questEvent`.

@@ -445,6 +445,7 @@ Config.MYSTERY_SPOTS = {
 Config.QUEST_REWARDS = {
 	first_steal = { money = 20, score = 20 },
 	first_sell = { money = 30, score = 30 },
+	find_elevator = { money = 15, score = 15 },
 	ride_elevator = { money = 50, score = 50 },
 	meet_keeper = { money = 25, score = 25 },
 	light_beacons = { money = 75, score = 75 },

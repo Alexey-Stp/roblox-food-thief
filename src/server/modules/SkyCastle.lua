@@ -63,6 +63,7 @@ local WHITE = Color3.fromRGB(255, 255, 255)
 local PAD_COOLDOWN = 2 -- seconds between portal uses per player
 local HINT_COOLDOWN = 3 -- seconds between "locked" toasts per player
 local CHEST_COOLDOWN_KEY = "carpet_chest" -- GameSystems saved cooldown (never rename)
+local STATION_VISIT_COOLDOWN = 5 -- seconds between "found the Sky Elevator" events per player
 local padCooldowns = {} -- [UserId] = os.clock()
 local hintCooldowns = {} -- [UserId] = os.clock()
 
@@ -1464,6 +1465,25 @@ local function buildSkyElevator(parent)
 	BuildUtil.addLabel(sign, Enum.NormalId.Back, "☁ SKY ELEVATOR ☁", WHITE, Enum.Font.FredokaOne)
 	box(parent, "Lectern", Vector3.new(2, 2.4, 2), Vector3.new(e.X + 13, 1.6, e.Z - 14), WOOD, Enum.Material.Wood)
 
+	-- Walking into the station (cab and plaza) is "finding" the Sky Elevator
+	local zone = BuildUtil.makePart({
+		Name = "ElevatorStationZone",
+		Size = Vector3.new(30, 8, 36),
+		Position = Vector3.new(e.X, 4, e.Z - 12),
+		Transparency = 1,
+		CanCollide = false,
+		CanQuery = false,
+		CanTouch = true,
+		Parent = parent,
+	})
+	local stationVisits = {}
+	zone.Touched:Connect(function(hit)
+		local player = hit.Parent and Players:GetPlayerFromCharacter(hit.Parent)
+		if player and not ToolUtil.onCooldown(stationVisits, player.UserId, STATION_VISIT_COOLDOWN) then
+			ToolUtil.questEvent(RemoteEvents, player, "visit", "sky_elevator")
+		end
+	end)
+
 	local elevator = LiftUtil.build(parent, {
 		name = "SkyElevator",
 		title = "Sky Elevator",
@@ -1478,6 +1498,8 @@ local function buildSkyElevator(parent)
 				for _, player in ipairs(riders) do
 					-- Remembered whatever the current quest: it opens the Sky Portal
 					GameSystems.addStoryFlag(player, StoryContent.FLAGS.RODE_SKY_ELEVATOR)
+					-- A rider has found the elevator too, even if they never touched the station zone
+					ToolUtil.questEvent(RemoteEvents, player, "visit", "sky_elevator")
 					ToolUtil.questEvent(RemoteEvents, player, "ride", "sky_elevator")
 				end
 			end

@@ -93,9 +93,17 @@ StoryContent.QUESTS = {
 		veteranSkip = true,
 	},
 	{
+		id = "find_elevator",
+		title = "Where the Clouds Touch the Ground",
+		text = "Look behind the hotel for a glass tower that reaches the clouds, and step into its station.",
+		tip = "Behind the hotel, a glass tower reaches up to my castle. Find it!",
+		trigger = { kind = "visit", id = "sky_elevator" },
+		doneIfFlag = FLAGS.RODE_SKY_ELEVATOR, -- already rode it, so already found it
+	},
+	{
 		id = "ride_elevator",
 		title = "Up, Up and Away!",
-		text = "Find the glass Sky Elevator behind the hotel and ride it all the way up to the castle in the clouds.",
+		text = "Step into the glass Sky Elevator and ride it all the way up to the castle in the clouds.",
 		tip = "Ride the glass Sky Elevator behind the hotel up to my castle.",
 		trigger = { kind = "ride", id = "sky_elevator" },
 		doneIfFlag = FLAGS.RODE_SKY_ELEVATOR, -- rode up before this step came up
@@ -195,6 +203,10 @@ StoryContent.DIALOGUE = {
 	hint_first_sell = {
 		speaker = KEEPER,
 		lines = { "Sell your food at the yellow Market Stall in your base, then come back up!" },
+	},
+	hint_find_elevator = {
+		speaker = KEEPER,
+		lines = { "Behind the hotel, a glass tower reaches all the way up to my castle. Step into its station!" },
 	},
 	hint_light_beacons = {
 		speaker = KEEPER,
