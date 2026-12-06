@@ -126,7 +126,7 @@ describe("RemoteEvents", function()
         it("creates the quest RemoteEvents inside the Events folder", function()
             local RE = require("src.shared.RemoteEvents")
             local eventsFolder = _G._mockSharedFolder:FindFirstChild("Events")
-            for _, name in ipairs({ "QuestUpdate", "ShowDialogue", "ShowLetter" }) do
+            for _, name in ipairs({ "QuestUpdate", "ShowDialogue", "ShowLetter", "MysteryUpdate", "PlayFinale" }) do
                 assert.equals("RemoteEvent", RE[name].ClassName, name)
                 assert.equals(RE[name], eventsFolder:FindFirstChild(name), name)
             end

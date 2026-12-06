@@ -84,10 +84,22 @@ local RemoteEvents = {
 	-- Server → Client: current quest step, progress and letters found
 	-- (QuestSystem → QuestUI.client, LetterUI.client)
 	QuestUpdate = getOrCreate(eventsFolder, "QuestUpdate", "RemoteEvent"),
-	-- Server → Client: show a dialogue panel { speaker, lines } (QuestSystem → QuestUI.client)
+	-- Server → Client: show a dialogue panel { speaker, lines, icon? }
+	-- (QuestSystem, ChristmasMystery → QuestUI.client)
 	ShowDialogue = getOrCreate(eventsFolder, "ShowDialogue", "RemoteEvent"),
 	-- Server → Client: open one of Pip's letters by id (QuestSystem → LetterUI.client)
 	ShowLetter = getOrCreate(eventsFolder, "ShowLetter", "RemoteEvent"),
+
+	-- -----------------------------------------------------------------------
+	-- The Christmas Mystery
+	-- -----------------------------------------------------------------------
+	-- Server → Client: this player's mystery state
+	-- { active, found, total, finaleDone, unlockAt, utcOffsetHours, isChild }
+	-- (ChristmasMystery → LetterUI.client's Mystery tab, MysteryClient.client)
+	MysteryUpdate = getOrCreate(eventsFolder, "MysteryUpdate", "RemoteEvent"),
+	-- Server → Client: play Pip's finale scene by the big tree { variant, position }
+	-- (ChristmasMystery → MysteryClient.client)
+	PlayFinale = getOrCreate(eventsFolder, "PlayFinale", "RemoteEvent"),
 
 	-- -----------------------------------------------------------------------
 	-- Server-to-server signal (BindableEvent — never replicated to clients)

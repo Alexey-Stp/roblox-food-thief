@@ -36,6 +36,7 @@ local ChestSystem = safeRequire(modules.ChestSystem, "ChestSystem")
 local WorldPopulation = safeRequire(modules.WorldPopulation, "WorldPopulation")
 local ChristmasDecor = safeRequire(modules.ChristmasDecor, "ChristmasDecor")
 local QuestSystem = safeRequire(modules.QuestSystem, "QuestSystem")
+local ChristmasMystery = safeRequire(modules.ChristmasMystery, "ChristmasMystery")
 
 -- 1. Init scoring and DataStore first (players may have already joined)
 GameSystems.init(Config)
@@ -58,6 +59,8 @@ WorldPopulation.init(Config, EnemyAI)
 ChristmasDecor.init(Config, GameSystems, RemoteEvents, StoryContent)
 -- After GameSystems: hooks the "data ready" callback and the quest event bus
 QuestSystem.init(RemoteEvents, Config, GameSystems, StoryContent)
+-- After QuestSystem: the mystery's animals pass on the Keeper's tip for each player's quest step
+ChristmasMystery.init(Config, GameSystems, RemoteEvents, StoryContent, QuestSystem)
 
 -- 3. Build the world
 print("[Main] Building Grand Hotel...")
@@ -74,6 +77,8 @@ local castle = SkyCastle.build()
 -- Seasonal decorations go last: they dress up the ground, hotel and castle
 -- built above (does nothing when Config.SEASONAL_THEME is nil)
 local christmasModel = ChristmasDecor.build()
+-- The Christmas Mystery's animals, present and sign (around the tree and the map; nothing off-season)
+ChristmasMystery.build()
 
 -- Pip's letters: attach each one to the spot built for it above.
 -- Letter 1 is the Christmas card, or a scroll at the base out of season.

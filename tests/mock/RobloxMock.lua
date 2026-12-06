@@ -333,6 +333,18 @@ function Instance.new(className)
     elseif className == "Player" then
         inst.CharacterAdded = makeSignal()
         inst.CharacterRemoving = makeSignal()
+        rawset(inst, "DisplayName", "")
+        -- Roblox friends check (a web call). Specs set player._friends =
+        -- { [userId] = true } or player._friendsError = true; _friendChecks
+        -- counts the calls.
+        inst.IsFriendsWith = function(self, userId)
+            rawset(self, "_friendChecks", (rawget(self, "_friendChecks") or 0) + 1)
+            if rawget(self, "_friendsError") then
+                error("friends service unavailable")
+            end
+            local friends = rawget(self, "_friends")
+            return friends ~= nil and friends[userId] == true
+        end
 
     elseif className == "ProximityPrompt" then
         local triggerHandlers = {}

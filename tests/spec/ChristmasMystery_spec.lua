@@ -1,0 +1,481 @@
+-- ChristmasMystery_spec.lua
+-- Tests for the Christmas Mystery: the six messenger animals, who they think
+-- is talking (Agata, her friend or anyone else), saved clues and rewards,
+-- the Christmas Eve present, Pip's finale and the star keepsake.
+-- Wired to the real GameSystems (in-memory DataStore) so saving is covered.
+
+local function fresh(name)
+    package.loaded[name] = nil
+    return require(name)
+end
+
+local AT = 1798066800 -- 24 Dec 2026 00:00 CET
+local DAY = 86400
+local CLUE_IDS = { "dog", "snowman", "cat", "bunny", "owl", "reindeer" }
+
+local realClock, realTime = os.clock, os.time
+local fakeClock, fakeNow = 1000, AT - 18 * DAY
+
+local function Players()
+    return game:GetService("Players")
+end
+
+-- Builds a fresh server. opts.themeOff = no seasonal theme;
+-- opts.decor = build ChristmasDecor first (the tree, presents and card).
+local function setup(opts)
+    opts = opts or {}
+    resetServices()
+    resetWorkspace()
+    _G._mockSharedFolder._children = {}
+    local Config = fresh("src.server.modules.Config")
+    if opts.themeOff then
+        Config.SEASONAL_THEME = nil
+    end
+    fresh("src.server.modules.ToolUtil")
+    fresh("src.shared.BuildUtil")
+    fresh("src.shared.MysteryRules")
+    local StoryContent = fresh("src.shared.StoryContent")
+    local RemoteEvents = fresh("src.shared.RemoteEvents")
+    local GameSystems = fresh("src.server.modules.GameSystems")
+    fresh("src.server.modules.MysteryModels")
+    local ChristmasMystery = fresh("src.server.modules.ChristmasMystery")
+
+    local env = {
+        Config = Config,
+        StoryContent = StoryContent,
+        M = StoryContent.MYSTERY,
+        RemoteEvents = RemoteEvents,
+        GameSystems = GameSystems,
+        ChristmasMystery = ChristmasMystery,
+        sent = { ShowDialogue = {}, MysteryUpdate = {}, PlayFinale = {}, Notify = {} },
+    }
+    for name in pairs(env.sent) do
+        RemoteEvents[name].FireClient = function(_self, player, payload)
+            table.insert(env.sent[name], { player = player, payload = payload })
+        end
+    end
+
+    GameSystems.init(Config)
+    env.quest = {
+        currentStep = function()
+            return { tip = "Ride the Sky Elevator." }
+        end,
+    }
+    ChristmasMystery.init(Config, GameSystems, RemoteEvents, StoryContent, env.quest)
+    if opts.decor then
+        local ChristmasDecor = fresh("src.server.modules.ChristmasDecor")
+        ChristmasDecor.init(Config, GameSystems, RemoteEvents, StoryContent)
+        ChristmasDecor.build()
+    end
+    env.refs = ChristmasMystery.build()
+    return env
+end
+
+local function store()
+    return game:GetService("DataStoreService")._stores["PlayerData_v3"]
+end
+
+local function join(userId, name, savedData)
+    if savedData then
+        store()._data[tostring(userId)] = savedData
+    end
+    local player = Instance.new("Player")
+    player.Name = name or ("Player" .. userId)
+    player.UserId = userId
+    player.Backpack = Instance.new("Backpack")
+    player.Parent = Players()
+    table.insert(Players()._playerList, player)
+    Players()._onPlayerAdded(player)
+    return player
+end
+
+local function leave(player)
+    local list = Players()._playerList
+    for i, p in ipairs(list) do
+        if p == player then
+            table.remove(list, i)
+            break
+        end
+    end
+    Players()._onPlayerRemoving(player)
+end
+
+local function stat(player, name)
+    return player:FindFirstChild("leaderstats"):FindFirstChild(name).Value
+end
+
+local function flag(env, player, ...)
+    for _, id in ipairs({ ... }) do
+        env.GameSystems.addStoryFlag(player, "clue:" .. id)
+    end
+end
+
+-- Talks to a messenger, after the per-player cooldown has passed
+local function talk(env, player, id)
+    fakeClock = fakeClock + 10
+    env.refs.prompts[id].Triggered:_fire(player)
+end
+
+local function last(env, name)
+    local list = env.sent[name]
+    local entry = list[#list]
+    return entry and entry.payload
+end
+
+local function contains(list, value)
+    for _, v in ipairs(list) do
+        if v == value then
+            return true
+        end
+    end
+    return false
+end
+
+local function clueById(env, id)
+    for _, clue in ipairs(env.M.clues) do
+        if clue.id == id then
+            return clue
+        end
+    end
+    return nil
+end
+
+local function flat(position)
+    return Vector3.new(position.X, 0, position.Z)
+end
+
+describe("ChristmasMystery", function()
+    before_each(function()
+        fakeClock, fakeNow = 1000, AT - 18 * DAY
+        os.clock = function()
+            return fakeClock
+        end
+        os.time = function()
+            return fakeNow
+        end
+    end)
+
+    after_each(function()
+        os.clock = realClock
+        os.time = realTime
+    end)
+
+    -- ---------------------------------------------------------------------
+    -- Building
+    -- ---------------------------------------------------------------------
+    describe("build", function()
+        it("builds six messengers at their spots, plus the present and the sign", function()
+            local env = setup()
+            for _, id in ipairs(CLUE_IDS) do
+                local prompt = env.refs.prompts[id]
+                assert.not_nil(prompt, id)
+                local body = prompt.Parent
+                assert.equals("Body", body.Name)
+                assert.is_true((body.Position - env.Config.MYSTERY_SPOTS[id].pos).Magnitude < 6, id)
+            end
+            assert.equals("MysteryPresent", env.refs.presentPart.Name)
+            assert.not_nil(env.refs.presentPrompt)
+            assert.not_nil(env.refs.signLabel)
+            assert.equals(workspace, env.refs.model.Parent)
+            assert.equals("ChristmasMystery", env.refs.model.Name)
+        end)
+
+        it("makes messengers untargetable", function()
+            local env = setup()
+            for _, id in ipairs(CLUE_IDS) do
+                local model = env.refs.prompts[id].Parent.Parent
+                assert.equals("Messenger_" .. id, model.Name)
+                assert.equals(id, model:GetAttribute("ClueId"))
+                assert.is_nil(model:GetAttribute("IsCreature"))
+                for _, d in ipairs(model:GetDescendants()) do
+                    assert.not_equals("Humanoid", d.ClassName, id)
+                end
+                local node = model
+                while node do
+                    local name = node.Name or ""
+                    assert.not_equals("Castle", name)
+                    assert.is_nil(string.find(name, "^Guard_"))
+                    node = node.Parent
+                end
+            end
+            local tagged = game:GetService("CollectionService"):GetTagged("MysteryMessenger")
+            assert.equals(6, #tagged)
+        end)
+
+        it("gives each messenger one solid body, a red scarf and a glowing envelope", function()
+            local env = setup()
+            for _, id in ipairs(CLUE_IDS) do
+                local model = env.refs.prompts[id].Parent.Parent
+                local solid = {}
+                for _, d in ipairs(model:GetDescendants()) do
+                    if d.ClassName == "Part" and d.CanCollide ~= false then
+                        table.insert(solid, d.Name)
+                    end
+                end
+                assert.same({ "Body" }, solid, id)
+                assert.not_nil(model:FindFirstChild("Scarf"), id)
+                local envelope = model:FindFirstChild("Envelope")
+                assert.not_nil(envelope, id)
+                assert.not_nil(envelope:FindFirstChild("EnvelopeGlow"), id)
+            end
+        end)
+
+        it("uses the same prompt text for everyone, without the child's name", function()
+            local env = setup()
+            for _, id in ipairs(CLUE_IDS) do
+                local prompt = env.refs.prompts[id]
+                assert.equals("Talk", prompt.ActionText)
+                assert.equals(clueById(env, id).messenger, prompt.ObjectText)
+            end
+            assert.equals("Open", env.refs.presentPrompt.ActionText)
+            for _, d in ipairs(env.refs.model:GetDescendants()) do
+                if d.ClassName == "ProximityPrompt" then
+                    for _, text in ipairs({ d.ActionText, d.ObjectText }) do
+                        assert.is_nil(string.find(text, env.StoryContent.CHILD_NAME, 1, true))
+                    end
+                end
+            end
+        end)
+
+        it("builds nothing when the theme is off", function()
+            local env = setup({ themeOff = true })
+            assert.is_nil(env.refs)
+            assert.is_nil(workspace:FindFirstChild("ChristmasMystery"))
+        end)
+
+        it("keeps the present clear of the tree's presents, card and snowman", function()
+            local env = setup({ decor = true })
+            local present = flat(env.refs.presentPart.Position)
+            local checked = 0
+            for _, d in ipairs(workspace:GetDescendants()) do
+                local near = d.Name == "ChristmasCard" or d.Name == "SnowBall" or string.find(d.Name, "^Present_")
+                if near and d.Position then
+                    checked = checked + 1
+                    assert.is_true((flat(d.Position) - present).Magnitude >= 5, d.Name)
+                end
+            end
+            assert.is_true(checked >= 7, "found the tree's presents, card and snowman")
+        end)
+    end)
+
+    -- ---------------------------------------------------------------------
+    -- Talking to the messengers
+    -- ---------------------------------------------------------------------
+    describe("talk", function()
+        it("greets a stranger with the message for Agata", function()
+            local env = setup()
+            local bob = join(201, "Bob")
+            talk(env, bob, "dog")
+            local d = last(env, "ShowDialogue")
+            local dog = clueById(env, "dog")
+            assert.equals(env.M.greetings.other[1], d.lines[1])
+            assert.equals(dog.messenger, d.speaker)
+            assert.equals(dog.icon, d.icon)
+            for _, line in ipairs(dog.lines) do
+                assert.is_true(contains(d.lines, line), line)
+            end
+            assert.is_false(contains(d.lines, dog.childLine))
+        end)
+
+        it("recognises Agata by her username", function()
+            local env = setup()
+            local agata = join(202, "AgataPlay45")
+            talk(env, agata, "dog")
+            local d = last(env, "ShowDialogue")
+            assert.equals(env.M.greetings.child[1], d.lines[1])
+            assert.is_true(contains(d.lines, clueById(env, "dog").childLine))
+        end)
+
+        it("recognises Agata's friend in the same server", function()
+            local env = setup()
+            join(10, "AgataPlay45")
+            local bob = join(203, "Bob")
+            bob._friends = { [10] = true }
+            talk(env, bob, "cat")
+            assert.equals(env.M.greetings.friend[1], last(env, "ShowDialogue").lines[1])
+        end)
+
+        it("treats a failing friend check as a stranger and asks only once", function()
+            local env = setup()
+            join(10, "AgataPlay45")
+            local bob = join(204, "Bob")
+            bob._friendsError = true
+            talk(env, bob, "cat")
+            assert.equals(env.M.greetings.other[1], last(env, "ShowDialogue").lines[1])
+            talk(env, bob, "owl")
+            assert.equals(env.M.greetings.other[1], last(env, "ShowDialogue").lines[1])
+            assert.equals(1, bob._friendChecks)
+        end)
+
+        it("saves the clue and pays once", function()
+            local env = setup()
+            local bob = join(205, "Bob")
+            local money, score = stat(bob, "Money"), stat(bob, "Score")
+            talk(env, bob, "dog")
+            assert.is_true(env.GameSystems.hasStoryFlag(bob, "clue:dog"))
+            assert.equals(money + 20, stat(bob, "Money"))
+            assert.equals(score + 25, stat(bob, "Score"))
+            talk(env, bob, "dog")
+            assert.equals(money + 20, stat(bob, "Money"))
+            assert.equals(env.M.greetings.again, last(env, "ShowDialogue").lines[1])
+        end)
+
+        it("pays once on a same-frame double trigger", function()
+            local env = setup()
+            local bob = join(206, "Bob")
+            local money = stat(bob, "Money")
+            env.refs.prompts.dog.Triggered:_fire(bob)
+            env.refs.prompts.dog.Triggered:_fire(bob)
+            assert.equals(1, #env.sent.ShowDialogue)
+            assert.equals(money + 20, stat(bob, "Money"))
+        end)
+
+        it("ignores talks before the player's data is ready", function()
+            local env = setup()
+            local bob = Instance.new("Player")
+            bob.Name = "Bob"
+            bob.UserId = 207
+            talk(env, bob, "dog")
+            assert.equals(0, #env.sent.ShowDialogue)
+            assert.equals(env.M.loading, last(env, "Notify"))
+            assert.is_false(env.GameSystems.hasStoryFlag(bob, "clue:dog"))
+        end)
+
+        it("points at the next missing clue, wrapping around", function()
+            local env = setup()
+            local bob = join(208, "Bob")
+            flag(env, bob, "snowman", "cat", "bunny", "owl")
+            talk(env, bob, "reindeer")
+            local lines = last(env, "ShowDialogue").lines
+            assert.equals(clueById(env, "dog").pointer, lines[#lines])
+        end)
+
+        it("repeat visit reminds where to go and adds the Keeper tip", function()
+            local env = setup()
+            local bob = join(209, "Bob")
+            talk(env, bob, "dog")
+            talk(env, bob, "dog")
+            assert.same({
+                env.M.greetings.again,
+                clueById(env, "snowman").pointer,
+                env.M.tipLead .. "Ride the Sky Elevator.",
+            }, last(env, "ShowDialogue").lines)
+        end)
+
+        it("greets Agata again by name", function()
+            local env = setup()
+            local agata = join(210, "AgataPlay45")
+            talk(env, agata, "dog")
+            talk(env, agata, "dog")
+            assert.equals(env.M.greetings.againChild, last(env, "ShowDialogue").lines[1])
+        end)
+
+        it("tells early finishers to come back on Christmas Eve", function()
+            local env = setup()
+            fakeNow = AT - 3 * DAY
+            local bob = join(211, "Bob")
+            flag(env, bob, "dog", "snowman", "cat", "bunny", "owl")
+            talk(env, bob, "reindeer")
+            local lines = last(env, "ShowDialogue").lines
+            assert.equals(string.format(env.M.allFoundEarly, "3 sleeps"), lines[#lines])
+        end)
+
+        it("sends finishers on Christmas Eve to the tree", function()
+            local env = setup()
+            fakeNow = AT
+            local bob = join(212, "Bob")
+            flag(env, bob, "dog", "snowman", "cat", "bunny", "owl")
+            talk(env, bob, "reindeer")
+            local lines = last(env, "ShowDialogue").lines
+            assert.equals(env.M.allFoundOpen, lines[#lines])
+        end)
+
+        it("thanks players after the finale", function()
+            local env = setup()
+            local bob = join(213, "Bob")
+            env.GameSystems.addStoryFlag(bob, "mystery:finale")
+            talk(env, bob, "owl")
+            assert.equals(env.M.afterFinale[1], last(env, "ShowDialogue").lines[1])
+        end)
+
+        it("toasts the first clue once", function()
+            local env = setup()
+            local bob = join(214, "Bob")
+            talk(env, bob, "dog")
+            talk(env, bob, "cat")
+            local toasts = 0
+            for _, entry in ipairs(env.sent.Notify) do
+                if entry.payload == env.M.firstClueToast then
+                    toasts = toasts + 1
+                end
+            end
+            assert.equals(1, toasts)
+        end)
+
+        it("sends the found clues to the player", function()
+            local env = setup()
+            local bob = join(215, "Bob")
+            talk(env, bob, "dog")
+            local update = last(env, "MysteryUpdate")
+            assert.same({ "dog" }, update.found)
+            assert.equals(6, update.total)
+            assert.is_false(update.isChild)
+            assert.is_false(update.finaleDone)
+            assert.equals(AT, update.unlockAt)
+            assert.equals(1, update.utcOffsetHours)
+            assert.is_true(update.active)
+        end)
+
+        it("keeps found clues across a rejoin", function()
+            local env = setup()
+            local bob = join(216, "Bob")
+            talk(env, bob, "dog")
+            leave(bob)
+            local saved = store()._data["216"]
+
+            local env2 = setup()
+            join(216, "Bob", saved)
+            assert.same({ "dog" }, last(env2, "MysteryUpdate").found)
+            assert.is_not_nil(env)
+        end)
+
+        it("keeps Agata's lines on her screen", function()
+            local env = setup()
+            local agata = join(217, "AgataPlay45")
+            join(218, "Bob")
+            env.sent = { ShowDialogue = {}, MysteryUpdate = {}, PlayFinale = {}, Notify = {} }
+            for name in pairs(env.sent) do
+                env.RemoteEvents[name].FireClient = function(_self, player, payload)
+                    table.insert(env.sent[name], { player = player, payload = payload })
+                end
+            end
+            talk(env, agata, "dog")
+            talk(env, agata, "dog")
+            local count = 0
+            for _, list in pairs(env.sent) do
+                for _, entry in ipairs(list) do
+                    count = count + 1
+                    assert.equals(agata, entry.player)
+                end
+            end
+            assert.is_true(count >= 3)
+        end)
+
+        it("sends clues read-only after the season", function()
+            local env = setup()
+            local bob = join(219, "Bob")
+            talk(env, bob, "dog")
+            leave(bob)
+            local saved = store()._data["219"]
+
+            local env2 = setup({ themeOff = true })
+            join(219, "Bob", saved)
+            local update = last(env2, "MysteryUpdate")
+            assert.is_false(update.active)
+            assert.same({ "dog" }, update.found)
+            join(220, "Carol")
+            assert.equals(1, #env2.sent.MysteryUpdate, "a player with no clues gets nothing")
+            assert.is_not_nil(env)
+        end)
+    end)
+end)
