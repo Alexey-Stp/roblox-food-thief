@@ -355,6 +355,23 @@ describe("ChristmasMystery", function()
             assert.equals(env.M.greetings.friend[1], last(env, "ShowDialogue").lines[1])
         end)
 
+        it("records no clue for a player who left during the friend check", function()
+            local env = setup()
+            join(10, "AgataPlay45") -- a child in the server, so the friend check runs
+            local bob = join(319, "Bob")
+            local rejoined
+            bob.IsFriendsWith = function()
+                leave(bob)
+                bob.Parent = nil
+                rejoined = join(319, "Bob")
+                return false
+            end
+            talk(env, bob, "dog")
+
+            assert.is_false(env.GameSystems.hasStoryFlag(rejoined, "clue:dog"))
+            assert.equals(0, stat(rejoined, "Money"))
+        end)
+
         it("treats a failing friend check as a stranger and asks only once", function()
             local env = setup()
             join(10, "AgataPlay45")
@@ -770,6 +787,51 @@ describe("ChristmasMystery", function()
             bob.CharacterAdded:_fire(character)
             assert.equals(0, sparkles(root))
             assert.is_false(env.ChristmasMystery.applyKeepsake(bob))
+        end)
+
+        it("adds the keepsake sparkle when the root part arrives late", function()
+            setup({ themeOff = true })
+            local bob = join(316, "Bob", { story = { "keepsake:star", "mystery:finale" } })
+            local character = Instance.new("Model")
+            bob.Character = character
+            bob.CharacterAdded:_fire(character)
+            local root = Instance.new("Part")
+            root.Name = "HumanoidRootPart"
+            root.Parent = character
+            assert.equals(1, sparkles(root))
+        end)
+
+        it("stops waiting for a late root part once the character is removed", function()
+            setup({ themeOff = true })
+            local bob = join(317, "Bob", { story = { "keepsake:star", "mystery:finale" } })
+            local character = Instance.new("Model")
+            bob.Character = character
+            bob.CharacterAdded:_fire(character)
+            character.AncestryChanged:_fire(character, nil)
+            local root = Instance.new("Part")
+            root.Name = "HumanoidRootPart"
+            root.Parent = character
+            assert.equals(0, sparkles(root))
+        end)
+
+        it("pays nothing to a player who left during the friend check", function()
+            local env = setup()
+            fakeNow = AT
+            join(10, "AgataPlay45") -- a child in the server, so the friend check runs
+            local bob = join(318, "Bob")
+            allClues(env, bob)
+            local rejoined
+            bob.IsFriendsWith = function()
+                -- The web call yields: meanwhile Bob leaves and joins again
+                leave(bob)
+                bob.Parent = nil
+                rejoined = join(318, "Bob")
+                return false
+            end
+            open(env, bob)
+
+            assert.is_false(env.GameSystems.hasStoryFlag(rejoined, "mystery:finale"))
+            assert.equals(0, stat(rejoined, "Money"))
         end)
 
         it("keeps the sparkle after the season", function()

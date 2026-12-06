@@ -209,6 +209,9 @@ function ChristmasMystery.talk(player, clueId)
 	end
 
 	local kind = ChristmasMystery.playerKind(player)
+	if player.Parent ~= Players then
+		return -- left while the friend check yielded: their rejoined session must not get this
+	end
 	local found = foundSet(player)
 	local tip = keeperTip(player)
 	local lines = {}
@@ -332,6 +335,9 @@ function ChristmasMystery.openPresent(player)
 	end
 
 	local kind = ChristmasMystery.playerKind(player)
+	if player.Parent ~= Players then
+		return -- left while the friend check yielded: their rejoined session must not get this
+	end
 	-- First time only: flags go in before anything is paid
 	if GameSystems.addStoryFlag(player, MysteryRules.FINALE_FLAG) then
 		GameSystems.addStoryFlag(player, MysteryRules.KEEPSAKE_FLAG)
@@ -376,16 +382,31 @@ end
 -- Lifecycle
 -- -------------------------------------------------------------------------
 
--- The keepsake goes on every new character, in season or not
+-- The keepsake goes on every new character, in season or not: at once, or
+-- when its HumanoidRootPart arrives, however late, until the character goes
 local function watchCharacters(player)
 	player.CharacterAdded:Connect(function(character)
 		if not GameSystems.hasStoryFlag(player, MysteryRules.KEEPSAKE_FLAG) then
 			return
 		end
-		local root = character:FindFirstChild("HumanoidRootPart") or character:WaitForChild("HumanoidRootPart", 5)
-		if root then
+		if character:FindFirstChild("HumanoidRootPart") then
 			ChristmasMystery.applyKeepsake(player, character)
+			return
 		end
+		local waiting, removed
+		waiting = character.ChildAdded:Connect(function(child)
+			if child.Name == "HumanoidRootPart" then
+				waiting:Disconnect()
+				removed:Disconnect()
+				ChristmasMystery.applyKeepsake(player, character)
+			end
+		end)
+		removed = character.AncestryChanged:Connect(function(_, parent)
+			if parent == nil then
+				waiting:Disconnect()
+				removed:Disconnect()
+			end
+		end)
 	end)
 end
 

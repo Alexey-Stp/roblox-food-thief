@@ -116,6 +116,7 @@ end)
 -- Toasts (Notify RemoteEvent)
 -- -------------------------------------------------------------------------
 local TOAST_LIFETIME = 3
+local UNSAVED_LIFETIME = 12 -- the "nothing will be saved" warning stays longer
 local MAX_TOASTS = 4
 
 local toastList = Instance.new("Frame")
@@ -133,7 +134,7 @@ toastLayout.Parent = toastList
 
 local toastCounter = 0
 
-local function showToast(text)
+local function showToast(text, lifetime)
 	if type(text) ~= "string" then
 		return
 	end
@@ -167,7 +168,7 @@ local function showToast(text)
 	corner.CornerRadius = UDim.new(0, 6)
 	corner.Parent = toast
 
-	task.delay(TOAST_LIFETIME, function()
+	task.delay(lifetime or TOAST_LIFETIME, function()
 		if not toast.Parent then
 			return
 		end
@@ -180,4 +181,19 @@ local function showToast(text)
 end
 
 local Notify = ReplicatedStorage:WaitForChild("Shared"):WaitForChild("Events"):WaitForChild("Notify")
-Notify.OnClientEvent:Connect(showToast)
+Notify.OnClientEvent:Connect(function(text)
+	showToast(text)
+end)
+
+-- GameSystems couldn't load this player's save, so it won't save this visit
+-- either (that protects the real record): tell them once
+local UNSAVED_TEXT = "⚠ Your saved progress couldn't load, so this visit won't be saved. Try rejoining later!"
+local warnedUnsaved = false
+local function warnIfUnsaved()
+	if localPlayer:GetAttribute("SessionUnsaved") and not warnedUnsaved then
+		warnedUnsaved = true
+		showToast(UNSAVED_TEXT, UNSAVED_LIFETIME)
+	end
+end
+localPlayer:GetAttributeChangedSignal("SessionUnsaved"):Connect(warnIfUnsaved)
+warnIfUnsaved()

@@ -706,6 +706,22 @@ describe("GameSystems", function()
             assert.is_true(GS.hasStoryFlag(player, "first_sell"))
         end)
 
+        it("keeps a pet hidden during the load window hidden", function()
+            local GS = loadGameSystems()
+            store()._data["1091"] = { pets = { "dog" }, activePet = "dog" }
+            local player = makeLivePlayer(1091)
+            local realGet = store().GetAsync
+            store().GetAsync = function(self, key)
+                assert.is_true(GS.setActivePet(player, nil)) -- hidden while loading
+                return realGet(self, key)
+            end
+            game:GetService("Players")._onPlayerAdded(player)
+
+            assert.is_nil(GS.getActivePet(player))
+            assert.is_nil(player:GetAttribute("Pet"))
+            assert.is_true(GS.getPets(player).dog, "the saved pet stays unlocked")
+        end)
+
         it("refuses to activate a pet that is not unlocked", function()
             local GS = loadGameSystems()
             store()._data["1005"] = {}
@@ -728,6 +744,7 @@ describe("GameSystems", function()
             assert.equals(player, seen[1])
             assert.is_true(player:GetAttribute("DataLoaded"))
             assert.is_true(GS.isDataReady(player))
+            assert.is_nil(player:GetAttribute("SessionUnsaved"))
         end)
 
         it("is still ready (but never saves) when every load attempt failed", function()
@@ -744,6 +761,7 @@ describe("GameSystems", function()
 
             assert.equals(1, ready)
             assert.same({ "first_steal" }, store()._data["1007"].story, "saved record untouched")
+            assert.is_true(player:GetAttribute("SessionUnsaved"), "the client warns the player")
         end)
 
         it("addScore adds to Score only", function()

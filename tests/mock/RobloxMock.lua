@@ -285,6 +285,8 @@ function Instance.new(className)
                 rawset(t, "_parent", v)
                 if v and v._children then
                     table.insert(v._children, t)
+                    local added = rawget(v, "ChildAdded")
+                    if added then added:_fire(t) end
                 end
             else
                 rawset(t, k, v)
@@ -426,6 +428,7 @@ function Instance.new(className)
     -- Destroying / AncestryChanged signals — available on all instances
     inst.Destroying = makeSignal()
     inst.AncestryChanged = makeSignal()
+    inst.ChildAdded = makeSignal() -- fired when a child is parented here
 
     -- Model: PrimaryPart property
     if className == "Model" then

@@ -135,6 +135,7 @@ end
 
 -- Marks the load as finished (success, failure or unsaved session): clients
 -- see the "DataLoaded" attribute and server modules get their callbacks.
+-- An unsaved session also sets "SessionUnsaved", so the Hud warns the player.
 local function markReady(player, settings)
 	settings.ready = true
 	player:SetAttribute("DataLoaded", true)
@@ -329,6 +330,7 @@ local function loadPlayer(player)
 		letters = {},
 		pets = {},
 		activePet = nil,
+		activePetChosen = false, -- setActivePet ran this session (even to hide the pet)
 		cooldowns = {},
 		loaded = false,
 		ready = false,
@@ -344,6 +346,7 @@ local function loadPlayer(player)
 
 	if not playerStore then
 		-- Studio without API access: run the session unsaved
+		player:SetAttribute("SessionUnsaved", true)
 		markReady(player, settings)
 		return
 	end
@@ -364,6 +367,7 @@ local function loadPlayer(player)
 				.. " — session will NOT be saved to protect existing data: "
 				.. tostring(data)
 		)
+		player:SetAttribute("SessionUnsaved", true)
 		markReady(player, settings)
 		return
 	end
@@ -388,8 +392,9 @@ local function loadPlayer(player)
 		mergeIdList(settings.story, data.story)
 		mergeIdList(settings.letters, data.letters)
 		mergeIdList(settings.pets, data.pets)
-		-- A pet picked during the load window wins; otherwise restore the saved one
-		if settings.activePet == nil and type(data.activePet) == "string" and settings.pets[data.activePet] then
+		-- A choice made during the load window wins, hiding the pet included;
+		-- otherwise restore the saved one
+		if not settings.activePetChosen and type(data.activePet) == "string" and settings.pets[data.activePet] then
 			settings.activePet = data.activePet
 			publishPet(player, settings.activePet)
 		end
@@ -574,6 +579,7 @@ function GameSystems.setActivePet(player, petId)
 		return false
 	end
 	settings.activePet = petId
+	settings.activePetChosen = true
 	publishPet(player, petId)
 	return true
 end
