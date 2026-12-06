@@ -55,6 +55,75 @@ function NpcUtil.hasLineOfSight(fromPos, toPart, ignoreList)
 end
 
 -- -------------------------------------------------------------------------
+-- Path following, shared by guards and creatures. Non-blocking apart from
+-- ComputeAsync: called once per controller tick, the path is cached in
+-- state.path and recomputed when stale or when the target has moved.
+-- -------------------------------------------------------------------------
+
+local PATH_MAX_AGE = 1.5 -- seconds before a path is recomputed
+local PATH_TARGET_DRIFT = 8 -- studs the target may move before recomputing
+local WAYPOINT_REACHED = 3 -- studs
+
+-- agent: { radius, height } or nil (a guard-sized 1.5 × 5)
+local function computePath(fromPos, toPos, agent)
+	local waypoints = nil
+	pcall(function()
+		local path = game:GetService("PathfindingService"):CreatePath({
+			AgentRadius = agent and agent.radius or 1.5,
+			AgentHeight = agent and agent.height or 5,
+			AgentCanJump = false,
+			AgentCanClimb = false,
+			WaypointSpacing = 2,
+		})
+		path:ComputeAsync(fromPos, toPos)
+		if path.Status == Enum.PathStatus.Success then
+			waypoints = path:GetWaypoints()
+		end
+	end)
+	return waypoints
+end
+
+-- Moves humanoid one step along a path from root to targetPos. Falls back to
+-- a direct MoveTo when no path is found.
+function NpcUtil.followPath(state, humanoid, root, targetPos, agent)
+	local now = os.clock()
+	local p = state.path
+	local stale = not p
+		or now - p.computedAt > PATH_MAX_AGE
+		or (targetPos - p.target).Magnitude > PATH_TARGET_DRIFT
+		or p.index > #p.waypoints
+
+	if stale then
+		local waypoints = computePath(root.Position, targetPos, agent)
+		if not waypoints or #waypoints < 2 then
+			state.path = nil
+			humanoid:MoveTo(targetPos)
+			return
+		end
+		-- Waypoint 1 is the NPC's own position
+		p = { waypoints = waypoints, index = 2, target = targetPos, computedAt = now }
+		state.path = p
+	end
+
+	-- Skip waypoints already reached
+	while p.index <= #p.waypoints do
+		local wp = p.waypoints[p.index]
+		local flat = Vector3.new(wp.Position.X, root.Position.Y, wp.Position.Z)
+		if (flat - root.Position).Magnitude > WAYPOINT_REACHED then
+			break
+		end
+		p.index = p.index + 1
+	end
+
+	local wp = p.waypoints[p.index]
+	if wp then
+		humanoid:MoveTo(wp.Position)
+	else
+		humanoid:MoveTo(targetPos)
+	end
+end
+
+-- -------------------------------------------------------------------------
 -- Damage: every hit on an NPC (bat, guns) goes through damageNpc
 -- -------------------------------------------------------------------------
 

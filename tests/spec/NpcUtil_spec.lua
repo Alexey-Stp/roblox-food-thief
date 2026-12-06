@@ -262,6 +262,51 @@ describe("NpcUtil", function()
 		end)
 	end)
 
+	describe("followPath", function()
+		before_each(function()
+			resetServices()
+			resetWorkspace()
+		end)
+
+		local function mover()
+			local humanoid = Instance.new("Humanoid")
+			local moves = {}
+			humanoid.MoveTo = function(_self, pos)
+				table.insert(moves, pos)
+			end
+			local root = Instance.new("Part")
+			root.Position = Vector3.new(0, 0, 0)
+			return humanoid, root, moves
+		end
+
+		it("falls back to a direct MoveTo when no path is found", function()
+			local NpcUtil = loadNpcUtil()
+			local humanoid, root, moves = mover()
+			local target = Vector3.new(20, 0, 0)
+			NpcUtil.followPath({}, humanoid, root, target, nil)
+			assert.equals(target, moves[#moves])
+		end)
+
+		it("walks to waypoint 2 of a found path, with the agent's size", function()
+			local NpcUtil = loadNpcUtil()
+			local pfs = game:GetService("PathfindingService")
+			local params
+			local realCreate = pfs.CreatePath
+			pfs.CreatePath = function(self, p)
+				params = p
+				return realCreate(self, p)
+			end
+			local a, b, c = Vector3.new(0, 0, 0), Vector3.new(10, 0, 0), Vector3.new(20, 0, 0)
+			pfs._status = Enum.PathStatus.Success
+			pfs._waypoints = { { Position = a }, { Position = b }, { Position = c } }
+			local humanoid, root, moves = mover()
+			NpcUtil.followPath({}, humanoid, root, c, { radius = 3, height = 5 })
+			assert.equals(b, moves[#moves])
+			assert.equals(3, params.AgentRadius)
+			assert.equals(5, params.AgentHeight)
+		end)
+	end)
+
 	describe("respawnOnDeath", function()
 		it("stops the NPC, removes its body and respawns it once", function()
 			local NpcUtil = loadNpcUtil()
