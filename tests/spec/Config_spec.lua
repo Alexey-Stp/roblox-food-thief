@@ -441,4 +441,43 @@ describe("Config", function()
         end)
     end)
 
+    -- -----------------------------------------------------------------------
+    -- Names players see have a Strings entry (both languages)
+    -- -----------------------------------------------------------------------
+    describe("localization", function()
+        local Strings = require("src.shared.Strings")
+
+        local function assertTranslated(key, english)
+            local entry = Strings[key]
+            assert.is_table(entry, key .. " is missing from Strings.lua")
+            assert.equals(english, entry.en, key .. ": the English text must be the name itself")
+            assert.is_string(entry.ru, key .. " has no Russian text")
+            assert.is_true(#entry.ru > 0, key .. " has empty Russian text")
+        end
+
+        it("names every food type", function()
+            for _, ft in ipairs(Config.FOOD_TYPES) do
+                assertTranslated("food." .. ft.name, ft.name)
+            end
+        end)
+
+        it("names every creature kind", function()
+            for kind, def in pairs(Config.CREATURE_KINDS) do
+                assertTranslated("creature." .. kind, def.label)
+            end
+        end)
+
+        it("names every hotel creature", function()
+            for _, list in ipairs({
+                Config.CREATURE_NAMES_WOLF,
+                Config.CREATURE_NAMES_BEAR,
+                Config.CREATURE_NAMES_OCCULTIST,
+            }) do
+                for _, name in ipairs(list) do
+                    assertTranslated("npc." .. name, name)
+                end
+            end
+        end)
+    end)
+
 end)

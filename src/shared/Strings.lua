@@ -351,6 +351,116 @@ return {
 	["lift.stop.throne_room"] = { en = "Throne Room", ru = "Тронный зал" },
 
 	-- ---------------------------------------------------------------------
+	-- Client UI: shared buttons and the ⚙ Settings panel
+	-- ---------------------------------------------------------------------
+	["ui.close"] = { en = "Close", ru = "Закрыть" },
+	["ui.next"] = { en = "Next ▶", ru = "Далее ▶" },
+	["ui.ok"] = { en = "OK ✓", ru = "ОК ✓" },
+	["ui.tab_letters"] = { en = "✉ Letters", ru = "✉ Письма" },
+	["ui.tab_mystery"] = { en = "🎄 Mystery", ru = "🎄 Тайна" },
+	["settings.title"] = { en = "⚙ Settings", ru = "⚙ Настройки" },
+
+	-- ---------------------------------------------------------------------
+	-- Client UI: HUD, clock, carpet banners
+	-- ---------------------------------------------------------------------
+	["hud.speed"] = { en = "⚡ Spd:  {v}", ru = "⚡ Скор.:  {v}" },
+	["hud.jump"] = { en = "🦘 Jmp:  {v}", ru = "🦘 Прыж.:  {v}" },
+	["hud.unsaved"] = {
+		en = "⚠ Your saved progress couldn't load, so this visit won't be saved. Try rejoining later!",
+		ru = "⚠ Сохранённый прогресс не загрузился, поэтому эта игра не сохранится. Попробуй зайти позже!",
+	},
+	["clock.loading"] = { en = "🕐 Loading...", ru = "🕐 Загрузка..." },
+	["clock.night"] = { en = "🌙 Night", ru = "🌙 Ночь" },
+	["clock.evening"] = { en = "🌆 Evening", ru = "🌆 Вечер" },
+	["clock.dawn"] = { en = "🌅 Dawn", ru = "🌅 Рассвет" },
+	["clock.day"] = { en = "☀ Daytime", ru = "☀ День" },
+	["clock.dawn_in"] = { en = "Dawn in: {time}", ru = "До рассвета: {time}" },
+	["clock.night_in"] = { en = "Night in: {time}", ru = "До ночи: {time}" },
+	["clock.evening_in"] = { en = "Evening in: {time}", ru = "До вечера: {time}" },
+	["clock.under_a_second"] = { en = "< 1s", ru = "< 1 с" },
+	["clock.min_sec"] = { en = "{m}m {s}s", ru = "{m} мин {s} с" },
+	["clock.sec"] = { en = "{s}s", ru = "{s} с" },
+	["carpet.revoked"] = {
+		en = "The flying carpet vanished at dawn!",
+		ru = "На рассвете ковёр-самолёт исчез!",
+	},
+	["carpet.spawned"] = {
+		en = "A Flying Carpet appeared near the restaurant!",
+		ru = "У ресторана появился ковёр-самолёт!",
+	},
+
+	-- ---------------------------------------------------------------------
+	-- Client UI: fridge popup and per-player fridge text (FridgeClient)
+	-- ---------------------------------------------------------------------
+	["fridge.stored"] = { en = "Stored: {food}", ru = "В холодильнике: {food}" },
+	["fridge.base_price"] = { en = "Base Price:    ${money}", ru = "Базовая цена:    ${money}" },
+	["fridge.bonus"] = { en = "Fridge Bonus:  +${money}", ru = "Бонус холодильника:  +${money}" },
+	["fridge.final"] = { en = "Final Value:   ${money}", ru = "Итоговая цена:   ${money}" },
+	["fridge.info"] = {
+		en = "Your fridge: Lv {level} / {max}  ·  +{pct}%  ·  next ${cost}",
+		ru = "Твой холодильник: ур. {level} / {max}  ·  +{pct}%  ·  дальше ${cost}",
+	},
+	["fridge.info_max"] = {
+		en = "Your fridge: Lv {level} / {max}  ·  +{pct}%  ·  MAX",
+		ru = "Твой холодильник: ур. {level} / {max}  ·  +{pct}%  ·  МАКС.",
+	},
+	["prompt.your_fridge_level"] = {
+		en = "Your Fridge (Lv {level})",
+		ru = "Твой холодильник (ур. {level})",
+	},
+	["prompt.store_food_bonus"] = { en = "Store Food (+{pct}%)", ru = "Положить еду (+{pct}%)" },
+	["prompt.upgrade_fridge_to"] = {
+		en = "Upgrade to Lv {next} (${cost})",
+		ru = "Улучшить до ур. {next} (${cost})",
+	},
+
+	-- ---------------------------------------------------------------------
+	-- Client UI: quest tracker and banner (QuestUI)
+	-- ---------------------------------------------------------------------
+	["quest.header"] = { en = "📜 QUEST {n}/{total}", ru = "📜 ЗАДАНИЕ {n}/{total}" },
+	["quest.header_plain"] = { en = "📜 QUEST", ru = "📜 ЗАДАНИЕ" },
+	["quest.all_done_header"] = { en = "🏆 ALL DONE", ru = "🏆 ВСЁ ГОТОВО" },
+	["quest.all_done_title"] = { en = "All quests complete!", ru = "Все задания выполнены!" },
+	["quest.all_done_body"] = {
+		en = "The Castle Keeper will have new jobs soon. Keep looking for Pip's letters!",
+		ru = "Скоро у Хранителя замка будут новые поручения. А пока ищи письма Пипа!",
+	},
+	["quest.complete_banner"] = { en = "⭐ QUEST COMPLETE! ⭐", ru = "⭐ ЗАДАНИЕ ВЫПОЛНЕНО! ⭐" },
+
+	-- ---------------------------------------------------------------------
+	-- Client UI: the letters window and the Mystery tab (LetterUI, MysteryPage)
+	-- ---------------------------------------------------------------------
+	["letters.button"] = {
+		en = "✉ Pip's letters  {found}/{total}",
+		ru = "✉ Письма Пипа  {found}/{total}",
+	},
+	["letters.list_title"] = {
+		en = "✉ Pip's Letters  {found}/{total}",
+		ru = "✉ Письма Пипа  {found}/{total}",
+	},
+	["letters.row_found"] = { en = "✉  #{n}   {title}", ru = "✉  №{n}   {title}" },
+	["letters.row_locked"] = { en = "🔒  #{n}   ? ? ?", ru = "🔒  №{n}   ? ? ?" },
+	["letters.hint"] = {
+		en = "Pip hid glowing letters all around the world. Each one has a riddle that leads to the next!",
+		ru = "Пип спрятал светящиеся письма по всему миру. В каждом — загадка, которая ведёт к следующему!",
+	},
+	["letters.header"] = { en = "✉ Letter {n} of {total}", ru = "✉ Письмо {n} из {total}" },
+	["letters.signature"] = { en = "🐉 {@story.LETTER_SIGNATURE}", ru = "🐉 {@story.LETTER_SIGNATURE}" },
+	["mystery.page_title"] = { en = "🎄 {@story.MYSTERY.title}", ru = "🎄 {@story.MYSTERY.title}" },
+	["mystery.question"] = { en = "🔎 {@story.MYSTERY.question}", ru = "🔎 {@story.MYSTERY.question}" },
+	["mystery.clues_header"] = { en = "✉ Clues  {found}/{total}", ru = "✉ Улики  {found}/{total}" },
+	["mystery.row_found"] = { en = "#{n}   {icon}  {name}", ru = "№{n}   {icon}  {name}" },
+	["mystery.row_missing"] = { en = "#{n}   ???   {hint}", ru = "№{n}   ???   {hint}" },
+	["mystery.clue_header"] = { en = "🎄 Clue {n} of {total}", ru = "🎄 Улика {n} из {total}" },
+	["mystery.finale_row"] = { en = "💌 {title}", ru = "💌 {title}" },
+	["mystery.solved"] = { en = "🎉 Mystery solved!", ru = "🎉 Тайна разгадана!" },
+	["mystery.christmas_eve"] = { en = "🎄 It's Christmas Eve!", ru = "🎄 Наступил Сочельник!" },
+	["mystery.countdown"] = {
+		en = "🌙 {sleeps} until Christmas Eve",
+		ru = "🌙 До Сочельника: {sleeps}",
+	},
+
+	-- ---------------------------------------------------------------------
 	-- Tool names and tooltips (the hotbar)
 	-- ---------------------------------------------------------------------
 	["tool.bat"] = { en = "Bat", ru = "Бита" },

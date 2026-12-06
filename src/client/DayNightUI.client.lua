@@ -2,9 +2,14 @@
 -- Shows a day/night clock panel with current in-game time, current phase,
 -- and a countdown to the next phase (evening → night → dawn).
 -- The panel background colour shifts with the time of day.
+-- Text is written every second in the player's language (a 24-hour clock in
+-- Russian), so a language change shows at the next tick.
 
 local Players = game:GetService("Players")
 local Lighting = game:GetService("Lighting")
+local ReplicatedStorage = game:GetService("ReplicatedStorage")
+
+local Locale = require(ReplicatedStorage:WaitForChild("Shared"):WaitForChild("Locale"))
 
 local localPlayer = Players.LocalPlayer
 
@@ -70,7 +75,7 @@ timeLabel.TextColor3 = Color3.fromRGB(255, 255, 220)
 timeLabel.TextScaled = true
 timeLabel.TextXAlignment = Enum.TextXAlignment.Left
 timeLabel.Font = Enum.Font.GothamBold
-timeLabel.Text = "🕐 Loading..."
+timeLabel.Text = Locale.t(Locale.of(localPlayer), "clock.loading")
 timeLabel.Parent = panel
 
 -- Row 2: phase name  (e.g. "☀ Daytime")
@@ -100,11 +105,14 @@ countdownLabel.Text = ""
 countdownLabel.Parent = panel
 
 -- -------------------------------------------------------------------------
--- Helper: format an in-game hour (0-24 float) as "H:MM AM/PM"
+-- Helper: format an in-game hour (0-24 float) as "H:MM AM/PM" ("H:MM" in Russian)
 -- -------------------------------------------------------------------------
-local function formatTime(hour)
+local function formatTime(hour, lang)
 	local h = math.floor(hour) % 24
 	local min = math.floor((hour - math.floor(hour)) * 60)
+	if lang == "ru" then
+		return string.format("%d:%02d", h, min)
+	end
 	local suffix = h >= 12 and "PM" or "AM"
 	local h12 = h % 12
 	if h12 == 0 then
@@ -125,19 +133,19 @@ local function secondsUntil(currentHour, targetHour)
 end
 
 -- -------------------------------------------------------------------------
--- Helper: format real seconds as "Xm Ys" (or "< 1s")
+-- Helper: format real seconds as "Xm Ys" (or "< 1s") in the given language
 -- -------------------------------------------------------------------------
-local function formatCountdown(seconds)
+local function formatCountdown(seconds, lang)
 	seconds = math.max(0, math.floor(seconds))
 	if seconds == 0 then
-		return "< 1s"
+		return Locale.t(lang, "clock.under_a_second")
 	end
 	local m = math.floor(seconds / 60)
 	local s = seconds % 60
 	if m > 0 then
-		return string.format("%dm %02ds", m, s)
+		return Locale.t(lang, "clock.min_sec", { m = m, s = string.format("%02d", s) })
 	else
-		return string.format("%ds", s)
+		return Locale.t(lang, "clock.sec", { s = s })
 	end
 end
 
@@ -158,42 +166,39 @@ local PHASE_COLOURS = {
 task.spawn(function()
 	while true do
 		local hour = Lighting.ClockTime -- 0–24
+		local lang = Locale.of(localPlayer)
 
 		-- ── current time string ──────────────────────────────────────────
-		timeLabel.Text = "🕐 " .. formatTime(hour)
+		timeLabel.Text = "🕐 " .. formatTime(hour, lang)
 
 		-- ── determine current phase and next milestone ───────────────────
-		local bgColor, phaseText, countdownText
+		local bgColor, phaseKey, countdownKey, secs
 
 		if hour >= HOUR_NIGHT or hour < HOUR_DAWN then
 			-- Night / early morning
 			bgColor = PHASE_COLOURS.night
-			phaseText = "🌙 Night"
-			local secs = secondsUntil(hour, HOUR_DAWN)
-			countdownText = "Dawn in: " .. formatCountdown(secs)
+			phaseKey, countdownKey = "clock.night", "clock.dawn_in"
+			secs = secondsUntil(hour, HOUR_DAWN)
 		elseif hour >= HOUR_EVENING then
 			-- Evening (17–20)
 			bgColor = PHASE_COLOURS.evening
-			phaseText = "🌆 Evening"
-			local secs = secondsUntil(hour, HOUR_NIGHT)
-			countdownText = "Night in: " .. formatCountdown(secs)
+			phaseKey, countdownKey = "clock.evening", "clock.night_in"
+			secs = secondsUntil(hour, HOUR_NIGHT)
 		elseif hour >= HOUR_DAWN and hour < 8 then
 			-- Dawn (6–8)
 			bgColor = PHASE_COLOURS.dawn
-			phaseText = "🌅 Dawn"
-			local secs = secondsUntil(hour, HOUR_EVENING)
-			countdownText = "Evening in: " .. formatCountdown(secs)
+			phaseKey, countdownKey = "clock.dawn", "clock.evening_in"
+			secs = secondsUntil(hour, HOUR_EVENING)
 		else
 			-- Daytime (8–17)
 			bgColor = PHASE_COLOURS.day
-			phaseText = "☀ Daytime"
-			local secs = secondsUntil(hour, HOUR_EVENING)
-			countdownText = "Evening in: " .. formatCountdown(secs)
+			phaseKey, countdownKey = "clock.day", "clock.evening_in"
+			secs = secondsUntil(hour, HOUR_EVENING)
 		end
 
 		panel.BackgroundColor3 = bgColor
-		phaseLabel.Text = phaseText
-		countdownLabel.Text = countdownText
+		phaseLabel.Text = Locale.t(lang, phaseKey)
+		countdownLabel.Text = Locale.t(lang, countdownKey, { time = formatCountdown(secs, lang) })
 
 		task.wait(1)
 	end

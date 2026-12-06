@@ -6,6 +6,9 @@
 --     the Next button (or Enter) pages through them
 --   • "Quest complete!" banner when a step is finished
 -- Everything comes from the server (QuestUpdate, ShowDialogue); nothing is sent back.
+-- Dialogue arrives in the player's language. The tracker and banner are
+-- stamped with keys (step titles by step id), so the Localizer keeps them in
+-- the player's language.
 
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
@@ -14,7 +17,9 @@ local UserInputService = game:GetService("UserInputService")
 
 local localPlayer = Players.LocalPlayer
 
-local eventsFolder = ReplicatedStorage:WaitForChild("Shared"):WaitForChild("Events")
+local Shared = ReplicatedStorage:WaitForChild("Shared")
+local Locale = require(Shared:WaitForChild("Locale"))
+local eventsFolder = Shared:WaitForChild("Events")
 local EventState = require(script.Parent:WaitForChild("EventState")) -- owns QuestUpdate (LetterUI needs it too)
 local ShowDialogue = eventsFolder:WaitForChild("ShowDialogue")
 
@@ -102,8 +107,8 @@ headerLabel.Font = Enum.Font.GothamBold
 headerLabel.TextSize = 13
 headerLabel.TextColor3 = Color3.fromRGB(200, 185, 255)
 headerLabel.TextXAlignment = Enum.TextXAlignment.Left
-headerLabel.Text = "📜 QUEST"
 headerLabel.Parent = header
+Locale.show(headerLabel, { key = "quest.header_plain" })
 
 -- Collapses the tracker to its title (small screens)
 local collapseButton = Instance.new("TextButton")
@@ -175,12 +180,22 @@ local function flashTracker()
 	TweenService:Create(tracker, TweenInfo.new(1.2), { BackgroundColor3 = PANEL }):Play()
 end
 
+-- A step's story text by its id (so it follows the player's language), or the
+-- server's text for a step this client doesn't know
+local function stepText(step, field)
+	local key = "story.QUESTS." .. tostring(step.id) .. "." .. field
+	if step.id ~= nil and Locale.has(key) then
+		return { key = key }
+	end
+	return tostring(step[field] or "")
+end
+
 local function renderStep(step)
 	tracker.Visible = true
 	if type(step) ~= "table" then
-		headerLabel.Text = "🏆 ALL DONE"
-		titleLabel.Text = "All quests complete!"
-		bodyLabel.Text = "The Castle Keeper will have new jobs soon. Keep looking for Pip's letters!"
+		Locale.show(headerLabel, { key = "quest.all_done_header" })
+		Locale.show(titleLabel, { key = "quest.all_done_title" })
+		Locale.show(bodyLabel, { key = "quest.all_done_body" })
 		hasGoal = false
 		applyCollapsed()
 		if shownStepId ~= "done" then
@@ -190,9 +205,9 @@ local function renderStep(step)
 		return
 	end
 
-	headerLabel.Text = ("📜 QUEST %d/%d"):format(step.index or 1, step.total or 1)
-	titleLabel.Text = tostring(step.title or "")
-	bodyLabel.Text = tostring(step.text or "")
+	Locale.show(headerLabel, { key = "quest.header", args = { n = step.index or 1, total = step.total or 1 } })
+	Locale.show(titleLabel, stepText(step, "title"))
+	Locale.show(bodyLabel, stepText(step, "text"))
 
 	local goal = tonumber(step.goal) or 1
 	local progress = math.min(tonumber(step.progress) or 0, goal)
@@ -239,8 +254,8 @@ bannerTop.BackgroundTransparency = 1
 bannerTop.Font = Enum.Font.FredokaOne
 bannerTop.TextSize = 32
 bannerTop.TextColor3 = Color3.fromRGB(90, 40, 0)
-bannerTop.Text = "⭐ QUEST COMPLETE! ⭐"
 bannerTop.Parent = banner
+Locale.show(bannerTop, { key = "quest.complete_banner" })
 
 local bannerTitle = Instance.new("TextLabel")
 bannerTitle.Size = UDim2.new(1, -16, 0, 28)
@@ -254,10 +269,11 @@ bannerTitle.Parent = banner
 
 local bannerToken = 0
 
+-- title: a key spec or plain text (Locale.show)
 local function showBanner(title)
 	bannerToken = bannerToken + 1
 	local token = bannerToken
-	bannerTitle.Text = tostring(title)
+	Locale.show(bannerTitle, title)
 	bannerScale.Scale = 0.4
 	banner.Visible = true
 	TweenService:Create(bannerScale, TweenInfo.new(0.35, Enum.EasingStyle.Back, Enum.EasingDirection.Out), {
@@ -330,8 +346,8 @@ nextButton.BackgroundColor3 = Color3.fromRGB(90, 190, 100)
 nextButton.Font = Enum.Font.GothamBold
 nextButton.TextSize = 18
 nextButton.TextColor3 = WHITE
-nextButton.Text = "Next ▶"
 nextButton.Parent = dialogueFooter
+Locale.show(nextButton, { key = "ui.next" })
 round(nextButton, 8)
 
 local TYPE_STEP = 2 -- graphemes per tick
@@ -372,7 +388,7 @@ end
 local function showLine()
 	local lines = current.lines
 	pageLabel.Text = lineIndex .. " / " .. #lines
-	nextButton.Text = (lineIndex < #lines) and "Next ▶" or "OK ✓"
+	Locale.show(nextButton, { key = (lineIndex < #lines) and "ui.next" or "ui.ok" })
 	typeLine(tostring(lines[lineIndex]))
 end
 
@@ -421,7 +437,8 @@ end)
 EventState.get("QuestUpdate").subscribe(function(payload)
 	renderStep(payload.step)
 	if payload.completed then
-		showBanner(payload.completed)
+		local title = payload.completedId and stepText({ id = payload.completedId, title = payload.completed }, "title")
+		showBanner(title or tostring(payload.completed))
 	end
 end)
 

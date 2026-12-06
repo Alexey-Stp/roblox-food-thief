@@ -712,6 +712,14 @@ local function makeService(name)
             table.insert(tagged[tag], inst)
             for _, fn in ipairs(added[tag] or {}) do fn(inst) end
         end
+        function svc:RemoveTag(inst, tag)
+            for i, other in ipairs(tagged[tag] or {}) do
+                if other == inst then
+                    table.remove(tagged[tag], i)
+                    return
+                end
+            end
+        end
         function svc:GetTagged(tag)
             local copy = {}
             for i, inst in ipairs(tagged[tag] or {}) do copy[i] = inst end

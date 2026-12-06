@@ -184,8 +184,15 @@ describe("Locale", function()
             )
         end)
 
-        it("does not read a story path that ends on a table", function()
+        it("does not read a story path that ends on a table of records", function()
             assert.equals("story.QUESTS", Locale.t("en", "story.QUESTS"))
+        end)
+
+        it("reads a list of lines as one text, a blank line between them", function()
+            local StoryContent = require("src.shared.StoryContent")
+            local lines = StoryContent.MYSTERY.clues[1].lines
+            assert.equals(table.concat(lines, "\n\n"), Locale.t("en", "story.MYSTERY.clues.dog.lines"))
+            assert.is_true(Locale.has("story.MYSTERY.clues.dog.lines"))
         end)
     end)
 
@@ -299,6 +306,38 @@ describe("Locale", function()
             assert.has_no.errors(function()
                 Locale.stamp(part, "food.Pizza")
             end)
+        end)
+
+        local function tagged(instance)
+            for _, inst in ipairs(game:GetService("CollectionService"):GetTagged(Locale.TAG)) do
+                if inst == instance then
+                    return true
+                end
+            end
+            return false
+        end
+
+        it("unstamps: keys, args and tag go, the text stays", function()
+            local label = Instance.new("TextLabel")
+            Locale.stamp(label, "mystery.sleeps", { n = 3 })
+            Locale.unstamp(label)
+            assert.equals("3 sleeps", label.Text)
+            assert.is_nil(label:GetAttribute("TextKey"))
+            assert.is_nil(label:GetAttribute("Arg_n"))
+            assert.is_false(tagged(label))
+            Locale.render(label, "ru")
+            assert.equals("3 sleeps", label.Text)
+        end)
+
+        it("shows a key spec stamped and plain text unstamped", function()
+            local label = Instance.new("TextLabel")
+            Locale.show(label, { key = "mystery.sleeps", args = { n = 2 } })
+            assert.equals("2 sleeps", label.Text)
+            assert.is_true(tagged(label))
+            Locale.show(label, "plain")
+            assert.equals("plain", label.Text)
+            assert.is_nil(label:GetAttribute("TextKey"))
+            assert.is_false(tagged(label))
         end)
     end)
 

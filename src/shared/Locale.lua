@@ -235,6 +235,9 @@ function Locale.lookup(lang, key)
 	lang = normalize(lang)
 	if string.sub(key, 1, 6) == "story." then
 		local value = walk(Locale.story(lang), string.sub(key, 7))
+		if type(value) == "table" and #value > 0 and type(value[1]) == "string" then
+			return table.concat(value, "\n\n") -- a list of lines reads as one text
+		end
 		return type(value) == "string" and value or nil
 	end
 	local entry = Strings[key]
@@ -373,6 +376,32 @@ end
 -- A ProximityPrompt's ActionText and (when objectKey is given) ObjectText
 function Locale.stampPrompt(prompt, actionKey, objectKey, params)
 	return Locale.stampKeys(prompt, { ActionKey = actionKey, ObjectKey = objectKey }, params)
+end
+
+-- Takes the keys, params and tag off an instance; its text stays as it is
+function Locale.unstamp(instance)
+	setArgs(instance, nil)
+	for attribute in pairs(Locale.TEXT_ATTRIBUTES) do
+		if instance:GetAttribute(attribute) ~= nil then
+			instance:SetAttribute(attribute, nil)
+		end
+	end
+	if CollectionService:HasTag(instance, Locale.TAG) then
+		CollectionService:RemoveTag(instance, Locale.TAG)
+	end
+	return instance
+end
+
+-- For client UI: spec = { key = "…", args = {…} } stamps the label (the
+-- Localizer keeps it in the player's language); a plain string is shown as
+-- it is, with any earlier stamp removed.
+function Locale.show(instance, spec)
+	if type(spec) == "table" then
+		return Locale.stamp(instance, spec.key, spec.args)
+	end
+	Locale.unstamp(instance)
+	instance.Text = spec or ""
+	return instance
 end
 
 -- Rewrites every stamped property of an instance in lang. Writes only when the
