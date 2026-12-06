@@ -5,7 +5,7 @@
 -- directly, one of them can miss the update sent as the player joins.
 -- Scripts subscribe here instead: a subscriber gets the latest payload at
 -- once, then every new one. Used for events more than one script needs
--- (QuestUpdate: QuestUI and LetterUI).
+-- (QuestUpdate: QuestUI and LetterUI; MysteryUpdate: LetterUI and MysteryClient).
 
 local EventState = {}
 

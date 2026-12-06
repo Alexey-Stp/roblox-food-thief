@@ -9,8 +9,8 @@
 --   • While the Christmas Mystery is on (or this player has clues), the window
 --     gets "✉ Letters | 🎄 Mystery" tabs; the Mystery tab is MysteryPage.
 --     L and the button reopen whichever tab was shown last
--- Found letters arrive in QuestUpdate (letters.ids, through EventState), the
--- mystery in MysteryUpdate (through MysteryState).
+-- Found letters arrive in QuestUpdate (letters.ids), the mystery in
+-- MysteryUpdate; both through EventState, as other scripts need them too.
 
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
@@ -23,9 +23,8 @@ local localPlayer = Players.LocalPlayer
 local Shared = ReplicatedStorage:WaitForChild("Shared")
 local StoryContent = require(Shared:WaitForChild("StoryContent"))
 local eventsFolder = Shared:WaitForChild("Events")
-local EventState = require(script.Parent:WaitForChild("EventState")) -- owns QuestUpdate (QuestUI needs it too)
+local EventState = require(script.Parent:WaitForChild("EventState")) -- owns QuestUpdate and MysteryUpdate
 local ShowLetter = eventsFolder:WaitForChild("ShowLetter")
-local MysteryState = require(script.Parent:WaitForChild("MysteryState")) -- owns MysteryUpdate
 local MysteryPage = require(script.Parent:WaitForChild("MysteryPage"))
 
 local LETTER_TAG = "PipLetter" -- matches QuestSystem.LETTER_TAG
@@ -490,7 +489,7 @@ end)
 local lastClueCount = nil
 local lastFinaleDone = nil
 
-MysteryState.get().subscribe(function(payload)
+EventState.get("MysteryUpdate").subscribe(function(payload)
 	local clueCount = type(payload.found) == "table" and #payload.found or 0
 	mysteryAvailable = payload.active == true or clueCount > 0
 	for _, strip in ipairs(tabStrips) do

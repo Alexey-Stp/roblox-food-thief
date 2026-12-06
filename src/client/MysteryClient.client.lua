@@ -10,7 +10,8 @@
 --     the present sees it
 --   • Gold star: the child gets a ⭐ over her shoulder after the finale. Only
 --     this client creates it, so nobody else sees it
--- State comes from MysteryUpdate (through MysteryState); nothing is sent back.
+-- State comes from MysteryUpdate (through EventState, as LetterUI needs it
+-- too); nothing is sent back.
 
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
@@ -23,7 +24,7 @@ local Shared = ReplicatedStorage:WaitForChild("Shared")
 local StoryContent = require(Shared:WaitForChild("StoryContent"))
 local BuildUtil = require(Shared:WaitForChild("BuildUtil"))
 local eventsFolder = Shared:WaitForChild("Events")
-local MysteryState = require(script.Parent:WaitForChild("MysteryState")) -- owns MysteryUpdate
+local EventState = require(script.Parent:WaitForChild("EventState")) -- owns MysteryUpdate
 local PlayFinale = eventsFolder:WaitForChild("PlayFinale")
 
 local MESSENGER_TAG = "MysteryMessenger" -- matches MysteryModels.MESSENGER_TAG
@@ -434,7 +435,7 @@ PlayFinale.OnClientEvent:Connect(playFinale)
 -- -------------------------------------------------------------------------
 -- Server state
 -- -------------------------------------------------------------------------
-MysteryState.get().subscribe(function(payload)
+EventState.get("MysteryUpdate").subscribe(function(payload)
 	found = {}
 	if type(payload.found) == "table" then
 		for _, clueId in ipairs(payload.found) do
