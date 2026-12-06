@@ -40,7 +40,7 @@ It should ship before 24 December 2026.
 
 ## Anti-goals: failures even if it works
 
-- **Agata named in public.** Everything that singles her out appears on her own screen only: dialogue, the finale and the special gift. Nothing appears in chat bubbles, server-wide toasts or shared prompt text. No surname, school, town or any other identifying detail anywhere.
+- **Agata named in public.** Everything that singles her out appears on her own screen only: dialogue, the finale, the special gift and her gold star. What other players can see (the keepsake sparkle) is the same for every finisher. Nothing appears in chat bubbles, server-wide toasts or shared prompt text. No surname, school, town or any other identifying detail anywhere.
 - **Echoing a username.** No player's username or DisplayName is ever inserted into text. "Agata" in the lines always comes from `StoryContent.CHILD_NAME`, which is developer text, so nothing needs chat filtering.
 - **Agata stuck.** She can't miss a clue for good, can't be locked out by the main quests (except that the castle animal needs the Sky Elevator, which the first quests teach), and always knows where the next missing part is.
 - **The ending spoiled.** Pip's reveal plays only for the player who earned it. Nobody else sees Pip land.
@@ -103,7 +103,7 @@ Speech appears in the existing dialogue panel, on the speaking player's screen o
 | Who / when | Lines |
 |---|---|
 | **Data not loaded yet** | Toast only: "One moment…". Nothing recorded. |
-| **Agata, new clue** | "Hi Agata! Is it you?" → a personal line ("I knew it! Pip told me you'd come…") → the clue → the pointer to the next animal |
+| **Agata, new clue** | "Hi Agata! Is it you?" → a personal line ("I knew it! A little friend told me you'd come…") → the clue → the pointer to the next animal |
 | **Agata's friend, new clue** | "You're Agata's friend, aren't you? Then you can hear it too…" → clue → pointer |
 | **Anyone else, new clue** | "Do you know Agata? I have a message for her!" → "Well… I'll tell you too. Can you keep a secret?" → clue → pointer |
 | **This clue already heard** | "Hello again!" (or "Hi again, Agata!") → where the *next missing* clue is (the messenger names it) → a Keeper tip for the player's current quest step, if there is one |
@@ -111,6 +111,8 @@ Speech appears in the existing dialogue panel, on the speaking player's screen o
 | **The clue that completes the set, on or after Christmas Eve** | The clue → "Hurry to the big tree, someone's waiting for you!" |
 | **After the player's finale** | "Merry Christmas! Pip says thank you!", plus the Keeper tip |
 | **At night** (`Lighting.ClockTime` ≥ 20 or < 6) (my call, optional per messenger) | A flavour line first, for example the dog yawns and the owl is wide awake |
+
+**No spoilers.** No line before the finale names Pip (`PIP_NAME`) or calls the gift-giver a dragon, including Agata's personal lines. A spec enforces this. **(my call)**
 
 **Pointers.** The "next missing clue" pointer walks the story order from this messenger onwards and wraps around, so it always names a clue the player doesn't have yet. **(my call)**
 
@@ -120,27 +122,30 @@ Speech appears in the existing dialogue panel, on the speaking player's screen o
 
 - A player counts as the child when either is true:
   - their `Name` or `DisplayName` contains `CHILD_NAME`, case-insensitive, as a plain substring ("AgataPlay45", "agata_xo");
-  - their `UserId` is in `Config.MYSTERY_CHILD_USER_IDS`, a safety net that is empty by default, in case her username lacks "Agata".
+  - their `UserId` is in `Config.MYSTERY_CHILD_USER_IDS`, a safety net that is empty by default.
+- The user confirmed that her username contains "Agata", so the name match is what recognises her. The list stays empty.
 - A player counts as **Agata's friend** when, via `Player:IsFriendsWith` in `pcall`, they are a Roblox friend of a child player in the server or of a listed UserId. The result is cached per pair for the session. A failed call counts as "not a friend".
 - Anyone can set a DisplayName containing "Agata" and get her lines and present. That's accepted: nothing valuable is at stake.
 - A name match never changes anything other players see.
 
 ## Clues, saving and rewards
 
-- **Saving.** Finding a clue saves the story flag `clue:<messenger id>` (for example `clue:dog`). The finale saves `mystery:finale`. Agata's keepsake saves `keepsake:pips_star`, and others' saves `keepsake:snowflake`. All of these are short ids in the `kind:id` shape of `StoryContent.FLAGS`. **(my call)** "clue", "mystery" and "keepsake" must never be quest step ids, which the spec enforces.
+- **Saving.** Finding a clue saves the story flag `clue:<messenger id>` (for example `clue:dog`). The finale saves `mystery:finale`, and the keepsake saves `keepsake:star`. All of these are short ids in the `kind:id` shape of `StoryContent.FLAGS`. **(my call)** "clue", "mystery" and "keepsake" must never be quest step ids, which the spec enforces.
 - **Pay once.** The flag is added *before* the reward is paid, so nothing pays twice. A double trigger by the same player in one frame is safe: check and set happen synchronously. Re-talking is limited by a nil-safe per-player `os.clock` debounce.
 - **Clue reward.** Small, like a letter: `Config.MYSTERY_CLUE_REWARD`, default `{ money = 20, score = 25 }`. **(my call)**
 - **Finale reward, everyone.**
   - `Config.MYSTERY_FINALE_REWARD` (money and score).
   - A Gingerbread gift-food (`ToolUtil.makeFoodTool`, respecting `hasRoomForFood`; otherwise money instead).
   - Pip's thank-you note, readable in the Mystery tab.
-  - The **Snowflake** keepsake: a soft silver sparkle on the character. **(my call)**
+  - The **Star Sparkle** keepsake: a soft sparkle on the character. **(my call)**
 - **Finale reward, Agata (the special present).**
   - `Config.MYSTERY_CHILD_REWARD` (larger money and score).
   - **Pip's Christmas letter**, a personal letter saved in the Mystery tab.
-  - The **Pip's Star** keepsake: a gold star-sparkle on her character.
+  - The same Star Sparkle keepsake, which her own screen draws as **Pip's Star**, a gold star over her shoulder.
   - Local fireworks and snow during the scene. **(my call)**
-- **Keepsakes.** The server adds the sparkle effect to the character on every spawn while the flag is set, so other players see a sparkle but never a name.
+- **Keepsakes.** **(my call)**
+  - Every finisher gets the same Star Sparkle. The server adds it to the character on every spawn while `keepsake:star` is set, so other players see an ordinary sparkle on any finisher, Agata included.
+  - Pip's gold star is drawn by Agata's own client only (from `isChild` in `MysteryUpdate`), so nothing visible to others singles her out.
 - **Re-opening.** Re-opening the Mystery Present after your finale replays the scene with no reward.
 
 ## The Mystery tab (in the letters book)
@@ -156,7 +161,10 @@ Speech appears in the existing dialogue panel, on the speaking player's screen o
 
 ## Christmas Eve gate and the countdown
 
-- **Unlock moment.** `Config.MYSTERY_FINALE_AT` is a UTC Unix time. The default is 24 December 2026 00:00 UTC (`1798070400`). **(my call)** It's one value, so the user can move it to Agata's time zone.
+- **Unlock moment.** Agata is in Central European time (the user's answer). The finale opens at the start of Christmas Eve, her time: 24 December 2026 00:00 CET, which is 23 December 23:00 UTC. **(my call: midnight rather than evening, so she has all of Christmas Eve to play it)**
+  - `Config.MYSTERY_FINALE_AT = 1798066800` is that moment as a UTC Unix time. Moving it to the evening is a change to this one value.
+  - `Config.MYSTERY_UTC_OFFSET_HOURS = 1` is the zone used to count sleeps.
+- **Counting sleeps.** "N sleeps" counts Central European midnights between now and the unlock day: `floor((unlockAt + offset) / 86400) - floor((now + offset) / 86400)`, with the offset in seconds. On 6 December that is 18.
 - **Server.** The server compares `os.time()`, which is UTC on Roblox servers. After that moment the finale is open immediately, including after Christmas.
 - **Client countdown.** The client shows the countdown from `workspace:GetServerTimeNow()` and the `unlockAt` value it is sent, so a wrong device clock doesn't matter.
 - **Countdown sign.** A sign by the big tree reads: "🎄 Who leaves the presents? Ask the animals! N sleeps until Christmas Eve". From the unlock moment it reads "🎄 It's Christmas Eve! Has anyone solved the mystery?" Its text is the same for everyone; the server refreshes it about once a minute.
@@ -188,7 +196,7 @@ Speech appears in the existing dialogue panel, on the speaking player's screen o
   - The finale has Pip's lines for each variant, Pip's Christmas letter and the thank-you note.
   - Lines use `CHILD_NAME` and `PIP_NAME` concatenation, as the card does.
 - **Config.**
-  - `MYSTERY_FINALE_AT`, `MYSTERY_CHILD_USER_IDS`, `MYSTERY_CLUE_REWARD`, `MYSTERY_FINALE_REWARD`, `MYSTERY_CHILD_REWARD`.
+  - `MYSTERY_FINALE_AT`, `MYSTERY_UTC_OFFSET_HOURS`, `MYSTERY_CHILD_USER_IDS`, `MYSTERY_CLUE_REWARD`, `MYSTERY_FINALE_REWARD`, `MYSTERY_CHILD_REWARD`.
   - `MYSTERY_SPOTS`: messenger positions computed from existing anchors (`BASE_POSITION`, `HOTEL_CENTER`/`HOTEL_SIZE`, the river, `SKY_ELEVATOR_POS`, `SKY_CASTLE_CENTER`, `XMAS_TREE_POS`).
   - Spots must be checked clear of props and of walkways that players use.
 - **Events** in `RemoteEvents.lua`, each with its direction and sender → handler comment:
@@ -206,6 +214,20 @@ Speech appears in the existing dialogue panel, on the speaking player's screen o
   - It also turns off envelope glows for clues this player has heard.
 - **Part budget.** About 250 server parts. The finale's local Pip is client-only and temporary.
 
+## Release scope (my call)
+
+Ship a **core** release first, so Agata has several days to hunt clues before Christmas Eve:
+- the six messengers and their scenario lines
+- clue saving and rewards
+- the Mystery tab
+- the Mystery Present with its gate, and the countdown sign
+- the finale scene with Pip
+- the keepsake
+
+**Extras** follow only if time allows: night flavour lines, idle motion, fireworks, and moving the `AmbientCreatures` shapes into a shared helper.
+
+Releasing means pushing the stacked branches (Christmas, quests, Sky Castle, this mystery), with `main` merged in for the security fix, and merging them to `main`. That happens only after the user says so.
+
 ## Left to the builder
 
 - Final wording of every line within the beats above. Keep it short, warm and readable for 8 to 11-year-olds, at most about 3 lines per dialogue page.
@@ -222,9 +244,10 @@ Speech appears in the existing dialogue panel, on the speaking player's screen o
 - **Clues:** each clue is saved as `clue:<id>` and paid once, including on a same-frame double trigger; re-talk pays nothing; nothing is recorded before data is ready.
 - **Choosing lines:** child, friend, other, repeat, completes-set-early, completes-set-on-Eve and post-finale each pick the right lines. A failed or erroring friend check counts as not a friend.
 - **Pointer:** it always names a missing clue and wraps around.
+- **Sleeps:** the count is right just before and just after a Central European midnight, and is 0 from the unlock moment on.
 - **Finale gate:** before Christmas Eve with all clues, after it with 5 of 6, and after it with all 6. It pays once per player; a replay pays nothing; the child gets the child variant and the keepsake flag.
 - **Theme off:** nothing is built, and players with clues still get `MysteryUpdate`.
 - **Saved flags:** in `kind:id` shape and short; no quest step id equals `clue`, `mystery` or `keepsake`.
-- **StoryContent:** every clue has its lines, hint and pointer; every `rulesOut` names a suspect; no Agata-only line is used outside the child variant.
+- **StoryContent:** every clue has its lines, hint and pointer; every `rulesOut` names a suspect; no Agata-only line is used outside the child variant; no line before the finale contains `PIP_NAME` or "dragon".
 - **Privacy:** no `ProximityPrompt` text and no `Notify` sent to *another* player contains `CHILD_NAME` as a result of a child's action.
 - **Models:** messengers have no Humanoid and no `IsCreature`, and nothing sits under a `Castle` model.
