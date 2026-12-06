@@ -43,10 +43,15 @@ local function makeGameSystems(Config)
 end
 
 local function makeRemoteEvents()
-	local re = { notes = {} }
+	local re = { notes = {}, quests = {} }
 	re.Notify = {
 		FireClient = function(_self, _player, text)
 			table.insert(re.notes, text)
+		end,
+	}
+	re.QuestEvent = {
+		Fire = function(_self, player, kind, id)
+			table.insert(re.quests, { player = player, kind = kind, id = id })
 		end,
 	}
 	return re
@@ -126,6 +131,24 @@ describe("BaseBuilder", function()
 			fire(findPrompt("SellStand"), player)
 			assert.is_nil(gs.money[player])
 			assert.equals(1, #player.Backpack._children)
+		end)
+
+		it("reports a sale to the quest system", function()
+			local Config, _, re = setup()
+			local ToolUtil = loadToolUtil()
+			local player = makePlayer()
+			ToolUtil.makeFoodTool(Config.FOOD_TYPES[1]).Parent = player.Backpack
+
+			fire(findPrompt("SellStand"), player)
+			assert.equals(1, #re.quests)
+			assert.equals(player, re.quests[1].player)
+			assert.equals("sell", re.quests[1].kind)
+		end)
+
+		it("reports no sale when there was nothing to sell", function()
+			local _, _, re = setup()
+			fire(findPrompt("SellStand"), makePlayer())
+			assert.equals(0, #re.quests)
 		end)
 	end)
 

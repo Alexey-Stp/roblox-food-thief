@@ -141,6 +141,7 @@ local function buildSellStand(baseModel, basePosition)
 
 		GameSystems.addMoney(player, totalEarned)
 		ToolUtil.notify(RemoteEvents, player, "Sold " .. #tools .. " food for $" .. totalEarned)
+		ToolUtil.questEvent(RemoteEvents, player, "sell")
 	end)
 end
 

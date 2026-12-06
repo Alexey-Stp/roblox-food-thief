@@ -331,7 +331,8 @@ end
 -- -------------------------------------------------------------------------
 -- Teleporter pads (ground ↔ sky platform)
 -- -------------------------------------------------------------------------
-local function buildPad(parent, name, position, label, destination)
+-- visitId (optional): quest event ("visit", visitId) fired after the teleport
+local function buildPad(parent, name, position, label, destination, visitId)
 	local pad = makePart(name, Vector3.new(8, 1, 8), position, "Bright violet", Enum.Material.Neon, parent)
 
 	local gui = Instance.new("SurfaceGui")
@@ -358,7 +359,9 @@ local function buildPad(parent, name, position, label, destination)
 			return
 		end
 		padCooldowns[player.UserId] = now
-		ToolUtil.teleport(player, CFrame.new(destination))
+		if ToolUtil.teleport(player, CFrame.new(destination)) and visitId then
+			ToolUtil.questEvent(RemoteEvents, player, "visit", visitId)
+		end
 	end)
 	return pad
 end
@@ -370,7 +373,7 @@ local function buildTeleporters(parent)
 	local groundPadPos = Config.SKY_PAD_GROUND_POS
 
 	-- Arrive beside the opposite pad so players don't bounce straight back
-	buildPad(parent, "SkyPad_Up", groundPadPos, "⬆ SKY HOTEL", skyPadPos + Vector3.new(-10, 4, 0))
+	buildPad(parent, "SkyPad_Up", groundPadPos, "⬆ SKY HOTEL", skyPadPos + Vector3.new(-10, 4, 0), "sky_castle")
 	buildPad(parent, "SkyPad_Down", skyPadPos, "⬇ GROUND", groundPadPos + Vector3.new(-10, 4, 0))
 end
 

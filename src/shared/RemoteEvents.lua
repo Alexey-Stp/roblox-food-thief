@@ -78,10 +78,24 @@ local RemoteEvents = {
 	AirplaneFlight = getOrCreate(eventsFolder, "AirplaneFlight", "RemoteEvent"),
 
 	-- -----------------------------------------------------------------------
+	-- Quests and Pip's letters
+	-- -----------------------------------------------------------------------
+	-- Server → Client: current quest step, progress and letters found
+	-- (QuestSystem → QuestUI.client, LetterUI.client)
+	QuestUpdate = getOrCreate(eventsFolder, "QuestUpdate", "RemoteEvent"),
+	-- Server → Client: show a dialogue panel { speaker, lines } (QuestSystem → QuestUI.client)
+	ShowDialogue = getOrCreate(eventsFolder, "ShowDialogue", "RemoteEvent"),
+	-- Server → Client: open one of Pip's letters by id (QuestSystem → LetterUI.client)
+	ShowLetter = getOrCreate(eventsFolder, "ShowLetter", "RemoteEvent"),
+
+	-- -----------------------------------------------------------------------
 	-- Server-to-server signal (BindableEvent — never replicated to clients)
 	-- Fires when any player steals food (FoodSystem → HunterAI, which alerts guards).
 	-- -----------------------------------------------------------------------
 	FoodStolenServer = getOrCreate(Shared, "FoodStolenServer", "BindableEvent"),
+	-- Fires (player, kind, id) when something quest-relevant happens; sent with
+	-- ToolUtil.questEvent (BaseBuilder sell stand, SkyHotel pads, … → QuestSystem).
+	QuestEvent = getOrCreate(Shared, "QuestEvent", "BindableEvent"),
 }
 
 return RemoteEvents

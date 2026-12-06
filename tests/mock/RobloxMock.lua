@@ -182,6 +182,11 @@ function Instance.new(className)
     function inst:GetAttribute(key)
         return _attributes[key]
     end
+    function inst:GetAttributes()
+        local copy = {}
+        for k, v in pairs(_attributes) do copy[k] = v end
+        return copy
+    end
 
     -- -----------------------------------------------------------------------
     -- Child management
@@ -437,12 +442,35 @@ local function makeService(name)
             self._charMap[character] = player
         end
 
+        -- Every connected handler runs (like Roblox). Specs fire the signals
+        -- with Players._onPlayerAdded(player) / Players._onPlayerRemoving(player).
+        local addedHandlers, removingHandlers = {}, {}
+        local function dispatch(handlers)
+            return function(player)
+                for _, fn in ipairs(handlers) do fn(player) end
+            end
+        end
+        svc._onPlayerAdded = dispatch(addedHandlers)
+        svc._onPlayerRemoving = dispatch(removingHandlers)
         svc.PlayerAdded = {
-            Connect = function(_self, fn) svc._onPlayerAdded = fn end,
+            Connect = function(_self, fn)
+                table.insert(addedHandlers, fn)
+                return { Disconnect = function() end }
+            end,
         }
         svc.PlayerRemoving = {
-            Connect = function(_self, fn) svc._onPlayerRemoving = fn end,
+            Connect = function(_self, fn)
+                table.insert(removingHandlers, fn)
+                return { Disconnect = function() end }
+            end,
         }
+
+        function svc:GetPlayerByUserId(userId)
+            for _, p in ipairs(self._playerList) do
+                if p.UserId == userId then return p end
+            end
+            return nil
+        end
 
     elseif name == "DataStoreService" then
         local stores = {}
@@ -487,6 +515,24 @@ local function makeService(name)
                     return { Disconnect = function() end }
                 end,
             }
+        end
+
+    elseif name == "PathfindingService" then
+        -- Specs choose the outcome: svc._status (default NoPath) and
+        -- svc._waypoints (list of { Position = Vector3, Action = … }).
+        svc._computeCount = 0
+        function svc:CreatePath(params)
+            local path = { _params = params, Status = Enum.PathStatus.NoPath, _waypoints = {} }
+            function path:ComputeAsync(_from, _to)
+                svc._computeCount = svc._computeCount + 1
+                self.Status = svc._status or Enum.PathStatus.NoPath
+                self._waypoints = svc._waypoints or {}
+            end
+            function path:GetWaypoints()
+                return self._waypoints
+            end
+            path.Blocked = makeSignal()
+            return path
         end
 
     elseif name == "ReplicatedStorage" then

@@ -119,4 +119,25 @@ describe("RemoteEvents", function()
         end)
     end)
 
+    -- -----------------------------------------------------------------------
+    -- Quest events
+    -- -----------------------------------------------------------------------
+    describe("quest events", function()
+        it("creates the quest RemoteEvents inside the Events folder", function()
+            local RE = require("src.shared.RemoteEvents")
+            local eventsFolder = _G._mockSharedFolder:FindFirstChild("Events")
+            for _, name in ipairs({ "QuestUpdate", "ShowDialogue", "ShowLetter" }) do
+                assert.equals("RemoteEvent", RE[name].ClassName, name)
+                assert.equals(RE[name], eventsFolder:FindFirstChild(name), name)
+            end
+        end)
+
+        it("QuestEvent is a server-only BindableEvent beside FoodStolenServer", function()
+            local RE = require("src.shared.RemoteEvents")
+            assert.equals("BindableEvent", RE.QuestEvent.ClassName)
+            assert.equals(RE.QuestEvent, _G._mockSharedFolder:FindFirstChild("QuestEvent"))
+            assert.is_nil(_G._mockSharedFolder:FindFirstChild("Events"):FindFirstChild("QuestEvent"))
+        end)
+    end)
+
 end)

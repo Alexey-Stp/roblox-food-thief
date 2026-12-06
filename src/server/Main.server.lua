@@ -35,6 +35,7 @@ local AmbientCreatures = safeRequire(modules.AmbientCreatures, "AmbientCreatures
 local ChestSystem = safeRequire(modules.ChestSystem, "ChestSystem")
 local WorldPopulation = safeRequire(modules.WorldPopulation, "WorldPopulation")
 local ChristmasDecor = safeRequire(modules.ChristmasDecor, "ChristmasDecor")
+local QuestSystem = safeRequire(modules.QuestSystem, "QuestSystem")
 
 -- 1. Init scoring and DataStore first (players may have already joined)
 GameSystems.init(Config)
@@ -55,6 +56,8 @@ AmbientCreatures.init()
 ChestSystem.init(RemoteEvents, Config, FlyingCarpet)
 WorldPopulation.init(Config, EnemyAI)
 ChristmasDecor.init(Config, GameSystems, RemoteEvents, StoryContent)
+-- After GameSystems: hooks the "data ready" callback and the quest event bus
+QuestSystem.init(RemoteEvents, Config, GameSystems, StoryContent)
 
 -- 3. Build the world
 print("[Main] Building Grand Hotel...")
@@ -70,7 +73,14 @@ SkyHotel.build()
 
 -- Seasonal decorations go last: they dress up the ground, hotel and castle
 -- built above (does nothing when Config.SEASONAL_THEME is nil)
-ChristmasDecor.build()
+local christmasModel = ChristmasDecor.build()
+
+-- Pip's letters: attach each one to the spot built for it above.
+-- Letter 1 is the Christmas card, or a scroll at the base out of season.
+local christmasCard = christmasModel and christmasModel:FindFirstChild("ChristmasCard")
+QuestSystem.registerLetters({
+	xmas_card = christmasCard or Config.LETTER_1_FALLBACK_POS,
+})
 
 print("[Main] Spawning food on tables...")
 task.wait(0.5)

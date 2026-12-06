@@ -292,6 +292,16 @@ function ToolUtil.notify(remoteEvents, player, text)
 	end
 end
 
+-- Reports quest progress (QuestSystem listens on the QuestEvent bus).
+-- kind / id name what happened, e.g. ("sell"), ("visit", "sky_castle"),
+-- ("defeated", "wolf"). remoteEvents may be nil or hand-built in specs.
+function ToolUtil.questEvent(remoteEvents, player, kind, id)
+	local event = remoteEvents and remoteEvents.QuestEvent
+	if event then
+		event:Fire(player, kind, id)
+	end
+end
+
 -- -------------------------------------------------------------------------
 -- Server-initiated teleports
 -- -------------------------------------------------------------------------

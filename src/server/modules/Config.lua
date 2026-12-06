@@ -279,4 +279,10 @@ Config.XMAS_GIFT_COOLDOWN = 600 -- seconds between presents per player
 Config.XMAS_GIFT_MONEY = { 20, 60 } -- money range when a present holds cash
 Config.XMAS_GIFT_FOOD_CHANCE = 0.5 -- chance a present holds a gift food instead
 
+-- -------------------------------------------------------------------------
+-- Pip's letters (text in StoryContent; QuestSystem places them)
+-- -------------------------------------------------------------------------
+-- Letter 1 hangs on the Christmas card; without the theme it floats here, at the base
+Config.LETTER_1_FALLBACK_POS = Vector3.new(474, 4, 20)
+
 return Config

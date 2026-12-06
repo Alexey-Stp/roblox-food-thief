@@ -1,7 +1,9 @@
 -- GameSystems.lua
 -- Manages per-player leaderboard stats and DataStore persistence.
 -- Saves: Score, Food Stolen, Money, food inventory (with price metadata),
---        WalkSpeed, JumpPower, fridge level, and the persistent collectedFood set.
+--        WalkSpeed, JumpPower, fridge level, the persistent collectedFood set,
+--        and story progress: quest step flags, letters found, pets unlocked
+--        and the active pet.
 --
 -- Data-safety rules:
 --   • Every DataStore call is wrapped in pcall (with retries for load/save).
@@ -14,6 +16,9 @@
 --     queued, and its newer snapshot is written as soon as that one finishes.
 --   • Movement settings are saved from the cached settings, never from the
 --     live Humanoid (which may be temporarily changed, e.g. by a guard stun).
+--   • Story sets (story flags, letters, pets) are merged on load: anything
+--     earned during the load window is kept, and saves without these fields
+--     (older data) simply start empty. Only string ids are accepted.
 
 local Players = game:GetService("Players")
 local DataStoreService = game:GetService("DataStoreService")
@@ -32,8 +37,16 @@ local playerStore = nil -- opened in init(); nil = session runs unsaved
 
 -- Per-player runtime settings keyed by UserId:
 -- { walkSpeed, jumpPower, fridgeLevel, collectedFood = {}, loaded = bool,
+--   story = {}, letters = {}, pets = {}, activePet = string|nil,
+--   ready = bool (load finished: loaded, failed or unsaved),
 --   pendingInventory = saved entries not handed back yet (or nil) }
 local playerSettings = {}
+
+-- Callbacks run once per player when their load finishes (see onDataReady)
+local readyCallbacks = {}
+
+-- Longest id accepted from saved story sets (guards against corrupt data)
+local MAX_ID_LENGTH = 64
 
 -- Saves currently in flight (UserId → true); BindToClose waits for these.
 local savesInFlight = {}
@@ -85,6 +98,47 @@ local function publishFridgeAttributes(player, level)
 	player:SetAttribute("FridgeLevel", level)
 end
 
+-- Sorted list of a set's keys (stable save data)
+local function setToList(set)
+	local list = {}
+	for key in pairs(set) do
+		table.insert(list, key)
+	end
+	table.sort(list)
+	return list
+end
+
+-- Adds every valid string id of a saved list to a set
+local function mergeIdList(set, list)
+	if type(list) ~= "table" then
+		return
+	end
+	for _, id in ipairs(list) do
+		if type(id) == "string" and #id > 0 and #id <= MAX_ID_LENGTH then
+			set[id] = true
+		end
+	end
+end
+
+local function publishPet(player, petId)
+	if player.SetAttribute then
+		player:SetAttribute("Pet", petId)
+	end
+end
+
+-- Marks the load as finished (success, failure or unsaved session): clients
+-- see the "DataLoaded" attribute and server modules get their callbacks.
+local function markReady(player, settings)
+	settings.ready = true
+	player:SetAttribute("DataLoaded", true)
+	for _, callback in ipairs(readyCallbacks) do
+		local ok, err = pcall(callback, player)
+		if not ok then
+			warn("[GameSystems] onDataReady callback failed: " .. tostring(err))
+		end
+	end
+end
+
 local function buildSaveData(player)
 	local ls = player:FindFirstChild("leaderstats")
 	local settings = playerSettings[player.UserId]
@@ -118,6 +172,10 @@ local function buildSaveData(player)
 		jumpPower = settings.jumpPower,
 		fridgeLevel = settings.fridgeLevel,
 		collectedFood = collectedList,
+		story = setToList(settings.story),
+		letters = setToList(settings.letters),
+		pets = setToList(settings.pets),
+		activePet = settings.activePet,
 	}
 end
 
@@ -250,7 +308,12 @@ local function loadPlayer(player)
 		jumpPower = Config.DEFAULT_JUMP_POWER,
 		fridgeLevel = 1,
 		collectedFood = {},
+		story = {},
+		letters = {},
+		pets = {},
+		activePet = nil,
 		loaded = false,
+		ready = false,
 	}
 	playerSettings[player.UserId] = settings
 	publishFridgeAttributes(player, settings.fridgeLevel)
@@ -263,6 +326,7 @@ local function loadPlayer(player)
 
 	if not playerStore then
 		-- Studio without API access: run the session unsaved
+		markReady(player, settings)
 		return
 	end
 
@@ -282,6 +346,7 @@ local function loadPlayer(player)
 				.. " — session will NOT be saved to protect existing data: "
 				.. tostring(data)
 		)
+		markReady(player, settings)
 		return
 	end
 
@@ -302,11 +367,21 @@ local function loadPlayer(player)
 			end
 		end
 
+		mergeIdList(settings.story, data.story)
+		mergeIdList(settings.letters, data.letters)
+		mergeIdList(settings.pets, data.pets)
+		-- A pet picked during the load window wins; otherwise restore the saved one
+		if settings.activePet == nil and type(data.activePet) == "string" and settings.pets[data.activePet] then
+			settings.activePet = data.activePet
+			publishPet(player, settings.activePet)
+		end
+
 		restoreInventory(player, settings, data.inventory)
 	end
 
 	settings.loaded = true
 	applySettings(player)
+	markReady(player, settings)
 end
 
 -- -------------------------------------------------------------------------
@@ -328,6 +403,11 @@ end
 
 function GameSystems.addMoney(player, amount)
 	addToStat(player, "Money", amount)
+end
+
+-- Quest and creature rewards (Score only)
+function GameSystems.addScore(player, amount)
+	addToStat(player, "Score", amount)
 end
 
 -- Atomically checks and deducts Money. Returns true when the purchase succeeded.
@@ -360,6 +440,90 @@ function GameSystems.getCollectedFood(player)
 		return {}
 	end
 	return table.clone(settings.collectedFood)
+end
+
+-- -------------------------------------------------------------------------
+-- Public API — story progress (quest flags, letters, pets)
+-- -------------------------------------------------------------------------
+
+-- Adds id to one of the player's story sets. True the first time.
+local function addToSet(player, setName, id)
+	local settings = playerSettings[player.UserId]
+	if not settings or type(id) ~= "string" or settings[setName][id] then
+		return false
+	end
+	settings[setName][id] = true
+	return true
+end
+
+local function hasInSet(player, setName, id)
+	local settings = playerSettings[player.UserId]
+	return settings ~= nil and settings[setName][id] == true
+end
+
+local function cloneSet(player, setName)
+	local settings = playerSettings[player.UserId]
+	return settings and table.clone(settings[setName]) or {}
+end
+
+-- Quest step flags (StoryContent step ids)
+function GameSystems.hasStoryFlag(player, id)
+	return hasInSet(player, "story", id)
+end
+function GameSystems.addStoryFlag(player, id)
+	return addToSet(player, "story", id)
+end
+function GameSystems.getStoryFlags(player)
+	return cloneSet(player, "story")
+end
+
+-- Pip's letters the player has read (StoryContent letter ids)
+function GameSystems.recordLetterFound(player, id)
+	return addToSet(player, "letters", id)
+end
+function GameSystems.hasLetter(player, id)
+	return hasInSet(player, "letters", id)
+end
+function GameSystems.getLetters(player)
+	return cloneSet(player, "letters")
+end
+
+-- Pets the player has unlocked, and the one following them (Player attribute "Pet")
+function GameSystems.unlockPet(player, petId)
+	return addToSet(player, "pets", petId)
+end
+function GameSystems.getPets(player)
+	return cloneSet(player, "pets")
+end
+function GameSystems.getActivePet(player)
+	local settings = playerSettings[player.UserId]
+	return settings and settings.activePet
+end
+-- petId must be unlocked; nil hides the pet. Returns true when applied.
+function GameSystems.setActivePet(player, petId)
+	local settings = playerSettings[player.UserId]
+	if not settings or (petId ~= nil and not settings.pets[petId]) then
+		return false
+	end
+	settings.activePet = petId
+	publishPet(player, petId)
+	return true
+end
+
+-- -------------------------------------------------------------------------
+-- Public API — load lifecycle
+-- -------------------------------------------------------------------------
+
+-- Registers fn(player), run once for every player whose load finishes after
+-- this call (players already ready: use isDataReady). The load may have failed
+-- (session unsaved); the story sets are usable either way.
+function GameSystems.onDataReady(fn)
+	table.insert(readyCallbacks, fn)
+end
+
+function GameSystems.isDataReady(player)
+	local settings = playerSettings[player.UserId]
+	return settings ~= nil and settings.ready == true
 end
 
 -- -------------------------------------------------------------------------

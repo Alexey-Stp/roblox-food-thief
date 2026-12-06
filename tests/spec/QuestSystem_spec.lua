@@ -1,0 +1,440 @@
+-- QuestSystem_spec.lua
+-- Tests for the quest chain and Pip's letters, wired to the real GameSystems
+-- (in-memory DataStore) so progress persistence is covered end to end.
+
+local function fresh(name)
+    package.loaded[name] = nil
+    return require(name)
+end
+
+-- Builds a fresh server: GameSystems + QuestSystem with real RemoteEvents.
+-- quests (optional) replaces StoryContent.QUESTS for the test.
+local function setup(quests)
+    resetServices()
+    resetWorkspace()
+    _G._mockSharedFolder._children = {}
+    local Config = fresh("src.server.modules.Config")
+    fresh("src.server.modules.ToolUtil")
+    fresh("src.shared.BuildUtil")
+    local StoryContent = fresh("src.shared.StoryContent")
+    if quests then
+        StoryContent.QUESTS = quests
+    end
+    local RemoteEvents = fresh("src.shared.RemoteEvents")
+    local GameSystems = fresh("src.server.modules.GameSystems")
+    local QuestSystem = fresh("src.server.modules.QuestSystem")
+
+    local env = {
+        Config = Config,
+        StoryContent = StoryContent,
+        RemoteEvents = RemoteEvents,
+        GameSystems = GameSystems,
+        QuestSystem = QuestSystem,
+        updates = {},
+        dialogues = {},
+        letters = {},
+        notes = {},
+    }
+    RemoteEvents.QuestUpdate.FireClient = function(_self, _player, payload)
+        table.insert(env.updates, payload)
+    end
+    RemoteEvents.ShowDialogue.FireClient = function(_self, _player, payload)
+        table.insert(env.dialogues, payload)
+    end
+    RemoteEvents.ShowLetter.FireClient = function(_self, _player, letterId)
+        table.insert(env.letters, letterId)
+    end
+    RemoteEvents.Notify.FireClient = function(_self, _player, text)
+        table.insert(env.notes, text)
+    end
+
+    GameSystems.init(Config)
+    QuestSystem.init(RemoteEvents, Config, GameSystems, StoryContent)
+    return env
+end
+
+local function store()
+    return game:GetService("DataStoreService")._stores["PlayerData_v3"]
+end
+
+local function makePlayer(userId)
+    local player = Instance.new("Player")
+    player.Name = "Quester" .. userId
+    player.UserId = userId
+    player.Backpack = Instance.new("Backpack")
+    player.Parent = game:GetService("Players")
+    return player
+end
+
+-- Joins a player (optionally with a saved record) and returns it.
+local function join(userId, savedData)
+    if savedData then
+        store()._data[tostring(userId)] = savedData
+    end
+    local player = makePlayer(userId)
+    game:GetService("Players")._onPlayerAdded(player)
+    return player
+end
+
+local function leave(player)
+    game:GetService("Players")._onPlayerRemoving(player)
+end
+
+local function stat(player, name)
+    return player:FindFirstChild("leaderstats"):FindFirstChild(name).Value
+end
+
+local function lastUpdate(env)
+    return env.updates[#env.updates]
+end
+
+local function hasNote(env, pattern)
+    for _, text in ipairs(env.notes) do
+        if string.find(text, pattern, 1, true) then
+            return true
+        end
+    end
+    return false
+end
+
+local function steal(env, player)
+    env.RemoteEvents.FoodStolenServer:Fire(player, Vector3.new(0, 0, 0))
+end
+
+local function event(env, player, kind, id)
+    env.RemoteEvents.QuestEvent:Fire(player, kind, id)
+end
+
+local SNACK_RUN = {
+    {
+        id = "snack_run",
+        title = "Snack Run",
+        text = "Steal three snacks.",
+        trigger = { kind = "steal", count = 3 },
+        reward = { money = 10, score = 5 },
+    },
+}
+
+local BEACONS = {
+    {
+        id = "light_beacons",
+        title = "Light the Beacons",
+        text = "Light all three beacons.",
+        trigger = { kind = "beacon", count = 3, unique = true },
+        reward = { money = 40 },
+    },
+}
+
+describe("QuestSystem", function()
+    -- -----------------------------------------------------------------------
+    -- Joining
+    -- -----------------------------------------------------------------------
+    describe("joining", function()
+        it("greets a new player and starts the first quest", function()
+            local env = setup()
+            join(101)
+
+            assert.equals(1, #env.dialogues)
+            assert.same(env.StoryContent.DIALOGUE.welcome.lines, env.dialogues[1].lines)
+            local update = lastUpdate(env)
+            assert.equals("first_steal", update.step.id)
+            assert.equals(1, update.step.index)
+            assert.equals(#env.StoryContent.QUESTS, update.step.total)
+            assert.equals(0, update.step.progress)
+            assert.equals(1, update.step.goal)
+            assert.equals(0, update.letters.found)
+            assert.equals(#env.StoryContent.LETTERS, update.letters.total)
+        end)
+
+        it("lets veterans skip the tutorial steps and welcomes them back", function()
+            local env = setup()
+            local player = join(102, { foodStolen = 12 })
+
+            assert.same(env.StoryContent.DIALOGUE.welcome_back.lines, env.dialogues[1].lines)
+            assert.is_true(env.GameSystems.hasStoryFlag(player, "first_steal"))
+            assert.is_true(env.GameSystems.hasStoryFlag(player, "first_sell"))
+            assert.equals("visit_sky_castle", lastUpdate(env).step.id)
+            assert.equals(0, stat(player, "Money"), "skipped steps pay nothing")
+        end)
+
+        it("does not greet a player who already has story progress", function()
+            local env = setup()
+            join(103, { story = { "first_steal" } })
+
+            assert.equals(0, #env.dialogues)
+            assert.equals("first_sell", lastUpdate(env).step.id)
+        end)
+    end)
+
+    -- -----------------------------------------------------------------------
+    -- The chain
+    -- -----------------------------------------------------------------------
+    describe("quest chain", function()
+        it("completes the first step on a steal and pays its reward", function()
+            local env = setup()
+            local player = join(201)
+            steal(env, player)
+
+            assert.equals(20, stat(player, "Money"))
+            assert.equals(20, stat(player, "Score"))
+            assert.is_true(hasNote(env, "Quest complete: Become a Food Thief (+$20)"))
+            assert.is_true(hasNote(env, "New quest: Cash In"))
+            local update = lastUpdate(env)
+            assert.equals("Become a Food Thief", update.completed)
+            assert.equals("first_sell", update.step.id)
+            assert.equals(2, update.step.index)
+        end)
+
+        it("ignores events for a step that is not current", function()
+            local env = setup()
+            local player = join(202)
+            event(env, player, "sell")
+
+            assert.equals(0, stat(player, "Money"))
+            assert.is_false(env.GameSystems.hasStoryFlag(player, "first_sell"))
+        end)
+
+        it("never pays a step twice", function()
+            local env = setup()
+            local player = join(203)
+            steal(env, player)
+            steal(env, player)
+            steal(env, player)
+
+            assert.equals(20, stat(player, "Money"))
+        end)
+
+        it("only counts the trigger's own id", function()
+            local env = setup()
+            local player = join(204, { story = { "first_steal", "first_sell" } })
+            event(env, player, "visit", "moon")
+            assert.equals(0, stat(player, "Money"))
+
+            event(env, player, "visit", "sky_castle")
+            assert.equals(50, stat(player, "Money"))
+            local arrival = env.dialogues[#env.dialogues]
+            assert.same(env.StoryContent.DIALOGUE.castle_arrival.lines, arrival.lines)
+        end)
+
+        it("reports no step once the chain is finished", function()
+            local env = setup()
+            local player = join(205, { story = { "first_steal", "first_sell" } })
+            event(env, player, "visit", "sky_castle")
+
+            local update = lastUpdate(env)
+            assert.is_nil(update.step)
+            assert.equals("Castle in the Clouds", update.completed)
+        end)
+
+        it("ignores events until the player's saved progress has loaded", function()
+            local env = setup()
+            local player = makePlayer(206)
+            store()._data["206"] = { story = { "first_steal" } }
+            local realGet = store().GetAsync
+            store().GetAsync = function(self, key)
+                steal(env, player) -- arrives during the load window
+                return realGet(self, key)
+            end
+            game:GetService("Players")._onPlayerAdded(player)
+
+            assert.equals(0, stat(player, "Money"))
+            assert.equals("first_sell", lastUpdate(env).step.id)
+        end)
+
+        it("keeps finished steps across a rejoin", function()
+            local env = setup()
+            local player = join(207)
+            steal(env, player)
+            leave(player)
+            local saved = store()._data["207"]
+
+            local env2 = setup()
+            local again = join(207, saved)
+            assert.equals("first_sell", lastUpdate(env2).step.id)
+            assert.equals(0, #env2.dialogues, "a returning player isn't greeted again")
+            assert.equals(20, stat(again, "Money"))
+            assert.is_not_nil(env) -- first server's state is independent
+        end)
+    end)
+
+    -- -----------------------------------------------------------------------
+    -- Counted and unique steps
+    -- -----------------------------------------------------------------------
+    describe("counted steps", function()
+        it("shows progress and completes at the goal", function()
+            local env = setup(SNACK_RUN)
+            local player = join(301)
+            steal(env, player)
+            steal(env, player)
+
+            assert.is_true(hasNote(env, "Snack Run: 2/3"))
+            assert.equals(2, lastUpdate(env).step.progress)
+            assert.equals(3, lastUpdate(env).step.goal)
+            assert.equals(0, stat(player, "Money"))
+
+            steal(env, player)
+            assert.equals(10, stat(player, "Money"))
+            assert.equals(5, stat(player, "Score"))
+        end)
+
+        it("counts per session: progress starts over after leaving", function()
+            local env = setup(SNACK_RUN)
+            local player = join(302)
+            steal(env, player)
+            steal(env, player)
+            leave(player)
+
+            join(302)
+            assert.equals(0, lastUpdate(env).step.progress)
+        end)
+
+        it("counts each player separately", function()
+            local env = setup(SNACK_RUN)
+            local a = join(303)
+            local b = join(304)
+            steal(env, a)
+            steal(env, a)
+            steal(env, b)
+            steal(env, a)
+
+            assert.equals(10, stat(a, "Money"))
+            assert.equals(0, stat(b, "Money"))
+        end)
+    end)
+
+    describe("unique steps", function()
+        it("counts different ids only and ignores a missing id", function()
+            local env = setup(BEACONS)
+            local player = join(401)
+            event(env, player, "beacon", "north")
+            event(env, player, "beacon", "north")
+            event(env, player, "beacon", nil)
+
+            assert.equals(1, lastUpdate(env).step.progress)
+            event(env, player, "beacon", "east")
+            event(env, player, "beacon", "west")
+            assert.equals(40, stat(player, "Money"))
+        end)
+
+        it("saves unique progress, so it survives leaving the game", function()
+            local env = setup(BEACONS)
+            local player = join(402)
+            event(env, player, "beacon", "north")
+            event(env, player, "beacon", "east")
+            leave(player)
+
+            local again = join(402)
+            assert.equals(2, lastUpdate(env).step.progress)
+            event(env, again, "beacon", "east")
+            assert.equals(0, stat(again, "Money"), "a beacon lit last session doesn't count twice")
+            event(env, again, "beacon", "west")
+            assert.equals(40, stat(again, "Money"))
+        end)
+    end)
+
+    -- -----------------------------------------------------------------------
+    -- Pip's letters
+    -- -----------------------------------------------------------------------
+    describe("letters", function()
+        local function cardPart()
+            local part = Instance.new("Part")
+            part.Name = "ChristmasCard"
+            part.Position = Vector3.new(440, 3, 10)
+            part.Parent = workspace
+            return part
+        end
+
+        it("attaches letter 1 to a Part anchor", function()
+            local env = setup()
+            local part = cardPart()
+            local placed = env.QuestSystem.registerLetters({ xmas_card = part })
+
+            assert.equals(1, placed)
+            assert.equals("letter_1", part:GetAttribute("LetterId"))
+            assert.equals(1, part:GetAttribute("LetterNumber"))
+            local prompt = part:FindFirstChild("LetterPrompt")
+            assert.not_nil(prompt)
+            assert.equals("Read letter", prompt.ActionText)
+            assert.truthy(string.find(prompt.ObjectText, env.StoryContent.CHILD_NAME, 1, true))
+            local tagged = game:GetService("CollectionService"):GetTagged(env.QuestSystem.LETTER_TAG)
+            assert.equals(part, tagged[1])
+        end)
+
+        it("places a glowing scroll at a Vector3 anchor", function()
+            local env = setup()
+            local placed = env.QuestSystem.registerLetters({ elevator_station = Vector3.new(5, 4, 285) })
+
+            assert.equals(1, placed)
+            local model = workspace:FindFirstChild("PipLetter_letter_2")
+            assert.not_nil(model)
+            local scroll = model:FindFirstChild("Scroll")
+            assert.not_nil(scroll)
+            assert.equals("letter_2", scroll:GetAttribute("LetterId"))
+            assert.not_nil(scroll:FindFirstChild("LetterPrompt"))
+        end)
+
+        it("skips anchors that are not built yet", function()
+            local env = setup()
+            assert.equals(0, env.QuestSystem.registerLetters({ some_future_room = Vector3.new(0, 0, 0) }))
+            assert.equals(0, env.QuestSystem.registerLetters({}))
+        end)
+
+        it("pays the letter reward once and opens the letter every time", function()
+            local env = setup()
+            local part = cardPart()
+            env.QuestSystem.registerLetters({ xmas_card = part })
+            local player = join(501, { story = { "first_steal", "first_sell", "visit_sky_castle" } })
+            local prompt = part:FindFirstChild("LetterPrompt")
+
+            prompt.Triggered:_fire(player)
+            assert.equals(env.StoryContent.LETTER_REWARD.money, stat(player, "Money"))
+            assert.equals(env.StoryContent.LETTER_REWARD.score, stat(player, "Score"))
+            assert.is_true(hasNote(env, "letter #1"))
+            assert.same({ "letter_1" }, env.letters)
+            local update = lastUpdate(env)
+            assert.equals(1, update.letters.found)
+            assert.same({ "letter_1" }, update.letters.ids)
+
+            prompt.Triggered:_fire(player)
+            assert.equals(env.StoryContent.LETTER_REWARD.money, stat(player, "Money"), "no second reward")
+            assert.same({ "letter_1", "letter_1" }, env.letters, "re-reading opens it again")
+        end)
+
+        it("tracks letters per player", function()
+            local env = setup()
+            local part = cardPart()
+            env.QuestSystem.registerLetters({ xmas_card = part })
+            local a = join(502)
+            local b = join(503)
+            part:FindFirstChild("LetterPrompt").Triggered:_fire(a)
+
+            assert.is_true(env.GameSystems.hasLetter(a, "letter_1"))
+            assert.is_false(env.GameSystems.hasLetter(b, "letter_1"))
+            assert.equals(0, stat(b, "Money"))
+        end)
+
+        it("counts a read letter as a quest event", function()
+            local env = setup({
+                {
+                    id = "read_pip",
+                    title = "A Letter from Pip",
+                    text = "Read Pip's first letter.",
+                    trigger = { kind = "letter", id = "letter_1" },
+                    reward = { money = 5 },
+                },
+            })
+            local part = cardPart()
+            env.QuestSystem.registerLetters({ xmas_card = part })
+            local player = join(504)
+            part:FindFirstChild("LetterPrompt").Triggered:_fire(player)
+
+            assert.is_true(env.GameSystems.hasStoryFlag(player, "read_pip"))
+            assert.equals(env.StoryContent.LETTER_REWARD.money + 5, stat(player, "Money"))
+        end)
+
+        it("returns nil for an unknown letter id", function()
+            local env = setup()
+            assert.is_nil(env.QuestSystem.attachLetter("letter_99", cardPart()))
+        end)
+    end)
+end)

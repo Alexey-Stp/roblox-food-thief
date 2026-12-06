@@ -17,9 +17,11 @@ PvE heist game on Roblox. Players sneak into the Grand Hotel, steal food from 3 
 6. Give food to teammates (**F** key near a player) or drop it (**G** key) for coordination
 7. At night: grab the **Flying Carpet** near the restaurant entrance to fly over walls (one carpet per player)
 8. Watch the sky — **Airplanes** occasionally fly over and drop free food
-9. Step on the purple **Sky Hotel** teleporter (south of the hotel) to reach the castle in the sky: healing food, a bonus chest and breakable walls
+9. Step on the purple **Sky Hotel** teleporter (behind the hotel) to reach the castle in the sky: healing food, a bonus chest and breakable walls
 10. Scores, money, upgrades, fridge level and carried food persist between sessions via DataStore
 11. **Christmas** 🎄: snow everywhere, a giant twinkling tree between the hotel and the base, presents to open (press **E**), snowmen, candy canes and a card from Pip the little cloud dragon
+12. **Quests** 📜: the Castle Keeper gives you a chain of quests (tracker on the left) that pay Money and Score
+13. **Pip's letters** ✉: Pip the little cloud dragon hid 8 glowing letters around the world. Each letter's riddle leads to the next; press **L** to read the ones you found again
 
 ## Key Controls
 
@@ -30,6 +32,9 @@ PvE heist game on Roblox. Players sneak into the Grand Hotel, steal food from 3 
 | F | Give equipped food to nearest player (≤12 studs) |
 | G | Drop equipped food as world pickup |
 | WASD + Space / Shift | Fly while the Flying Carpet is equipped |
+| L | Open Pip's letters (or click the ✉ button under the clock) |
+| Enter | Next line of a dialogue (or click **Next**) |
+| E / R / T | Elevator buttons: each destination shown gets its own key |
 
 ## Hotel Floors
 
@@ -53,6 +58,8 @@ Use the lift platforms (press **E** on the lift) or the exterior staircase (east
 | Buy Speed Boost                 | −100 Money                        |
 | Buy Jump Boost                  | −150 Money                        |
 | Open a Christmas present        | $20–60 or a Gingerbread / Candy Cane (one per player every 10 min) |
+| Finish a quest step             | Money + Score (set per step in `StoryContent.QUESTS`) |
+| Find one of Pip's letters       | +$15, +25 Score (first time only) |
 
 You can carry at most 25 food items. The shop won't charge you once you're at the speed / jump cap (`Config.MAX_WALK_SPEED` / `MAX_JUMP_POWER`). Food from the **Food Multiplier** can't be multiplied again.
 
@@ -95,6 +102,8 @@ src/
 │       ├── AmbientCreatures.lua    cosmetic dogs & cats
 │       ├── WorldPopulation.lua     places imported buildings, spawns outdoor enemies
 │       ├── ChristmasDecor.lua      seasonal tree, presents, snowmen, lights (Config.SEASONAL_THEME)
+│       ├── QuestSystem.lua         Castle Keeper quest chain + Pip's hidden letters
+│       ├── LiftUtil.lua            multi-stop glass elevator builder
 │       └── ToolUtil.lua            food-tool factory, IsFood checks, teleports
 ├── client/
 │   ├── Effects.client.lua          hit flash, sparkle FX, bat hit sound
@@ -106,7 +115,9 @@ src/
 │   ├── AmbientBirds.client.lua     cosmetic birds
 │   ├── DayNightLighting.client.lua day/night colour blend
 │   ├── DayNightUI.client.lua       day/night indicator
-│   └── ChristmasClient.client.lua  twinkling lights + falling snow (local only)
+│   ├── ChristmasClient.client.lua  twinkling lights + falling snow (local only)
+│   ├── QuestUI.client.lua          quest tracker, Keeper dialogue, quest-complete banner
+│   └── LetterUI.client.lua         Pip's letter popup, letters list (L key)
 └── shared/
     ├── RemoteEvents.lua            centralised RemoteEvent definitions
     ├── BuildUtil.lua               part / label / block-art helpers (server + client)
@@ -146,6 +157,15 @@ Required GitHub secrets for the publish pipeline:
 ```
 
 No other code changes required.
+
+## Story & Quests
+
+All story text lives in [src/shared/StoryContent.lua](src/shared/StoryContent.lua): the Castle Keeper's quest steps, his dialogue, Pip's 8 letters and the block-art pictures. Edit that file to change the story; no other code changes are needed.
+
+- A quest step is done when its `id` is saved in the player's story flags, so **never rename a released step or letter id**. New steps can be added anywhere in the chain.
+- `trigger = { kind, id?, count?, unique? }` says what completes a step. The kinds are listed in `StoryContent.TRIGGER_KINDS`, and systems report them with `ToolUtil.questEvent`.
+- Every letter has an `anchor`: the spot it lies at. `Main.server.lua` passes each built spot to `QuestSystem.registerLetters`.
+- `StoryContent.CHILD_NAME` is the name the letters and the Christmas card are addressed to. The published place is public, so anyone who plays can read it.
 
 ## Seasonal Theme
 
