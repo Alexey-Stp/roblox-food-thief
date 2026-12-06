@@ -63,7 +63,6 @@ end
 -- -------------------------------------------------------------------------
 local function buildPistol()
 	local tool = Instance.new("Tool")
-	tool.Name = "Pistol"
 	tool.RequiresHandle = true
 	-- The id the client sends when firing: the Name is translated on each client
 	tool:SetAttribute("WeaponId", "Pistol")
@@ -95,7 +94,6 @@ end
 
 local function buildRifle()
 	local tool = Instance.new("Tool")
-	tool.Name = "Rifle"
 	tool.RequiresHandle = true
 	tool:SetAttribute("WeaponId", "Rifle")
 	Locale.stampKeys(tool, { TextKey = "tool.rifle", TipKey = "tool.rifle_tip" })
@@ -264,7 +262,7 @@ end
 -- -------------------------------------------------------------------------
 -- Server-validated weapon shots
 -- -------------------------------------------------------------------------
-local function handleShot(player, toolName, aimDir)
+local function handleShot(player, weaponId, aimDir)
 	local char = player.Character
 	if not char then
 		return
@@ -275,9 +273,10 @@ local function handleShot(player, toolName, aimDir)
 	end
 
 	-- Confirm the player has that weapon equipped. The IsWeapon tag decides
-	-- it is a weapon; the name only selects its stats (WEAPON_DAMAGE, …)
+	-- it is a weapon; its WeaponId selects the stats (WEAPON_DAMAGE, …). The
+	-- tool's Name is translated on each client, so it never identifies a gun
 	local equipped = char:FindFirstChildOfClass("Tool")
-	if not ToolUtil.isWeapon(equipped) or equipped.Name ~= toolName then
+	if not ToolUtil.isWeapon(equipped) or equipped:GetAttribute("WeaponId") ~= weaponId then
 		return
 	end
 
@@ -286,12 +285,12 @@ local function handleShot(player, toolName, aimDir)
 	if not weaponCooldowns[player.UserId] then
 		weaponCooldowns[player.UserId] = {}
 	end
-	local cd = WEAPON_COOLDOWN[toolName] or 1
-	local last = weaponCooldowns[player.UserId][toolName]
+	local cd = WEAPON_COOLDOWN[weaponId] or 1
+	local last = weaponCooldowns[player.UserId][weaponId]
 	if last and now - last < cd then
 		return
 	end
-	weaponCooldowns[player.UserId][toolName] = now
+	weaponCooldowns[player.UserId][weaponId] = now
 
 	-- Validate aim direction (must be a unit-ish vector)
 	if typeof(aimDir) ~= "Vector3" or aimDir.Magnitude < 0.1 then
@@ -299,8 +298,8 @@ local function handleShot(player, toolName, aimDir)
 	end
 	aimDir = aimDir.Unit
 
-	local range = WEAPON_RANGE[toolName] or 60
-	local damage = WEAPON_DAMAGE[toolName] or 15
+	local range = WEAPON_RANGE[weaponId] or 60
+	local damage = WEAPON_DAMAGE[weaponId] or 15
 
 	-- Raycast from HRP
 	local rayParams = RaycastParams.new()
@@ -350,9 +349,9 @@ function ChestSystem.init(remoteEvents, config, flyingCarpet)
 	Config = config
 	FlyingCarpet = flyingCarpet
 
-	RemoteEvents.ShootWeapon.OnServerEvent:Connect(function(player, toolName, aimDir)
-		if toolName == "Pistol" or toolName == "Rifle" then
-			handleShot(player, toolName, aimDir)
+	RemoteEvents.ShootWeapon.OnServerEvent:Connect(function(player, weaponId, aimDir)
+		if weaponId == "Pistol" or weaponId == "Rifle" then
+			handleShot(player, weaponId, aimDir)
 		end
 	end)
 

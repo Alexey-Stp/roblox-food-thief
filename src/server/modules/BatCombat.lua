@@ -72,7 +72,6 @@ end
 
 local function buildBat()
 	local tool = Instance.new("Tool")
-	tool.Name = "Bat"
 	tool.RequiresHandle = true
 	Locale.stampKeys(tool, { TextKey = "tool.bat", TipKey = "tool.bat_tip" })
 	tool.GripForward = Vector3.new(0, -1, 0)

@@ -212,20 +212,6 @@ end
 -- Lookup and formatting
 -- -------------------------------------------------------------------------
 
--- Keys built from ids fall back to the id itself when no string exists yet
--- (a new food type shows its English name instead of "food.Pizza")
-local ID_KEY_PREFIXES = { "food", "npc", "creature" }
-
-local function idFallback(key)
-	for _, prefix in ipairs(ID_KEY_PREFIXES) do
-		local id = string.match(key, "^" .. prefix .. "%.(.+)$")
-		if id then
-			return id
-		end
-	end
-	return nil
-end
-
 -- The raw template for a key (nil when unknown); missing translations fall
 -- back to English
 function Locale.lookup(lang, key)
@@ -242,7 +228,7 @@ function Locale.lookup(lang, key)
 	end
 	local entry = Strings[key]
 	if type(entry) ~= "table" then
-		return idFallback(key)
+		return nil
 	end
 	return entry[lang] or entry.en
 end
@@ -309,8 +295,8 @@ function Locale.t(lang, key, params)
 	return translate(lang, key, params, 0)
 end
 
--- Whether a key has its own text (not just the id fallback), e.g. to stamp
--- an npc.<name> tag only when that name is translated
+-- Whether a key has text, e.g. to stamp an npc.<name> tag only when that
+-- name is translated
 function Locale.has(key)
 	if type(key) == "string" and string.sub(key, 1, 6) == "story." then
 		return Locale.lookup(Locale.DEFAULT, key) ~= nil

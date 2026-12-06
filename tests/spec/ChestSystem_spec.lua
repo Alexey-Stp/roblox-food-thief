@@ -18,8 +18,10 @@ local function loadChestSystem()
 	return RemoteEvents
 end
 
--- Shooter holding (equipped) a tool named toolName, tagged IsWeapon when tagged
-local function makeShooter(toolName, tagged, position)
+-- Shooter holding (equipped) a gun with WeaponId weaponId, tagged IsWeapon
+-- when tagged. Its Name is weaponId unless name is given (a client shows a
+-- translated name)
+local function makeShooter(weaponId, tagged, position, name)
 	local player = Instance.new("Player")
 	player.UserId = 7
 	local character = Instance.new("Model")
@@ -28,7 +30,8 @@ local function makeShooter(toolName, tagged, position)
 	hrp.Position = position or Vector3.new(0, 5, 0)
 	hrp.Parent = character
 	local tool = Instance.new("Tool")
-	tool.Name = toolName
+	tool.Name = name or weaponId
+	tool:SetAttribute("WeaponId", weaponId)
 	local handle = Instance.new("Part")
 	handle.Name = "Handle"
 	if tagged then
@@ -106,6 +109,20 @@ describe("ChestSystem weapon shots", function()
 		local humanoid = guardInLineOfFire()
 		shoot(RemoteEvents, makeShooter("Pistol", true), "Pistol")
 		assert.equals(85, humanoid.Health)
+	end)
+
+	it("identifies the gun by WeaponId, whatever its name", function()
+		local RemoteEvents = loadChestSystem()
+		local humanoid = guardInLineOfFire()
+		shoot(RemoteEvents, makeShooter("Pistol", true, nil, "Пистолет"), "Pistol")
+		assert.equals(85, humanoid.Health)
+	end)
+
+	it("ignores a shot whose id is not the equipped gun's WeaponId", function()
+		local RemoteEvents = loadChestSystem()
+		local humanoid = guardInLineOfFire()
+		shoot(RemoteEvents, makeShooter("Pistol", true, nil, "Rifle"), "Rifle")
+		assert.equals(100, humanoid.Health)
 	end)
 
 	it("ignores a tool named Pistol that is not tagged IsWeapon", function()

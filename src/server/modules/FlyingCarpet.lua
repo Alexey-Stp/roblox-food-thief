@@ -78,7 +78,6 @@ end
 
 local function buildCarpetTool(isNightCarpet)
 	local tool = Instance.new("Tool")
-	tool.Name = "FlyingCarpet"
 	tool.RequiresHandle = true
 	Locale.stampKeys(tool, {
 		TextKey = "tool.carpet",

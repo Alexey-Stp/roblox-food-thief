@@ -179,9 +179,9 @@ function ToolUtil.makeFoodTool(foodType, opts)
 	opts = opts or {}
 
 	local tool = Instance.new("Tool")
-	tool.Name = foodType.name
 	tool.RequiresHandle = true
-	-- Each client shows the name in its own language; on the server it stays the id
+	-- The English name on the server; each client shows it in its own language.
+	-- Code identifies food by the handle's FoodId, never by this name
 	Locale.stamp(tool, "food." .. foodType.name)
 
 	local handle = Instance.new("Part")

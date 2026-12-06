@@ -475,7 +475,7 @@ return {
 		en = "Rifle — 30 dmg, 120 studs",
 		ru = "Винтовка — урон 30, дальность 120",
 	},
-	["tool.carpet"] = { en = "FlyingCarpet", ru = "Ковёр-самолёт" },
+	["tool.carpet"] = { en = "Flying Carpet", ru = "Ковёр-самолёт" },
 	["tool.carpet_tip"] = { en = "A magical flying carpet!", ru = "Волшебный ковёр-самолёт!" },
 	["tool.carpet_night_tip"] = {
 		en = "A magical flying carpet! Vanishes at dawn.",

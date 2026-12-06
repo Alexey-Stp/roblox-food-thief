@@ -123,7 +123,7 @@ end
 -- name. The WeaponId attribute ("Pistol" / "Rifle") picks the crosshair style
 -- and the server-side stats: the tool's Name is translated on each client.
 local function weaponId(tool)
-	return tool:GetAttribute("WeaponId") or tool.Name
+	return tool:GetAttribute("WeaponId")
 end
 
 local function isWeapon(item)
@@ -142,9 +142,13 @@ local function hookWeaponTool(tool)
 
 	tool.Activated:Connect(function()
 		-- Send the weapon id + camera look vector; server re-validates everything
+		local id = weaponId(tool)
+		if not id then
+			return
+		end
 		local cam = workspace.CurrentCamera
 		local aimDir = cam and cam.CFrame.LookVector or Vector3.new(0, 0, -1)
-		ShootWeapon:FireServer(weaponId(tool), aimDir)
+		ShootWeapon:FireServer(id, aimDir)
 	end)
 end
 
