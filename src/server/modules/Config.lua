@@ -230,6 +230,20 @@ Config.CREATURE_WANDER_TIMEOUT = 6 -- seconds before picking a new wander goal
 -- Outdoor creatures only chase food carriers within this many studs of their
 -- spawn point, so they give up instead of following a thief across the map
 Config.CREATURE_GUARD_RADIUS = 60
+-- Fair fights (EnemyAI, NpcUtil)
+Config.CREATURE_HEARING_RANGE = 12 -- studs: a creature notices you this close even without sight
+Config.CREATURE_SAFE_RADIUS = 12 -- studs: default radius of a CreatureSafe spot
+Config.CREATURE_STAGGER = 0.4 -- seconds a bat hit stuns a creature (cancels its wind-up)
+Config.CREATURE_HELPER_WINDOW = 10 -- seconds: everyone who hit a creature this recently is paid
+Config.CREATURE_SEARCH_TIME = 4 -- seconds a creature looks around where it last saw you
+-- Reading grace: creatures and guards leave a player alone while a dialogue
+-- or letter is open (ToolUtil.startReadingGrace)
+Config.READING_GRACE_PER_LINE = 2.5 -- seconds per dialogue line
+Config.READING_GRACE_MIN = 4
+Config.READING_GRACE_MAX = 12 -- also the grace for a letter
+Config.READING_GRACE_COOLDOWN = 20 -- seconds before the same player gets another grace
+-- Seconds dropped or knocked-out food stays on the ground
+Config.DROPPED_FOOD_LIFETIME = 60
 
 -- -------------------------------------------------------------------------
 -- Flying carpet (night reward)

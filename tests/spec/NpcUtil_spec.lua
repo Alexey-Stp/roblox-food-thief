@@ -28,6 +28,67 @@ describe("NpcUtil", function()
 			local outside = Config.HOTEL_CENTER + Vector3.new(Config.HOTEL_SIZE.X / 2 + 1, 0, 0)
 			assert.is_false(NpcUtil.insideHotelFootprint(Config, outside))
 		end)
+
+		it("is false above the hotel, e.g. in the Sky Castle", function()
+			local Config, NpcUtil = loadConfig(), loadNpcUtil()
+			assert.is_false(NpcUtil.insideHotelFootprint(Config, Vector3.new(0, 302, 150)))
+		end)
+	end)
+
+	describe("inSafeSpot", function()
+		local function safePart(pos, radius)
+			local p = Instance.new("Part")
+			p.Position = pos
+			p.Parent = workspace
+			if radius then
+				p:SetAttribute("SafeRadius", radius)
+			end
+			game:GetService("CollectionService"):AddTag(p, "CreatureSafe")
+			return p
+		end
+		before_each(function()
+			resetServices()
+			resetWorkspace()
+		end)
+
+		it("is true within CREATURE_SAFE_RADIUS (12) of a tagged part", function()
+			local Config, NpcUtil = loadConfig(), loadNpcUtil()
+			safePart(Vector3.new(100, 0, 0))
+			assert.equals("CreatureSafe", NpcUtil.SAFE_TAG)
+			assert.is_true(NpcUtil.inSafeSpot(Config, Vector3.new(111, 0, 0)))
+			assert.is_false(NpcUtil.inSafeSpot(Config, Vector3.new(113, 0, 0)))
+		end)
+
+		it("uses the part's SafeRadius attribute when set", function()
+			local Config, NpcUtil = loadConfig(), loadNpcUtil()
+			safePart(Vector3.new(0, 0, 0), 20)
+			assert.is_true(NpcUtil.inSafeSpot(Config, Vector3.new(19, 0, 0)))
+		end)
+
+		it("ignores a tagged part that was removed from the world", function()
+			local Config, NpcUtil = loadConfig(), loadNpcUtil()
+			safePart(Vector3.new(0, 0, 0)):Destroy()
+			assert.is_false(NpcUtil.inSafeSpot(Config, Vector3.new(1, 0, 0)))
+		end)
+	end)
+
+	describe("hasLineOfSight", function()
+		before_each(function()
+			resetWorkspace()
+		end)
+
+		it("is clear when the ray hits nothing", function()
+			local target = Instance.new("Part")
+			target.Position = Vector3.new(10, 0, 0)
+			assert.is_true(loadNpcUtil().hasLineOfSight(Vector3.new(0, 0, 0), target, {}))
+		end)
+
+		it("is blocked when the ray hits a wall", function()
+			local target = Instance.new("Part")
+			target.Position = Vector3.new(10, 0, 0)
+			workspace._raycastResult = { Instance = Instance.new("Part"), Position = Vector3.new(5, 0, 0) }
+			assert.is_false(loadNpcUtil().hasLineOfSight(Vector3.new(0, 0, 0), target, {}))
+		end)
 	end)
 
 	describe("respawnOnDeath", function()
