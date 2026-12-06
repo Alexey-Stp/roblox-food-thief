@@ -478,4 +478,228 @@ describe("ChristmasMystery", function()
             assert.is_not_nil(env)
         end)
     end)
+
+    -- ---------------------------------------------------------------------
+    -- The Christmas Eve present, Pip's finale and the keepsake
+    -- ---------------------------------------------------------------------
+    describe("finale", function()
+        local function giveCharacter(player)
+            local character = Instance.new("Model")
+            character.Name = player.Name
+            local root = Instance.new("Part")
+            root.Name = "HumanoidRootPart"
+            root.Parent = character
+            player.Character = character
+            return character, root
+        end
+
+        local function open(env, player)
+            fakeClock = fakeClock + 10
+            env.refs.presentPrompt.Triggered:_fire(player)
+        end
+
+        local function sparkles(root)
+            local n = 0
+            for _, child in ipairs(root:GetChildren()) do
+                if child.Name == "MysteryStarSparkle" then
+                    n = n + 1
+                end
+            end
+            return n
+        end
+
+        local function foods(player)
+            return require("src.server.modules.ToolUtil").getFoodTools(player)
+        end
+
+        local function allClues(env, player)
+            flag(env, player, "dog", "snowman", "cat", "bunny", "owl", "reindeer")
+        end
+
+        local function resetSent(env)
+            env.sent = { ShowDialogue = {}, MysteryUpdate = {}, PlayFinale = {}, Notify = {} }
+            for name in pairs(env.sent) do
+                env.RemoteEvents[name].FireClient = function(_self, player, payload)
+                    table.insert(env.sent[name], { player = player, payload = payload })
+                end
+            end
+        end
+
+        it("refuses before all clues are found", function()
+            local env = setup()
+            fakeNow = AT + 1
+            local bob = join(301, "Bob")
+            flag(env, bob, "dog", "snowman", "cat", "bunny", "owl")
+            open(env, bob)
+            assert.equals(string.format(env.M.present.notYet, 5, 6), last(env, "Notify"))
+            assert.equals(0, #env.sent.PlayFinale)
+        end)
+
+        it("opens at exactly the unlock moment, not a second before", function()
+            local env = setup()
+            local bob = join(302, "Bob")
+            allClues(env, bob)
+            fakeNow = AT - 1
+            open(env, bob)
+            assert.equals(string.format(env.M.present.tooEarly, "1 sleep"), last(env, "Notify"))
+            assert.equals(0, #env.sent.PlayFinale)
+            fakeNow = AT
+            open(env, bob)
+            assert.equals(1, #env.sent.PlayFinale)
+            assert.equals(env.refs.presentPart.Position, last(env, "PlayFinale").position)
+        end)
+
+        it("pays a stranger once, with a Gingerbread", function()
+            local env = setup()
+            fakeNow = AT
+            local bob = join(303, "Bob")
+            giveCharacter(bob)
+            allClues(env, bob)
+            local money, score = stat(bob, "Money"), stat(bob, "Score")
+            open(env, bob)
+            assert.equals(money + 150, stat(bob, "Money"))
+            assert.equals(score + 150, stat(bob, "Score"))
+            local tools = foods(bob)
+            assert.equals(1, #tools)
+            assert.equals("Gingerbread", tools[1]:FindFirstChild("Handle"):GetAttribute("FoodId"))
+            assert.is_true(env.GameSystems.hasStoryFlag(bob, "mystery:finale"))
+            assert.is_true(env.GameSystems.hasStoryFlag(bob, "keepsake:star"))
+            assert.equals("other", last(env, "PlayFinale").variant)
+
+            open(env, bob)
+            assert.equals(2, #env.sent.PlayFinale, "the scene replays")
+            assert.equals(money + 150, stat(bob, "Money"))
+            assert.equals(1, #foods(bob))
+        end)
+
+        it("turns the Gingerbread into money when hands are full", function()
+            local env = setup()
+            fakeNow = AT
+            local ToolUtil = require("src.server.modules.ToolUtil")
+            local bob = join(304, "Bob")
+            allClues(env, bob)
+            for _ = 1, env.Config.MAX_FOOD_CARRIED do
+                ToolUtil.makeFoodTool(env.Config.FOOD_TYPES[1]).Parent = bob.Backpack
+            end
+            local gingerbread = ToolUtil.findFoodType(env.Config.FOOD_TYPES, "Gingerbread")
+            local money = stat(bob, "Money")
+            open(env, bob)
+            assert.equals(money + 150 + gingerbread.sellPrice, stat(bob, "Money"))
+            assert.equals(env.Config.MAX_FOOD_CARRIED, #foods(bob))
+        end)
+
+        it("gives Agata her special present", function()
+            local env = setup()
+            fakeNow = AT
+            local agata = join(305, "AgataPlay45")
+            allClues(env, agata)
+            local money, score = stat(agata, "Money"), stat(agata, "Score")
+            open(env, agata)
+            assert.equals(money + 500, stat(agata, "Money"))
+            assert.equals(score + 500, stat(agata, "Score"))
+            assert.equals(0, #foods(agata))
+            assert.equals("child", last(env, "PlayFinale").variant)
+            local d = last(env, "ShowDialogue")
+            assert.equals(env.M.finale.speaker, d.speaker)
+            assert.equals(env.M.finale.icon, d.icon)
+            assert.equals(env.M.finale.pip[1], d.lines[1])
+            for _, line in ipairs(env.M.finale.child) do
+                assert.is_true(contains(d.lines, line), line)
+            end
+            for _, line in ipairs(env.M.finale.other) do
+                assert.is_false(contains(d.lines, line), line)
+            end
+            assert.is_true(last(env, "MysteryUpdate").finaleDone)
+            assert.is_true(last(env, "MysteryUpdate").isChild)
+        end)
+
+        it("mentions Pip's letters only to players who found one", function()
+            local env = setup()
+            fakeNow = AT
+            local reader = join(306, "Reader")
+            local other = join(307, "Other")
+            env.GameSystems.recordLetterFound(reader, "letter_1")
+            allClues(env, reader)
+            allClues(env, other)
+            open(env, reader)
+            assert.is_true(contains(last(env, "ShowDialogue").lines, env.M.finale.lettersLine))
+            open(env, other)
+            assert.is_false(contains(last(env, "ShowDialogue").lines, env.M.finale.lettersLine))
+        end)
+
+        it("adds the keepsake sparkle now and on every spawn", function()
+            local env = setup()
+            fakeNow = AT
+            local bob = join(308, "Bob")
+            local _, root = giveCharacter(bob)
+            allClues(env, bob)
+            open(env, bob)
+            assert.equals(1, sparkles(root))
+
+            local newCharacter, newRoot = giveCharacter(bob)
+            bob.CharacterAdded:_fire(newCharacter)
+            assert.equals(1, sparkles(newRoot))
+            env.ChristmasMystery.applyKeepsake(bob)
+            assert.equals(1, sparkles(newRoot), "never a second sparkle")
+        end)
+
+        it("survives a finale with no character", function()
+            local env = setup()
+            fakeNow = AT
+            local bob = join(309, "Bob")
+            allClues(env, bob)
+            bob.Character = nil
+            open(env, bob)
+            assert.is_true(env.GameSystems.hasStoryFlag(bob, "keepsake:star"))
+            local character, root = giveCharacter(bob)
+            bob.CharacterAdded:_fire(character)
+            assert.equals(1, sparkles(root))
+        end)
+
+        it("gives no sparkle before the finale", function()
+            local env = setup()
+            local bob = join(310, "Bob")
+            local character, root = giveCharacter(bob)
+            bob.CharacterAdded:_fire(character)
+            assert.equals(0, sparkles(root))
+            assert.is_false(env.ChristmasMystery.applyKeepsake(bob))
+        end)
+
+        it("keeps the sparkle after the season", function()
+            local env = setup({ themeOff = true })
+            local bob = join(311, "Bob", { story = { "keepsake:star", "mystery:finale" } })
+            local character, root = giveCharacter(bob)
+            bob.CharacterAdded:_fire(character)
+            assert.equals(1, sparkles(root))
+            assert.is_nil(env.refs)
+        end)
+
+        it("counts down on the sign", function()
+            local env = setup()
+            assert.is_truthy(string.find(env.refs.signLabel.Text, "18 sleeps", 1, true))
+            fakeNow = AT - 2 * DAY
+            assert.is_truthy(string.find(env.ChristmasMystery.refreshSign(), "2 sleeps", 1, true))
+            fakeNow = AT
+            assert.equals(env.M.sign.open, env.ChristmasMystery.refreshSign())
+            assert.equals(env.M.sign.open, env.refs.signLabel.Text)
+        end)
+
+        it("keeps the finale private", function()
+            local env = setup()
+            fakeNow = AT
+            local agata = join(312, "AgataPlay45")
+            join(313, "Bob")
+            allClues(env, agata)
+            resetSent(env)
+            open(env, agata)
+            local count = 0
+            for _, list in pairs(env.sent) do
+                for _, entry in ipairs(list) do
+                    count = count + 1
+                    assert.equals(agata, entry.player)
+                end
+            end
+            assert.is_true(count >= 3)
+        end)
+    end)
 end)

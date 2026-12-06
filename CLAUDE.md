@@ -116,6 +116,7 @@ Only `FlyingCarpet.giveCarpet(player, isNightCarpet)` creates carpet tools (one 
 - `playerKind(player)` is `"child"` (name or display name contains `CHILD_NAME`, or the UserId is in `MYSTERY_CHILD_USER_IDS`), `"friend"` (a Roblox friend of a child in the server, checked with `IsFriendsWith` in `pcall` and cached) or `"other"`. Never insert a player's name into text: the child's name always comes from `CHILD_NAME`.
 - Everything that singles her out goes to her own screen only (`ShowDialogue` with an `icon`, `Notify`, `MysteryUpdate`). Prompts, the sign and the present's tag are public and never name her. No line before the finale names Pip.
 - Progress is story flags: `clue:<id>` per clue, `mystery:finale`, `keepsake:star`. A clue is flagged before it pays. Nothing is built off-season, but players who found clues still get a read-only `MysteryUpdate`.
+- The present opens only when all clues are found and `os.time() >= Config.MYSTERY_FINALE_AT`. `mystery:finale` is added before anything pays, so a second open replays the finale (`PlayFinale` + dialogue, to the opener only) without paying again. The `keepsake:star` sparkle is re-applied on every spawn, even after the season.
 
 ## Conventions
 

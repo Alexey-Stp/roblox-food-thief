@@ -798,6 +798,24 @@ function UDim2.new(sx, ox, sy, oy)
     return { X = { Scale = sx or 0, Offset = ox or 0 }, Y = { Scale = sy or 0, Offset = oy or 0 } }
 end
 
+-- Particle value types (ParticleEmitter Color / Size / Lifetime): plain tables
+ColorSequence = {}
+function ColorSequence.new(...)
+    return { _args = { ... } }
+end
+NumberSequence = {}
+function NumberSequence.new(...)
+    return { _args = { ... } }
+end
+Vector2 = {}
+function Vector2.new(x, y)
+    return { X = x or 0, Y = y or 0 }
+end
+NumberRange = {}
+function NumberRange.new(min, max)
+    return { Min = min, Max = max or min }
+end
+
 -- math.huge, math.rad, math.sqrt — already standard Lua
 -- os.clock, os.time — already standard Lua
 -- ipairs, pairs, type, tostring, table, string — all standard Lua

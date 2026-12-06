@@ -16,6 +16,13 @@
 -- is flagged before its reward is paid, so nothing pays twice. Clients get
 -- their state through MysteryUpdate.
 --
+-- From Config.MYSTERY_FINALE_AT (Christmas Eve), a player with every clue can
+-- open the Mystery Present under the big tree: Pip's reveal plays on their
+-- screen only (PlayFinale + ShowDialogue). The first time it pays once, and
+-- saves "mystery:finale" and the keepsake "keepsake:star": a sparkle on the
+-- character, added on every spawn and kept after the season. The countdown
+-- sign by the tree shows the sleeps left.
+--
 -- Nothing is built when Config.SEASONAL_THEME ~= "christmas", but players
 -- who found clues still get a read-only MysteryUpdate after the season.
 
@@ -37,6 +44,7 @@ local MYSTERY = nil
 
 local clueIndex = {} -- [clueId] = position in MYSTERY.clues
 local lastTalk = {} -- [UserId] = os.clock() of the last talk
+local lastOpen = {} -- [UserId] = os.clock() of the last Mystery Present open
 local friendCache = {} -- ["<UserId>:<child UserId>"] = boolean
 local refs = nil
 
@@ -259,8 +267,135 @@ function ChristmasMystery.talk(player, clueId)
 end
 
 -- -------------------------------------------------------------------------
+-- The Christmas Eve present, Pip's finale and the keepsake
+-- -------------------------------------------------------------------------
+
+local GIFT_FOOD = "Gingerbread" -- everyone but the child also gets one
+local SPARKLE_NAME = "MysteryStarSparkle"
+
+-- Makes sure a player who earned the keepsake has exactly one sparkle on
+-- the character (default: their current one). False when there is no
+-- keepsake or no HumanoidRootPart yet.
+function ChristmasMystery.applyKeepsake(player, character)
+	if not GameSystems.hasStoryFlag(player, MysteryRules.KEEPSAKE_FLAG) then
+		return false
+	end
+	character = character or player.Character
+	local root = character and character:FindFirstChild("HumanoidRootPart")
+	if not root then
+		return false
+	end
+	if root:FindFirstChild(SPARKLE_NAME) then
+		return true
+	end
+	local sparkle = Instance.new("ParticleEmitter")
+	sparkle.Name = SPARKLE_NAME
+	sparkle.Color = ColorSequence.new(Color3.fromRGB(255, 240, 190), Color3.fromRGB(255, 255, 255))
+	sparkle.LightEmission = 1
+	sparkle.Size = NumberSequence.new(0.25, 0)
+	sparkle.Transparency = NumberSequence.new(0.2, 1)
+	sparkle.Lifetime = NumberRange.new(0.8, 1.4)
+	sparkle.Rate = 4
+	sparkle.Speed = NumberRange.new(0.5, 1)
+	sparkle.SpreadAngle = Vector2.new(180, 180)
+	sparkle.Parent = root
+	return true
+end
+
+local function giveGiftFood(player)
+	local foodType = ToolUtil.findFoodType(Config.FOOD_TYPES, GIFT_FOOD)
+	if not foodType then
+		return
+	end
+	if player.Backpack and ToolUtil.hasRoomForFood(player, Config.MAX_FOOD_CARRIED) then
+		ToolUtil.makeFoodTool(foodType).Parent = player.Backpack
+	else
+		GameSystems.addMoney(player, foodType.sellPrice) -- hands full: its worth in money
+	end
+end
+
+local function finaleLines(player, kind)
+	local finale = MYSTERY.finale
+	local lines = {}
+	append(lines, finale.pip)
+	if next(GameSystems.getLetters(player)) ~= nil then
+		table.insert(lines, finale.lettersLine)
+	end
+	append(lines, kind == "child" and finale.child or finale.other)
+	return lines
+end
+
+function ChristmasMystery.openPresent(player)
+	if not GameSystems.isDataReady(player) then
+		notify(player, MYSTERY.loading)
+		return
+	end
+	if onCooldown(lastOpen, player) then
+		return
+	end
+	local found = MysteryRules.foundCount(MYSTERY.clues, foundSet(player))
+	if found < #MYSTERY.clues then
+		notify(player, string.format(MYSTERY.present.notYet, found, #MYSTERY.clues))
+		return
+	end
+	if os.time() < Config.MYSTERY_FINALE_AT then
+		notify(player, string.format(MYSTERY.present.tooEarly, MysteryRules.sleepsText(sleepsLeft())))
+		return
+	end
+
+	local kind = ChristmasMystery.playerKind(player)
+	-- First time only: flags go in before anything is paid
+	if GameSystems.addStoryFlag(player, MysteryRules.FINALE_FLAG) then
+		GameSystems.addStoryFlag(player, MysteryRules.KEEPSAKE_FLAG)
+		if kind == "child" then
+			payReward(player, Config.MYSTERY_CHILD_REWARD)
+		else
+			payReward(player, Config.MYSTERY_FINALE_REWARD)
+			giveGiftFood(player)
+		end
+		ChristmasMystery.applyKeepsake(player)
+		ChristmasMystery.sendUpdate(player)
+	end
+
+	-- Every time: replaying the reveal is free
+	fireClient("PlayFinale", player, { variant = kind, position = refs and refs.presentPart.Position })
+	fireClient("ShowDialogue", player, {
+		speaker = MYSTERY.finale.speaker,
+		icon = MYSTERY.finale.icon,
+		lines = finaleLines(player, kind),
+	})
+end
+
+-- Sets the countdown sign's text (the same for everyone) and returns it
+function ChristmasMystery.refreshSign()
+	local text
+	if os.time() >= Config.MYSTERY_FINALE_AT then
+		text = MYSTERY.sign.open
+	else
+		text = string.format(MYSTERY.sign.counting, MysteryRules.sleepsText(sleepsLeft()))
+	end
+	if refs and refs.signLabel then
+		refs.signLabel.Text = text
+	end
+	return text
+end
+
+-- -------------------------------------------------------------------------
 -- Lifecycle
 -- -------------------------------------------------------------------------
+
+-- The keepsake goes on every new character, in season or not
+local function watchCharacters(player)
+	player.CharacterAdded:Connect(function(character)
+		if not GameSystems.hasStoryFlag(player, MysteryRules.KEEPSAKE_FLAG) then
+			return
+		end
+		local root = character:FindFirstChild("HumanoidRootPart") or character:WaitForChild("HumanoidRootPart", 5)
+		if root then
+			ChristmasMystery.applyKeepsake(player, character)
+		end
+	end)
+end
 
 local function hasMysteryProgress(player)
 	return GameSystems.hasStoryFlag(player, MysteryRules.FINALE_FLAG) or next(foundSet(player)) ~= nil
@@ -270,6 +405,7 @@ local function onDataReady(player)
 	if themeOn() or hasMysteryProgress(player) then
 		ChristmasMystery.sendUpdate(player)
 	end
+	ChristmasMystery.applyKeepsake(player) -- saved keepsake, character spawned before the load
 end
 
 function ChristmasMystery.init(config, gameSystems, remoteEvents, storyContent, questSystem)
@@ -280,6 +416,7 @@ function ChristmasMystery.init(config, gameSystems, remoteEvents, storyContent, 
 	QuestSystem = questSystem
 	MYSTERY = StoryContent.MYSTERY
 	lastTalk = {}
+	lastOpen = {}
 	friendCache = {}
 	refs = nil
 
@@ -289,8 +426,10 @@ function ChristmasMystery.init(config, gameSystems, remoteEvents, storyContent, 
 	end
 
 	GameSystems.onDataReady(onDataReady)
-	-- Players whose load finished before this module started
+	Players.PlayerAdded:Connect(watchCharacters)
+	-- Players already here, and those whose load finished before this module started
 	for _, player in ipairs(Players:GetPlayers()) do
+		watchCharacters(player)
 		if GameSystems.isDataReady(player) then
 			onDataReady(player)
 		end
@@ -298,6 +437,7 @@ function ChristmasMystery.init(config, gameSystems, remoteEvents, storyContent, 
 
 	Players.PlayerRemoving:Connect(function(player)
 		lastTalk[player.UserId] = nil
+		lastOpen[player.UserId] = nil
 		local prefix = player.UserId .. ":"
 		for key in pairs(friendCache) do
 			if string.sub(key, 1, #prefix) == prefix then
@@ -332,6 +472,8 @@ function ChristmasMystery.build()
 	local presentPart, presentPrompt = MysteryModels.buildPresent(model, Config.MYSTERY_SPOTS.present, MYSTERY)
 	local _, signLabel = MysteryModels.buildSign(model, Config.MYSTERY_SPOTS.sign)
 
+	presentPrompt.Triggered:Connect(ChristmasMystery.openPresent)
+
 	refs = {
 		model = model,
 		prompts = prompts,
@@ -339,6 +481,15 @@ function ChristmasMystery.build()
 		presentPrompt = presentPrompt,
 		signLabel = signLabel,
 	}
+
+	-- The countdown changes once a day; a minute is plenty
+	ChristmasMystery.refreshSign()
+	task.spawn(function()
+		while signLabel.Parent do
+			task.wait(60)
+			ChristmasMystery.refreshSign()
+		end
+	end)
 	return refs
 end
 
