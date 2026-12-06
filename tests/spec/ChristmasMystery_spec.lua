@@ -169,8 +169,10 @@ local function clueById(env, id)
 end
 
 -- A template with its {name} placeholders filled in plainly
+-- Fills {name} params and {@key} inline references from values
+-- (fill(t, { found = 5, ["@mystery.sleeps"] = "3 sleeps" }))
 local function fill(template, values)
-    local text = template:gsub("{(%w+)}", function(name)
+    local text = template:gsub("{([^{}|]+)}", function(name)
         return values[name] ~= nil and tostring(values[name]) or nil
     end)
     return text
@@ -494,7 +496,7 @@ describe("ChristmasMystery", function()
             flag(env, bob, "dog", "snowman", "cat", "bunny", "owl")
             talk(env, bob, "reindeer")
             local lines = last(env, "ShowDialogue").lines
-            assert.equals(fill(env.M.allFoundEarly, { sleeps = "3 sleeps" }), lines[#lines])
+            assert.equals(fill(env.M.allFoundEarly, { ["@mystery.sleeps"] = "3 sleeps" }), lines[#lines])
         end)
 
         it("sends finishers on Christmas Eve to the tree", function()
@@ -666,7 +668,7 @@ describe("ChristmasMystery", function()
             allClues(env, bob)
             fakeNow = AT - 1
             open(env, bob)
-            assert.equals(fill(env.M.present.tooEarly, { sleeps = "1 sleep" }), last(env, "Notify"))
+            assert.equals(fill(env.M.present.tooEarly, { ["@mystery.sleeps"] = "1 sleep" }), last(env, "Notify"))
             assert.equals(0, #env.sent.PlayFinale)
             fakeNow = AT
             open(env, bob)
@@ -934,7 +936,7 @@ describe("ChristmasMystery", function()
             fakeNow = AT - DAY
             fakeClock = fakeClock + 10
             env.refs.presentPrompt.Triggered:_fire(bob)
-            assert.equals(fill(ru(env).present.tooEarly, { sleeps = "1 ночь" }), last(env, "Notify"))
+            assert.equals(fill(ru(env).present.tooEarly, { ["@mystery.sleeps"] = "1 ночь" }), last(env, "Notify"))
         end)
 
         it("stamps the countdown sign so each client shows its language", function()
@@ -943,7 +945,7 @@ describe("ChristmasMystery", function()
             assert.equals("story.MYSTERY.sign.counting", label:GetAttribute("TextKey"))
             assert.equals(18, label:GetAttribute("Arg_n"))
             LocaleStamp.render(label, "ru")
-            assert.equals(fill(ru(env).sign.counting, { sleeps = "18 ночей" }), label.Text)
+            assert.equals(fill(ru(env).sign.counting, { ["@mystery.sleeps"] = "18 ночей" }), label.Text)
         end)
     end)
 end)

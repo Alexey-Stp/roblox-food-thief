@@ -311,9 +311,11 @@ describe("StoryContent", function()
             assert.is_truthy(
                 string.find(Locale.format(M.present.notYet, "en", { found = 5, total = 6 }), "5/6", 1, true)
             )
+            -- The count is an inline {@mystery.sleeps} reference, filled from n
             for _, template in ipairs({ M.present.tooEarly, M.allFoundEarly, M.sign.counting }) do
-                local text = Locale.format(template, "en", { sleeps = "@mystery.sleeps", n = 3 })
+                local text = Locale.format(template, "en", { n = 3 })
                 assert.is_truthy(string.find(text, "3 sleeps", 1, true), template)
+                assert.is_truthy(string.find(Locale.format(template, "ru", { n = 3 }), "3 ночи", 1, true), template)
             end
         end)
 

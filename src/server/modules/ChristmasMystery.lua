@@ -67,12 +67,9 @@ local function mysteryFor(lang)
 	return Locale.story(lang, StoryContent).MYSTERY
 end
 
--- Params for a template with {sleeps}: "18 sleeps" / "18 ночей"
+-- Params for a template with {@mystery.sleeps} ("18 sleeps" / "18 ночей")
 local function sleepsParams()
-	return {
-		sleeps = Locale.ref("mystery.sleeps"),
-		n = MysteryRules.sleepsUntil(os.time(), Config.MYSTERY_FINALE_AT, Config.MYSTERY_UTC_OFFSET_HOURS),
-	}
+	return { n = MysteryRules.sleepsUntil(os.time(), Config.MYSTERY_FINALE_AT, Config.MYSTERY_UTC_OFFSET_HOURS) }
 end
 
 local function append(list, items)
@@ -196,13 +193,7 @@ local function keeperTip(player, M, lang)
 	if not step or type(step.tip) ~= "string" or step.tip == "" then
 		return nil
 	end
-	local tip = step.tip
-	for _, localized in ipairs(Locale.story(lang, StoryContent).QUESTS) do
-		if localized.id == step.id and type(localized.tip) == "string" then
-			tip = localized.tip
-		end
-	end
-	return M.tipLead .. tip
+	return M.tipLead .. Locale.record(lang, StoryContent, "QUESTS", step).tip
 end
 
 -- Night is ClockTime >= 20 or < 6, polled from Lighting (as everywhere else)

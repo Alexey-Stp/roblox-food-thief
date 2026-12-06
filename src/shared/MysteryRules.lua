@@ -4,8 +4,6 @@
 -- are left until Christmas Eve, which clue is missing next, and what the
 -- suspects board shows. No Roblox API calls; stateless.
 
-local Locale = require(script.Parent.Locale)
-
 local MysteryRules = {}
 
 -- Story flags (GameSystems story set). They use the "kind:id" shape of
@@ -48,11 +46,6 @@ function MysteryRules.sleepsUntil(now, unlockAt, utcOffsetHours)
 	end
 	local offset = utcOffsetHours * 3600
 	return math.floor((unlockAt + offset) / DAY) - math.floor((now + offset) / DAY)
-end
-
--- "18 sleeps" / "18 ночей": the count in the given language (default English)
-function MysteryRules.sleepsText(n, lang)
-	return Locale.t(lang or Locale.DEFAULT, "mystery.sleeps", { n = n })
 end
 
 -- found = { [clueId] = true }

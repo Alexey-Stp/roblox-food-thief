@@ -373,7 +373,8 @@ StoryContent.LETTERS = {
 --   • clue.pointer is what another animal says to send a player to this
 --     clue; clue.hint is the riddle the Mystery tab shows while it's missing.
 --   • Clue ids are saved ("clue:<id>"): never rename one.
---   • {sleeps}, {found} and {total} are Locale placeholders.
+--   • {found} and {total} are Locale params; {@mystery.sleeps} is the
+--     count of sleeps ("18 sleeps"), filled from the param n.
 -- -------------------------------------------------------------------------
 StoryContent.MYSTERY = {
 	title = "The Christmas Mystery",
@@ -401,7 +402,7 @@ StoryContent.MYSTERY = {
 		againChild = "Hi again, " .. CHILD .. "!",
 	},
 	tipLead = "By the way, the Castle Keeper says: ",
-	allFoundEarly = "You found every clue! Come back to the big tree on Christmas Eve, something special is waiting. {sleeps} to go!",
+	allFoundEarly = "You found every clue! Come back to the big tree on Christmas Eve, something special is waiting. {@mystery.sleeps} to go!",
 	allFoundOpen = "Hurry to the big tree, someone's waiting for you!",
 	afterFinale = { "Merry Christmas! " .. StoryContent.PIP_NAME .. " says thank you!" },
 
@@ -506,10 +507,10 @@ StoryContent.MYSTERY = {
 		objectText = "Mystery Present",
 		tag = "To whoever solves the mystery",
 		notYet = "🎁 The tag says: Solve the mystery first! ({found}/{total} clues)",
-		tooEarly = "🎁 The tag says: Do not open until Christmas Eve! {sleeps} to go.",
+		tooEarly = "🎁 The tag says: Do not open until Christmas Eve! {@mystery.sleeps} to go.",
 	},
 	sign = {
-		counting = "🎄 Who leaves the presents? Ask the animals!\n{sleeps} until Christmas Eve",
+		counting = "🎄 Who leaves the presents? Ask the animals!\n{@mystery.sleeps} until Christmas Eve",
 		open = "🎄 It's Christmas Eve! Has anyone solved the mystery?",
 	},
 

@@ -58,12 +58,7 @@ end
 
 -- A record (quest step, letter) as the player reads it: same id, their language
 local function translated(player, listName, record)
-	for _, other in ipairs(storyFor(player)[listName]) do
-		if other.id == record.id then
-			return other
-		end
-	end
-	return record
+	return Locale.record(Locale.of(player), StoryContent, listName, record)
 end
 
 -- Whether a quest event (kind, id) counts for a step's trigger

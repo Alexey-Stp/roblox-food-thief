@@ -6,7 +6,7 @@
 --   • lists of lines (dialogue lines, greetings, finale lines) replace the
 --     English list whole
 --   • ids, triggers, flags, icons, shapes and pixel art stay in StoryContent
--- Placeholders ({sleeps}, {found}, {total}) are the same as in English.
+-- Params and references ({found}, {total}, {@mystery.sleeps}) are the same as in English.
 -- The child's name comes from CHILD_FORMS below, declined by case; never
 -- write it out by hand. StoryContent_spec checks that every English text field
 -- has a Russian one here and that nothing unknown is added.
@@ -327,7 +327,7 @@ Ru.MYSTERY = {
 	},
 	tipLead = "Кстати, Хранитель замка просил передать: ",
 	allFoundEarly = "Все улики найдены! Приходи к большой ёлке в Сочельник, там тебя ждёт кое-что особенное. "
-		.. "До Сочельника: {sleeps}!",
+		.. "До Сочельника: {@mystery.sleeps}!",
 	allFoundOpen = "Скорее к большой ёлке, тебя там кто-то ждёт!",
 	afterFinale = { "С Рождеством! " .. PIP .. " говорит тебе спасибо!" },
 
@@ -415,10 +415,10 @@ Ru.MYSTERY = {
 		objectText = "Таинственный подарок",
 		tag = "Тому, кто разгадает тайну",
 		notYet = "🎁 На бирке написано: Сначала разгадай тайну! (найдено улик: {found} из {total})",
-		tooEarly = "🎁 На бирке написано: Не открывать до Сочельника! Ждать ещё: {sleeps}.",
+		tooEarly = "🎁 На бирке написано: Не открывать до Сочельника! Ждать ещё: {@mystery.sleeps}.",
 	},
 	sign = {
-		counting = "🎄 Кто оставляет подарки? Спроси у зверят!\nДо Сочельника: {sleeps}",
+		counting = "🎄 Кто оставляет подарки? Спроси у зверят!\nДо Сочельника: {@mystery.sleeps}",
 		open = "🎄 Наступил Сочельник! Кто-нибудь разгадал тайну?",
 	},
 

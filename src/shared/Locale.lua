@@ -167,6 +167,19 @@ function Locale.story(lang, base)
 	return byLang[lang]
 end
 
+-- record (a quest step, a letter, a clue) as it reads in lang: the record with
+-- the same id in base[listName] of the story in lang, or record itself when
+-- that list has no such id
+function Locale.record(lang, base, listName, record)
+	local list = Locale.story(lang, base)[listName]
+	for _, other in ipairs(type(list) == "table" and list or {}) do
+		if other.id == record.id then
+			return other
+		end
+	end
+	return record
+end
+
 -- Walks a dotted path; a segment is a field, a list index or a record id
 local function walk(root, path)
 	local node = root

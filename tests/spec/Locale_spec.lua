@@ -143,6 +143,23 @@ describe("Locale", function()
     -- -----------------------------------------------------------------------
     -- Lookups
     -- -----------------------------------------------------------------------
+    describe("record", function()
+        it("finds a record's translation by id", function()
+            local S = require("src.shared.StoryContent")
+            local step = S.QUESTS[1]
+            local ru = Locale.record("ru", S, "QUESTS", step)
+            assert.equals(step.id, ru.id)
+            assert.equals(Locale.story("ru", S).QUESTS[1].title, ru.title)
+            assert.is_not.equals(step.title, ru.title)
+        end)
+
+        it("gives back the record itself when the list has no such id", function()
+            local S = require("src.shared.StoryContent")
+            local fake = { id = "nope", title = "Fake" }
+            assert.equals(fake, Locale.record("ru", S, "QUESTS", fake))
+        end)
+    end)
+
     describe("ref", function()
         it("makes a param value that reads a key in the reader's language", function()
             assert.equals("В подарке: Пицца", Locale.format("В подарке: {food}", "ru", { food = Locale.ref("food.Pizza") }))
@@ -165,6 +182,15 @@ describe("Locale", function()
             Strings["test.only_en"] = { en = "Only English" }
             assert.equals("Only English", Locale.t("ru", "test.only_en"))
             Strings["test.only_en"] = nil
+        end)
+
+        it("counts sleeps with two English and three Russian forms", function()
+            assert.equals("1 sleep", Locale.t("en", "mystery.sleeps", { n = 1 }))
+            assert.equals("18 sleeps", Locale.t("en", "mystery.sleeps", { n = 18 }))
+            assert.equals("1 ночь", Locale.t("ru", "mystery.sleeps", { n = 1 }))
+            assert.equals("3 ночи", Locale.t("ru", "mystery.sleeps", { n = 3 }))
+            assert.equals("18 ночей", Locale.t("ru", "mystery.sleeps", { n = 18 }))
+            assert.equals("21 ночь", Locale.t("ru", "mystery.sleeps", { n = 21 }))
         end)
 
         it("returns an unknown key itself", function()

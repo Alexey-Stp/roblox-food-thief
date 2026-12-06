@@ -196,7 +196,7 @@ function MysteryPage.mount(parent, ui)
 		if sleeps <= 0 then
 			return { key = "mystery.christmas_eve" }
 		end
-		return { key = "mystery.countdown", params = { sleeps = Locale.ref("mystery.sleeps"), n = sleeps } }
+		return { key = "mystery.countdown", params = { n = sleeps } }
 	end
 
 	local function refreshCountdown()

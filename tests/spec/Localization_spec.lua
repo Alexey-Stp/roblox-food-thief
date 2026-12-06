@@ -158,10 +158,25 @@ describe("Localization", function()
             end
         end)
 
+        -- The params of a template and of every template it references
+        local function allParams(template, into, depth)
+            into = into or {}
+            for name in pairs(params(template)) do
+                into[name] = true
+            end
+            for _, ref in ipairs(references(template)) do
+                local text = Locale.lookup("en", ref)
+                if text and (depth or 0) < 4 then
+                    allParams(text, into, (depth or 0) + 1)
+                end
+            end
+            return into
+        end
+
         it("formats every template without leaving a placeholder", function()
             for key, entry in pairs(Strings) do
                 local sample = {}
-                for name in pairs(params(entry.en)) do
+                for name in pairs(allParams(entry.en)) do
                     sample[name] = 3
                 end
                 for _, lang in ipairs(Locale.LANGUAGES) do

@@ -456,8 +456,8 @@ return {
 	["mystery.solved"] = { en = "🎉 Mystery solved!", ru = "🎉 Тайна разгадана!" },
 	["mystery.christmas_eve"] = { en = "🎄 It's Christmas Eve!", ru = "🎄 Наступил Сочельник!" },
 	["mystery.countdown"] = {
-		en = "🌙 {sleeps} until Christmas Eve",
-		ru = "🌙 До Сочельника: {sleeps}",
+		en = "🌙 {@mystery.sleeps} until Christmas Eve",
+		ru = "🌙 До Сочельника: {@mystery.sleeps}",
 	},
 
 	-- ---------------------------------------------------------------------
