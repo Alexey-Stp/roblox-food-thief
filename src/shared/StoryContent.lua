@@ -71,6 +71,10 @@ local FLAGS = {
 }
 StoryContent.FLAGS = FLAGS
 
+-- Every Sky Castle creature reports its defeat with this id ("defeated castle"),
+-- which the Clear the Castle step counts. Saved in quest progress: never rename.
+StoryContent.CASTLE_QUEST_ID = "castle"
+
 StoryContent.QUESTS = {
 	{
 		id = "first_steal",
@@ -127,7 +131,7 @@ StoryContent.QUESTS = {
 		title = "Clear the Castle",
 		text = "Knights, ghosts and bats have moved into the Sky Castle. Defeat 5 of them in the courtyard, the library, the gallery or around the towers.",
 		tip = "Knights, ghosts and bats are making a mess of my castle. Chase five of them out!",
-		trigger = { kind = "defeated", id = "castle", count = 5 },
+		trigger = { kind = "defeated", id = StoryContent.CASTLE_QUEST_ID, count = 5 },
 		completeDialogue = "keeper_castle_clear",
 	},
 }

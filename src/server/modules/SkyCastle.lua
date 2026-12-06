@@ -1356,6 +1356,10 @@ local function creatureSpots(courtyard, floorBounds)
 			})
 		end
 	end
+	-- Their defeats count for the Clear the Castle step
+	for _, spot in ipairs(spots) do
+		spot.questId = StoryContent.CASTLE_QUEST_ID
+	end
 	return spots
 end
 

@@ -476,6 +476,20 @@ describe("SkyCastle", function()
 			return floor
 		end
 
+		it("gives every castle creature the id the Clear the Castle step counts", function()
+			local env = build()
+			local counted
+			for _, step in ipairs(env.StoryContent.QUESTS) do
+				if step.id == "clear_castle" then
+					counted = step.trigger.id
+				end
+			end
+			assert.is_string(counted)
+			for _, spot in ipairs(env.refs.creatureSpots) do
+				assert.equals(counted, spot.questId, spot.name)
+			end
+		end)
+
 		it("reaches every creature's area down to its floor, so it sees players standing there", function()
 			local env = build()
 			for _, spot in ipairs(env.refs.creatureSpots) do

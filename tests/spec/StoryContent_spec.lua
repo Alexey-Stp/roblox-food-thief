@@ -88,6 +88,30 @@ describe("StoryContent", function()
             end
         end)
 
+        it("only fires quest events of a kind the quests know", function()
+            -- A typo in a call site would silently stop a step from ever completing
+            local kinds = load().TRIGGER_KINDS
+            local patterns = {
+                'questEvent%(%s*RemoteEvents%s*,%s*player%s*,%s*"([%w_]+)"',
+                'handleEvent%(%s*player%s*,%s*"([%w_]+)"',
+            }
+            local seen = 0
+            local pipe = assert(io.popen('find src -name "*.lua"'))
+            for path in pipe:lines() do
+                local file = assert(io.open(path, "rb"))
+                local text = file:read("*a")
+                file:close()
+                for _, pattern in ipairs(patterns) do
+                    for kind in text:gmatch(pattern) do
+                        seen = seen + 1
+                        assert.is_true(kinds[kind] == true, path .. " fires unknown quest event kind '" .. kind .. "'")
+                    end
+                end
+            end
+            pipe:close()
+            assert.is_true(seen >= 8, "found only " .. seen .. " quest event call sites")
+        end)
+
         it("leaves reward tuning to Config.QUEST_REWARDS", function()
             for _, step in ipairs(load().QUESTS) do
                 assert.is_nil(step.reward, step.id)

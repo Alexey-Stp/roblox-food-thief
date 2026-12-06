@@ -123,14 +123,14 @@ for level = 1, Config.FLOOR_COUNT do
 end
 
 -- Sky Castle creatures: knights, library ghosts and tower bats, each kept to
--- its own castle area; their defeats count for the "castle" quest step
+-- its own castle area; their defeats count for the Clear the Castle step
 print("[Main] Spawning castle creatures...")
 for _, spot in ipairs(castle.creatureSpots) do
 	EnemyAI.spawn(spot.name, spot.position, Config, spot.kind, {
 		mode = "castle",
 		bounds = spot.bounds,
 		avoid = spot.avoid,
-		questId = "castle",
+		questId = spot.questId,
 	})
 end
 
