@@ -388,9 +388,153 @@ local function buildKnight(name, startPos)
 end
 
 -- -------------------------------------------------------------------------
+-- Fliers: every part is a direct child of the model and none collides (they
+-- never pathfind, and a solid body hovering at head height would shove
+-- players). Limbs are massless, so the AlignPosition only carries the torso.
+-- -------------------------------------------------------------------------
+local FLY_RESPONSIVENESS = 30
+local FLY_MAX_FORCE = 20000
+
+local function flierPart(model, startPos, pname, size, offset, color, material, transparency)
+	local part = Instance.new("Part")
+	part.Name = pname
+	part.Size = size
+	part.Position = startPos + offset
+	part.BrickColor = BrickColor.new(color)
+	part.Material = material or Enum.Material.SmoothPlastic
+	part.Transparency = transparency or 0
+	part.CanCollide = false
+	part.Massless = pname ~= "Torso"
+	part.Parent = model
+	return part
+end
+
+-- Ghost (Sky Castle library) — pale, see-through, drifts through walls
+local function buildGhost(name, startPos)
+	local model = Instance.new("Model")
+	model.Name = name
+	local function part(...)
+		return flierPart(model, startPos, ...)
+	end
+
+	local torso = part("Torso", Vector3.new(2.5, 3, 2), Vector3.new(0, 0, 0), "Institutional white", nil, 0.4)
+	local head = part("Head", Vector3.new(2.4, 2.4, 2.4), Vector3.new(0, 2.6, 0), "Institutional white", nil, 0.4)
+	head.Shape = Enum.PartType.Ball
+	local tail = part("Tail", Vector3.new(1.6, 1.6, 1.4), Vector3.new(0, -2.3, 0.3), "Institutional white", nil, 0.6)
+	local leftArm =
+		part("LeftArm", Vector3.new(0.8, 2, 0.8), Vector3.new(-1.7, 0.3, -0.3), "Institutional white", nil, 0.5)
+	local rightArm =
+		part("RightArm", Vector3.new(0.8, 2, 0.8), Vector3.new(1.7, 0.3, -0.3), "Institutional white", nil, 0.5)
+	local leftEye = part("LeftEye", Vector3.new(0.5, 0.7, 0.1), Vector3.new(-0.5, 2.8, -1.15), "Really black")
+	local rightEye = part("RightEye", Vector3.new(0.5, 0.7, 0.1), Vector3.new(0.5, 2.8, -1.15), "Really black")
+	local mouth = part("Mouth", Vector3.new(0.6, 0.5, 0.1), Vector3.new(0, 2.05, -1.15), "Really black")
+
+	local eyeLight = Instance.new("PointLight")
+	eyeLight.Name = "EyeGlow"
+	eyeLight.Color = Color3.new(0.7, 0.85, 1)
+	eyeLight.Brightness = 2
+	eyeLight.Range = 10
+	eyeLight.Parent = head
+
+	local humanoid = Instance.new("Humanoid")
+	humanoid.Parent = model
+
+	weld(torso, head)
+	weld(torso, tail)
+	weld(torso, leftArm)
+	weld(torso, rightArm)
+	weld(head, leftEye)
+	weld(head, rightEye)
+	weld(head, mouth)
+
+	model.PrimaryPart = torso
+	model.Parent = workspace
+
+	return model, torso, head, humanoid, eyeLight
+end
+
+-- Bat (Sky Castle towers) — small, black, fast, red eyes
+local function buildBat(name, startPos)
+	local model = Instance.new("Model")
+	model.Name = name
+	local function part(...)
+		return flierPart(model, startPos, ...)
+	end
+
+	local torso = part("Torso", Vector3.new(1.4, 1.2, 1.6), Vector3.new(0, 0, 0), "Black")
+	local head = part("Head", Vector3.new(1.2, 1.1, 1.1), Vector3.new(0, 1.1, -0.6), "Black")
+	local leftWing = part("LeftWing", Vector3.new(2.6, 0.2, 1.4), Vector3.new(-2, 0.3, 0), "Really black")
+	local rightWing = part("RightWing", Vector3.new(2.6, 0.2, 1.4), Vector3.new(2, 0.3, 0), "Really black")
+	local leftEar = part("LeftEar", Vector3.new(0.3, 0.6, 0.3), Vector3.new(-0.35, 1.9, -0.6), "Black")
+	local rightEar = part("RightEar", Vector3.new(0.3, 0.6, 0.3), Vector3.new(0.35, 1.9, -0.6), "Black")
+	local leftEye =
+		part("LeftEye", Vector3.new(0.25, 0.25, 0.1), Vector3.new(-0.3, 1.2, -1.2), "Really red", Enum.Material.Neon)
+	local rightEye =
+		part("RightEye", Vector3.new(0.25, 0.25, 0.1), Vector3.new(0.3, 1.2, -1.2), "Really red", Enum.Material.Neon)
+
+	local eyeLight = Instance.new("PointLight")
+	eyeLight.Name = "EyeGlow"
+	eyeLight.Color = Color3.new(1, 0.1, 0.1)
+	eyeLight.Brightness = 2
+	eyeLight.Range = 10
+	eyeLight.Parent = head
+
+	local humanoid = Instance.new("Humanoid")
+	humanoid.Parent = model
+
+	weld(torso, head)
+	weld(torso, leftWing)
+	weld(torso, rightWing)
+	weld(head, leftEar)
+	weld(head, rightEar)
+	weld(head, leftEye)
+	weld(head, rightEye)
+
+	model.PrimaryPart = torso
+	model.Parent = workspace
+
+	return model, torso, head, humanoid, eyeLight
+end
+
+-- A flier hovers on an AlignPosition and stays upright on an AlignOrientation;
+-- its Humanoid only holds health (no walking, no falling states)
+local function rigFlier(torso, humanoid, startPosition, speed)
+	local attachment = Instance.new("Attachment")
+	attachment.Name = "FlyAttachment"
+	attachment.Parent = torso
+
+	local align = Instance.new("AlignPosition")
+	align.Mode = Enum.PositionAlignmentMode.OneAttachment
+	align.Attachment0 = attachment
+	align.Position = startPosition
+	align.MaxVelocity = speed
+	align.MaxForce = FLY_MAX_FORCE
+	align.Responsiveness = FLY_RESPONSIVENESS
+	align.Parent = torso
+
+	local orient = Instance.new("AlignOrientation")
+	orient.Mode = Enum.OrientationAlignmentMode.OneAttachment
+	orient.Attachment0 = attachment
+	orient.CFrame = CFrame.new()
+	orient.MaxTorque = FLY_MAX_FORCE
+	orient.Responsiveness = FLY_RESPONSIVENESS
+	orient.Parent = torso
+
+	humanoid.EvaluateStateMachine = false
+	return align, orient
+end
+
+-- -------------------------------------------------------------------------
 -- Spawn: picks the builder by creature kind
 -- -------------------------------------------------------------------------
-local BUILDERS = { wolf = buildWolf, bear = buildBear, occultist = buildOccultist, knight = buildKnight }
+local BUILDERS = {
+	wolf = buildWolf,
+	bear = buildBear,
+	occultist = buildOccultist,
+	knight = buildKnight,
+	ghost = buildGhost,
+	bat = buildBat,
+}
 
 local TICK = 0.25
 local OUTDOOR_ROAM_MIN = 10 -- studs from spawn point (outdoor creatures)
@@ -400,6 +544,7 @@ local REACHED = 4 -- studs: close enough to a wander goal or a last-seen spot
 local LOOK_STEP = 1 -- seconds per look-around turn while searching
 local LOOK_OFFSETS = { Vector3.new(3, 0, 0), Vector3.new(0, 0, 3), Vector3.new(-3, 0, 0), Vector3.new(0, 0, -3) }
 local STAGGER_PUSH = 20 -- studs/s a stagger pushes the creature away from its attacker
+local FLY_ABOVE = Vector3.new(0, 2, 0) -- a flier chases to just above its target
 local REACH_HEIGHT = 8 -- studs of height difference an attack still reaches (tall bodies)
 local BUSY = { windup = true, recover = true, stagger = true } -- states that wait out a timer
 
@@ -586,6 +731,33 @@ function EnemyAI.spawn(creatureName, startPosition, Config, levelOrKind, opts)
 	-- Server owns NPC physics so clients cannot teleport or fling creatures
 	ToolUtil.claimNetworkOwnership(torso)
 
+	local align, orient
+	if kind.flies then
+		align, orient = rigFlier(torso, humanoid, startPosition, kind.speeds.wander)
+	end
+
+	-- Every move goes through here: a walker's Humanoid walks there, a
+	-- flier's AlignPosition flies there, facing the way it goes
+	local function moveTo(goal)
+		if not align then
+			humanoid:MoveTo(goal)
+			return
+		end
+		align.Position = goal
+		local here = torso.Position
+		local level = Vector3.new(goal.X, here.Y, goal.Z)
+		if (level - here).Magnitude > 0.5 then
+			orient.CFrame = CFrame.lookAt(here, level)
+		end
+	end
+
+	local function setSpeed(speed)
+		humanoid.WalkSpeed = speed
+		if align then
+			align.MaxVelocity = speed
+		end
+	end
+
 	local alive = true
 	model.Destroying:Connect(function()
 		alive = false
@@ -665,7 +837,10 @@ function EnemyAI.spawn(creatureName, startPosition, Config, levelOrKind, opts)
 				break
 			end
 		end
-		hrp.AssemblyLinearVelocity = away * kind.knockback.horizontal + Vector3.new(0, kind.knockback.up, 0)
+		-- A kind without knockback (bat) leaves the player's momentum alone
+		if kind.knockback.horizontal > 0 or kind.knockback.up > 0 then
+			hrp.AssemblyLinearVelocity = away * kind.knockback.horizontal + Vector3.new(0, kind.knockback.up, 0)
+		end
 	end
 
 	-- AI loop: the only code that moves this creature. One pass per TICK:
@@ -698,7 +873,7 @@ function EnemyAI.spawn(creatureName, startPosition, Config, levelOrKind, opts)
 		end
 
 		local function wander(now)
-			humanoid.WalkSpeed = kind.speeds.wander
+			setSpeed(kind.speeds.wander)
 			eyeLight.Brightness = 2
 			eyeLight.Range = 10
 			-- Keep the same goal until reached or timed out (no 2 Hz jitter)
@@ -709,17 +884,19 @@ function EnemyAI.spawn(creatureName, startPosition, Config, levelOrKind, opts)
 				ctrl.goal = behaviour.pickGoal()
 				ctrl.goalAt = now
 				if ctrl.goal then
-					humanoid:MoveTo(ctrl.goal)
+					moveTo(ctrl.goal)
 				end
 			end
 		end
 
 		local function chase(hrp, sight)
-			humanoid.WalkSpeed = kind.speeds.chase
+			setSpeed(kind.speeds.chase)
 			eyeLight.Brightness = 5
 			eyeLight.Range = 20
-			if sight then
-				humanoid:MoveTo(hrp.Position)
+			if align then
+				moveTo(hrp.Position + FLY_ABOVE) -- fliers go straight there
+			elseif sight then
+				moveTo(hrp.Position)
 			else
 				NpcUtil.followPath(ctrl, humanoid, torso, hrp.Position, kind.agent)
 			end
@@ -728,12 +905,15 @@ function EnemyAI.spawn(creatureName, startPosition, Config, levelOrKind, opts)
 		-- Walk to the last-seen spot (for at most CREATURE_SEARCH_WALK: it may be
 		-- out of reach), then turn about for CREATURE_SEARCH_TIME
 		local function search(now)
-			humanoid.WalkSpeed = kind.speeds.chase
+			setSpeed(kind.speeds.chase)
 			if not ctrl.lookingSince then
 				local arrived = horizontalDistance(torso.Position, ctrl.lastSeen) < REACHED
 				if arrived or now - ctrl.stateAt >= Config.CREATURE_SEARCH_WALK then
 					ctrl.lookingSince = now
 					ctrl.lookCenter = torso.Position -- look around here, reached or not
+				elseif align then
+					moveTo(ctrl.lastSeen + FLY_ABOVE)
+					return
 				else
 					NpcUtil.followPath(ctrl, humanoid, torso, ctrl.lastSeen, kind.agent)
 					return
@@ -746,7 +926,7 @@ function EnemyAI.spawn(creatureName, startPosition, Config, levelOrKind, opts)
 				return
 			end
 			local turn = math.floor((now - ctrl.lookingSince) / LOOK_STEP) % #LOOK_OFFSETS
-			humanoid:MoveTo(ctrl.lookCenter + LOOK_OFFSETS[turn + 1])
+			moveTo(ctrl.lookCenter + LOOK_OFFSETS[turn + 1])
 		end
 
 		-- A target who died, lost their character or left the area isn't searched for
@@ -783,7 +963,7 @@ function EnemyAI.spawn(creatureName, startPosition, Config, levelOrKind, opts)
 				ctrl.recoverAfterStagger = ctrl.state == "windup" or ctrl.state == "recover"
 				model:SetAttribute("AttackState", nil)
 				setState("stagger", now)
-				humanoid:MoveTo(torso.Position)
+				moveTo(torso.Position)
 				torso.AssemblyLinearVelocity = flatDirection(hrp.Position, torso.Position) * STAGGER_PUSH
 			end
 		end
@@ -806,7 +986,7 @@ function EnemyAI.spawn(creatureName, startPosition, Config, levelOrKind, opts)
 				ctrl.goal = nil
 				if bestSight and inReach(bestHrp.Position) then
 					-- Telegraph: stop and wind up; the hit resolves after kind.windup
-					humanoid:MoveTo(torso.Position)
+					moveTo(torso.Position)
 					ctrl.attackTarget = best -- fixed: a hit from someone else doesn't redirect it
 					model:SetAttribute("AttackState", "windup")
 					setState("windup", now)

@@ -565,6 +565,86 @@ describe("EnemyAI", function()
     end)
 
     -- -----------------------------------------------------------------------
+    -- Fliers (ghost, bat): AlignPosition movement, the Humanoid never walks
+    -- -----------------------------------------------------------------------
+    describe("fliers", function()
+        local BOUNDS = { min = Vector3.new(0, 300, 0), max = Vector3.new(60, 320, 60) }
+        local FLIER_AT = Vector3.new(30, 308, 30)
+
+        -- A castle flier whose Humanoid:MoveTo raises, so any walking fails the test
+        local function castleFlier(kindName)
+            local EnemyAI = loadEnemyAI()
+            local Config  = loadConfig()
+            EnemyAI.init({ HitFlash = { FireClient = function() end } }, nil)
+            local model, loop = spawnWithLoop(EnemyAI, Config, "Castle " .. kindName, FLIER_AT, kindName,
+                { mode = "castle", bounds = BOUNDS })
+            local humanoid = model:FindFirstChildOfClass("Humanoid")
+            humanoid.MoveTo = function() error("a flier called Humanoid:MoveTo") end
+            local torso = model:FindFirstChild("Torso")
+            return { Config = Config, model = model, loop = loop, humanoid = humanoid, torso = torso,
+                     align = torso:FindFirstChildOfClass("AlignPosition") }
+        end
+
+        local function visitor(position)
+            local player, _, playerHumanoid, _, hrp = makePlayer("Visitor", position)
+            table.insert(game:GetService("Players")._playerList, player)
+            return player, playerHumanoid, hrp
+        end
+
+        it("moves a flier with AlignPosition and never calls MoveTo", function()
+            local t = castleFlier("bat")
+            assert.not_nil(t.align, "no AlignPosition on the Torso")
+            assert.not_nil(t.torso:FindFirstChildOfClass("AlignOrientation"))
+            assert.not_nil(t.torso:FindFirstChildOfClass("Attachment"))
+            assert.is_false(t.humanoid.EvaluateStateMachine)
+            assert.equals(30, t.align.Responsiveness)
+            -- Out of reach (bats target anyone): the bat flies to just above them
+            local _, _, hrp = visitor(t.torso.Position + Vector3.new(15, -3, 0))
+            runTicks(t.loop, 3)
+            local goal = t.align.Position
+            assert.equals(hrp.Position.X, goal.X)
+            assert.equals(hrp.Position.Y + 2, goal.Y)
+            assert.equals(hrp.Position.Z, goal.Z)
+            assert.equals(t.Config.CREATURE_KINDS.bat.speeds.chase, t.align.MaxVelocity)
+        end)
+
+        it("holds its position during a wind-up", function()
+            local t = castleFlier("bat")
+            local _, _, hrp = visitor(t.torso.Position + Vector3.new(15, 0, 0))
+            runTicks(t.loop, 2, function()
+                hrp.Position = t.torso.Position + Vector3.new(3, 0, 0)
+            end)
+            assert.equals("windup", t.model:GetAttribute("AttackState"))
+            assert.equals(t.torso.Position, t.align.Position)
+        end)
+
+        it("builds the ghost with non-colliding parts", function()
+            local t = castleFlier("ghost")
+            assert.equals("ghost", t.model:GetAttribute("CreatureKind"))
+            assert.not_nil(t.model:FindFirstChild("Head"))
+            local parts = 0
+            for _, child in ipairs(t.model:GetChildren()) do
+                if child.ClassName == "Part" then
+                    parts = parts + 1
+                    assert.is_false(child.CanCollide, child.Name .. " collides")
+                end
+            end
+            assert.is_true(parts >= 3, "the ghost's body parts are direct children of the model")
+        end)
+
+        it("a bat's landed hit causes no knockback", function()
+            local t = castleFlier("bat")
+            local _, playerHumanoid, hrp = visitor(t.torso.Position + Vector3.new(3, 0, 0))
+            local running = Vector3.new(16, 0, 0)
+            hrp.AssemblyLinearVelocity = running
+            runTicks(t.loop, 1 + math.ceil(t.Config.CREATURE_KINDS.bat.windup / 0.25))
+            assert.equals("strike", t.model:GetAttribute("AttackState"))
+            assert.equals(95, playerHumanoid.Health)
+            assert.equals(running, hrp.AssemblyLinearVelocity) -- untouched, not zeroed
+        end)
+    end)
+
+    -- -----------------------------------------------------------------------
     -- The telegraphed attack: wind-up, strike or miss, stagger, aggro
     -- -----------------------------------------------------------------------
     describe("attack", function()

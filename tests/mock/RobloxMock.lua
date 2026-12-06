@@ -105,6 +105,10 @@ function CFrame.Angles(...)
     return makeCFrame()
 end
 
+function CFrame.lookAt(...)
+    return makeCFrame()
+end
+
 CFrame.__mul = function(a, _b)
     return a
 end
