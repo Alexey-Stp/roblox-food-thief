@@ -3,8 +3,9 @@
 --   • Envelopes: messengers whose clue this player already has show a faded
 --     envelope with no glow. Other players still see their own state
 --   • PlayFinale: Pip flies down over the Mystery Present, bursts into
---     sparkles, bobs for a while and fades away. Built locally, so only the
---     player who opened the present sees it
+--     sparkles, bobs for a while and fades away; for the child, fireworks go
+--     up around the present. Built locally, so only the player who opened
+--     the present sees it
 --   • Gold star: the child gets a ⭐ over her shoulder after the finale. Only
 --     this client creates it, so nobody else sees it
 -- State comes from MysteryUpdate; nothing is sent back.
@@ -175,6 +176,115 @@ local function sparkleEmitter(parent)
 	return sparkles, light
 end
 
+-- -------------------------------------------------------------------------
+-- Fireworks (the child's finale only): neon balls rise from around the
+-- present and burst into sparks. Plain parts, no assets
+-- -------------------------------------------------------------------------
+local FIREWORK_COLORS = {
+	GOLD,
+	PINK,
+	Color3.fromRGB(120, 200, 255),
+	Color3.fromRGB(140, 255, 150),
+	Color3.fromRGB(255, 255, 255),
+}
+local FIREWORK_COUNT = 8
+local FIREWORK_GAP = 0.6 -- seconds between launches
+local FIREWORK_RISE = 1 -- seconds from launch to burst
+local FIREWORK_BURST = 1.5 -- seconds the sparks fly and fade
+local FIREWORK_SPARKS = 14
+local FIREWORK_SPREAD = 9 -- studs the sparks fly out
+
+local function neonBall(parent, position, size, color)
+	return BuildUtil.makePart({
+		Name = "Spark",
+		Shape = Enum.PartType.Ball,
+		Size = Vector3.new(size, size, size),
+		Position = position,
+		Color = color,
+		Material = Enum.Material.Neon,
+		decor = true,
+		Parent = parent,
+	})
+end
+
+-- One rocket at t seconds after its launch. Returns true once it is gone.
+local function stepRocket(rocket, t, rng, parent)
+	if t < FIREWORK_RISE then
+		rocket.ball = rocket.ball or neonBall(parent, rocket.from, 0.8, rocket.color)
+		rocket.ball.Position = rocket.from:Lerp(rocket.peak, t / FIREWORK_RISE)
+		return false
+	end
+	if rocket.ball then
+		rocket.ball:Destroy()
+		rocket.ball = nil
+	end
+	if t >= FIREWORK_RISE + FIREWORK_BURST then
+		for _, spark in ipairs(rocket.sparks or {}) do
+			spark.part:Destroy()
+		end
+		return true
+	end
+	if not rocket.sparks then
+		rocket.sparks = {}
+		for _ = 1, FIREWORK_SPARKS do
+			local part = neonBall(parent, rocket.peak, 0.5, rocket.color)
+			table.insert(rocket.sparks, { part = part, dir = rng:NextUnitVector() })
+		end
+		rocket.light = Instance.new("PointLight")
+		rocket.light.Color = rocket.color
+		rocket.light.Range = 20
+		rocket.light.Parent = rocket.sparks[1].part
+	end
+	local a = (t - FIREWORK_RISE) / FIREWORK_BURST
+	local out = 1 - (1 - a) * (1 - a) -- fast at first, then slowing
+	for _, spark in ipairs(rocket.sparks) do
+		spark.part.Position = rocket.peak + spark.dir * (FIREWORK_SPREAD * out) - Vector3.new(0, 2 * a * a, 0)
+		spark.part.Transparency = a
+	end
+	rocket.light.Brightness = 3 * (1 - a)
+	return false
+end
+
+local function launchFireworks(centre)
+	local rng = Random.new()
+	local model = Instance.new("Model")
+	model.Name = "MysteryFireworks"
+	model.Parent = workspace
+
+	local rockets = {}
+	for i = 1, FIREWORK_COUNT do
+		local angle = rng:NextNumber(0, 2 * math.pi)
+		local radius = rng:NextNumber(6, 12)
+		local from = centre + Vector3.new(math.cos(angle) * radius, 0, math.sin(angle) * radius)
+		table.insert(rockets, {
+			launchAt = (i - 1) * FIREWORK_GAP,
+			from = from,
+			peak = from + Vector3.new(0, rng:NextNumber(22, 32), 0),
+			color = FIREWORK_COLORS[rng:NextInteger(1, #FIREWORK_COLORS)],
+		})
+	end
+
+	local startedAt = os.clock()
+	local connection
+	connection = RunService.Heartbeat:Connect(function()
+		local now = os.clock() - startedAt
+		local running = false
+		for _, rocket in ipairs(rockets) do
+			if not rocket.done then
+				running = true
+				local t = now - rocket.launchAt
+				if t >= 0 then
+					rocket.done = stepRocket(rocket, t, rng, model)
+				end
+			end
+		end
+		if not running then
+			connection:Disconnect()
+			model:Destroy()
+		end
+	end)
+end
+
 local function playFinale(payload)
 	if playing then
 		return -- one scene at a time
@@ -188,7 +298,8 @@ local function playFinale(payload)
 		end
 		position = root.Position
 	end
-	local burstSize = (type(payload) == "table" and payload.variant == "child") and 90 or 45
+	local forChild = type(payload) == "table" and payload.variant == "child"
+	local burstSize = forChild and 90 or 45
 	playing = true
 
 	local start = position + FLY_FROM
@@ -215,6 +326,9 @@ local function playFinale(payload)
 			if not burst then
 				burst = true
 				sparkles:Emit(burstSize)
+				if forChild then
+					launchFireworks(position)
+				end
 			end
 			local bob = math.sin((t - FLY_TIME) * 2) * 0.6
 			model:PivotTo(CFrame.new(target + Vector3.new(0, bob, 0)))
