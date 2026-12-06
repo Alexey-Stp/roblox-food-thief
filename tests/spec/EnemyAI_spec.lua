@@ -1,6 +1,7 @@
 -- EnemyAI_spec.lua
--- Mock tests for EnemyAI.lua: detection range math, touch damage,
--- food confiscation, and debounce behaviour.
+-- Mock tests for EnemyAI.lua: creature kinds, areas and health bars, noticing
+-- (sight, hearing, safe spots, reading grace), search, wandering, defeat and
+-- the outdoor guard area.
 
 -- ---------------------------------------------------------------------------
 -- Helpers
@@ -57,12 +58,12 @@ local function makePlayer(name, position)
         return copy
     end
 
-    local player = {
-        Name      = name or "TestPlayer",
-        UserId    = math.random(1000, 9999),
-        Character = character,
-        Backpack  = backpack,
-    }
+    -- A real mock Player, so the code can read and set its attributes
+    local player = Instance.new("Player")
+    player.Name      = name or "TestPlayer"
+    player.UserId    = math.random(1000, 9999)
+    player.Character = character
+    player.Backpack  = backpack
 
     return player, character, humanoid, backpack, hrp
 end
@@ -87,38 +88,90 @@ local function addFoodToBackpack(backpack, foodName)
     return tool
 end
 
--- Add a food Tool to a player's Character (equipped)
-local function addFoodToCharacter(character, foodName)
-    local tool = makeTaggedTool(foodName or "Pizza", "IsFood")
-    tool.Parent = character
-    return tool
-end
-
 -- The mock's task.spawn is a no-op, so capture the creature's AI loop
--- while it spawns; runOneTick then runs a single pass of it.
-local function spawnWithLoop(EnemyAI, Config, name, position, level)
+-- while it spawns; runTicks then runs passes of it.
+local function spawnWithLoop(EnemyAI, Config, name, position, levelOrKind, opts)
     local loop
     local realSpawn = task.spawn
     task.spawn = function(fn) loop = fn end
-    local model = EnemyAI.spawn(name, position, Config, level)
+    local model = EnemyAI.spawn(name, position, Config, levelOrKind, opts)
     task.spawn = realSpawn
     return model, loop
 end
 
--- Stops the loop at its second task.wait. Any other error in the loop
--- fails the test instead of being swallowed.
-local STOP_AFTER_ONE_TICK = {}
-local function runOneTick(loop)
+-- Fake clock: before_each points os.clock at clock.now; runTicks advances it
+local clock = { now = 0 }
+
+-- Runs the AI loop for n ticks. Each task.wait advances the fake clock by its
+-- argument (default 0.25); the wait after tick n stops the loop. between(i)
+-- runs before tick i + 1, so a test can move things between ticks. Any other
+-- error in the loop fails the test. allowReturn lets the loop end by itself.
+local STOP_AFTER_TICKS = {}
+local function runTicks(loop, n, between, allowReturn)
     local realWait = task.wait
     local calls = 0
-    task.wait = function()
+    task.wait = function(seconds)
         calls = calls + 1
-        if calls > 1 then error(STOP_AFTER_ONE_TICK) end
+        if calls > n then error(STOP_AFTER_TICKS) end
+        clock.now = clock.now + (seconds or 0.25)
+        if calls > 1 and between then between(calls - 1) end
     end
     local ok, err = pcall(loop)
     task.wait = realWait
-    assert.is_false(ok, "the AI loop returned instead of waiting for its next tick")
-    assert.equals(STOP_AFTER_ONE_TICK, err)
+    if ok then
+        assert.is_true(allowReturn == true, "the AI loop returned instead of waiting for its next tick")
+        return
+    end
+    if err ~= STOP_AFTER_TICKS then error(err, 0) end
+end
+
+-- Records every MoveTo goal of a humanoid
+local function recordMoves(humanoid)
+    local moves = {}
+    humanoid.MoveTo = function(_self, pos) table.insert(moves, pos) end
+    return moves
+end
+
+local function movedTo(moves, position)
+    for _, pos in ipairs(moves) do
+        if pos == position then return true end
+    end
+    return false
+end
+
+-- Something between the creature and everyone (NpcUtil.hasLineOfSight fails)
+local function putWall()
+    workspace._raycastResult = { Instance = Instance.new("Part"), Position = Vector3.new(0, 0, 0) }
+end
+
+-- A CreatureSafe spot; call after loadEnemyAI (it resets CollectionService)
+local function addSafeSpot(position, radius)
+    local part = Instance.new("Part")
+    part.Name = "SafeSpot"
+    part.Position = position
+    if radius then part:SetAttribute("SafeRadius", radius) end
+    part.Parent = workspace
+    game:GetService("CollectionService"):AddTag(part, "CreatureSafe")
+    return part
+end
+
+local OUTDOOR_SPAWN = Vector3.new(400, 5, 400) -- outside the hotel footprint
+
+-- An outdoor bear at OUTDOOR_SPAWN and a food carrier at OUTDOOR_SPAWN + offset
+local function bearAndThief(offset)
+    local EnemyAI = loadEnemyAI()
+    local Config  = loadConfig()
+    local Players = game:GetService("Players")
+    local model, loop = spawnWithLoop(EnemyAI, Config, "Prowler", OUTDOOR_SPAWN, 2)
+    local humanoid = model:FindFirstChildOfClass("Humanoid")
+    local player, _, _, backpack, hrp = makePlayer("Thief", OUTDOOR_SPAWN + offset)
+    addFoodToBackpack(backpack)
+    table.insert(Players._playerList, player)
+    return {
+        Config = Config, model = model, loop = loop, humanoid = humanoid,
+        moves = recordMoves(humanoid), player = player, hrp = hrp,
+        torso = model:FindFirstChild("Torso"),
+    }
 end
 
 -- Spawn a creature, return the model and the torso Part
@@ -144,6 +197,14 @@ end
 -- ---------------------------------------------------------------------------
 
 describe("EnemyAI", function()
+    local realClock = os.clock
+    before_each(function()
+        clock.now = 0
+        os.clock = function() return clock.now end
+    end)
+    after_each(function()
+        os.clock = realClock
+    end)
 
     -- -----------------------------------------------------------------------
     -- Detection range — pure math (no AI loop needed)
@@ -231,142 +292,179 @@ describe("EnemyAI", function()
             local staff = model:FindFirstChild("Staff")
             assert.not_nil(staff, "Occultist should have a Staff part")
         end)
-    end)
-
-    -- -----------------------------------------------------------------------
-    -- Touch handler — damage
-    -- -----------------------------------------------------------------------
-    describe("touch handler: damage", function()
-
-        it("reduces the player humanoid Health by HIT_DAMAGE (15)", function()
-            local EnemyAI = loadEnemyAI()
-            local Config  = loadConfig()
-            local Players = game:GetService("Players")
-            local _, model_torso = spawnCreature(EnemyAI, Config, 1)
-
-            local player, character, humanoid = makePlayer("Alice", Vector3.new(0, 5, 0))
-            Players:_registerCharacter(player, character)
-
-            -- Simulate a hit part belonging to Alice's character
-            local hitPart = Instance.new("Part")
-            hitPart.Name   = "HitPart"
-            hitPart.Parent = character
-
-            assert.equals(100, humanoid.Health)
-            model_torso.Touched._fire(model_torso.Touched, hitPart)
-            assert.equals(85, humanoid.Health)   -- 100 - 15
-        end)
-
-        it("does not damage when hit Part has no Humanoid parent", function()
-            local EnemyAI = loadEnemyAI()
-            local Config  = loadConfig()
-            local _, model_torso = spawnCreature(EnemyAI, Config, 1)
-
-            -- A Part whose parent is NOT a character
-            local randomPart = Instance.new("Part")
-            randomPart.Name = "Floor"
-            randomPart.Parent = workspace  -- parent has no Humanoid
-
-            -- Should not crash, no damage dealt to anyone
-            assert.has_no.errors(function()
-                model_torso.Touched._fire(model_torso.Touched, randomPart)
-            end)
-        end)
-
-        it("does not damage when hit Part's parent is not a registered player character", function()
-            local EnemyAI = loadEnemyAI()
-            local Config  = loadConfig()
-            local _, model_torso = spawnCreature(EnemyAI, Config, 1)
-
-            local humanoid = Instance.new("Humanoid")
-            local npcChar  = { Name = "NPC", _children = { humanoid }, Humanoid = humanoid }
-            function npcChar:FindFirstChildOfClass(cls)
-                for _, c in ipairs(self._children) do
-                    if c.ClassName == cls then return c end
-                end
-                return nil
-            end
-
-            local hitPart = Instance.new("Part")
-            hitPart.Parent = npcChar
-
-            -- GetPlayerFromCharacter returns nil for NPC → no damage
-            model_torso.Touched._fire(model_torso.Touched, hitPart)
-            assert.equals(100, humanoid.Health)
-        end)
-    end)
-
-    -- -----------------------------------------------------------------------
-    -- Touch handler — food confiscation
-    -- -----------------------------------------------------------------------
-    describe("touch handler: food confiscation", function()
-
-        it("removes Tool items from the player's Backpack", function()
-            local EnemyAI = loadEnemyAI()
-            local Config  = loadConfig()
-            local Players = game:GetService("Players")
-            local _, model_torso = spawnCreature(EnemyAI, Config, 1)
-
-            local player, character, _, backpack = makePlayer("Bob", Vector3.new(0, 5, 0))
-            Players:_registerCharacter(player, character)
-            addFoodToBackpack(backpack, "Pizza")
-            addFoodToBackpack(backpack, "Cake")
-
-            local hitPart = Instance.new("Part")
-            hitPart.Parent = character
-
-            assert.equals(2, #backpack._children)
-            model_torso.Touched._fire(model_torso.Touched, hitPart)
-            assert.equals(0, #backpack._children)
-        end)
-
-        it("removes an equipped Tool from the player's Character", function()
-            local EnemyAI = loadEnemyAI()
-            local Config  = loadConfig()
-            local Players = game:GetService("Players")
-            local _, model_torso = spawnCreature(EnemyAI, Config, 1)
-
-            local player, character = makePlayer("Carol", Vector3.new(0, 5, 0))
-            Players:_registerCharacter(player, character)
-            addFoodToCharacter(character, "Burger")
-
-            local hitPart = Instance.new("Part")
-            hitPart.Parent = character
-
-            model_torso.Touched._fire(model_torso.Touched, hitPart)
-
-            -- Character should have no Tools remaining
-            local toolLeft = character:FindFirstChildOfClass("Tool")
-            assert.is_nil(toolLeft)
-        end)
-
-        it("keeps non-food tools (bat, weapons) in the Backpack", function()
-            local EnemyAI = loadEnemyAI()
-            local Config  = loadConfig()
-            local Players = game:GetService("Players")
-            local _, model_torso = spawnCreature(EnemyAI, Config, 1)
-
-            local player, character, _, backpack = makePlayer("Erin", Vector3.new(0, 5, 0))
-            Players:_registerCharacter(player, character)
-            makeTaggedTool("Bat", "IsBat").Parent = backpack
-            makeTaggedTool("Pistol", "IsWeapon").Parent = backpack
-            addFoodToBackpack(backpack, "Pizza")
-
-            local hitPart = Instance.new("Part")
-            hitPart.Parent = character
-
-            model_torso.Touched._fire(model_torso.Touched, hitPart)
-            assert.equals(2, #backpack._children)
-            for _, item in ipairs(backpack._children) do
-                assert.are_not.equals("Pizza", item.Name)
-            end
-        end)
 
         it("tags the creature model with IsCreature so weapons can damage it", function()
             local EnemyAI = loadEnemyAI()
             local Config  = loadConfig()
             local model = spawnCreature(EnemyAI, Config, 1)
             assert.is_true(model:GetAttribute("IsCreature"))
+        end)
+
+        it("sets the kind's health and an always-on health bar", function()
+            local EnemyAI = loadEnemyAI()
+            local Config  = loadConfig()
+            local model = EnemyAI.spawn("Growler", Vector3.new(0, 5, 0), Config, 1)
+            local h = model:FindFirstChildOfClass("Humanoid")
+            assert.equals(80, h.MaxHealth)
+            assert.equals(80, h.Health)
+            assert.equals(Enum.HumanoidHealthDisplayType.AlwaysOn, h.HealthDisplayType)
+            assert.equals(60, h.HealthDisplayDistance)
+            assert.equals("wolf", model:GetAttribute("CreatureKind"))
+            assert.not_nil(model:FindFirstChild("Head"), "the health bar shows over a part named Head")
+        end)
+
+        it("accepts a kind name instead of a level", function()
+            local EnemyAI = loadEnemyAI()
+            local Config  = loadConfig()
+            local model = EnemyAI.spawn("Crusher", Vector3.new(10, 5, 0), Config, "bear")
+            assert.equals("bear", model:GetAttribute("CreatureKind"))
+            assert.not_nil(model:FindFirstChild("RightArm"))
+            assert.equals(120, model:FindFirstChildOfClass("Humanoid").MaxHealth)
+        end)
+
+        it("publishes its area as AreaMin/AreaMax", function()
+            local EnemyAI = loadEnemyAI()
+            local Config  = loadConfig()
+            local model = EnemyAI.spawn("Prowler", OUTDOOR_SPAWN, Config, 2)
+            local areaMin, areaMax = model:GetAttribute("AreaMin"), model:GetAttribute("AreaMax")
+            assert.equals(340, areaMin.X)
+            assert.equals(460, areaMax.X)
+            assert.equals(340, areaMin.Z)
+            assert.equals(460, areaMax.Z)
+            assert.equals(OUTDOOR_SPAWN.Y - Config.FLOOR_HEIGHT * 0.6, areaMin.Y)
+            assert.equals(OUTDOOR_SPAWN.Y + Config.FLOOR_HEIGHT * 0.6, areaMax.Y)
+        end)
+
+        it("takes a hotel creature's floor from its spawn height, whatever its kind", function()
+            local EnemyAI = loadEnemyAI()
+            local Config  = loadConfig()
+            local center = Config.HOTEL_CENTER
+            -- A wolf (level 1) spawned on the second floor guards the second floor
+            local model = EnemyAI.spawn("Growler", Vector3.new(0, center.Y + Config.FLOOR_HEIGHT + 2, 0), Config, 1)
+            local floorY = center.Y + Config.FLOOR_HEIGHT + 1
+            local areaMin, areaMax = model:GetAttribute("AreaMin"), model:GetAttribute("AreaMax")
+            assert.equals(floorY - Config.FLOOR_HEIGHT * 0.6, areaMin.Y)
+            assert.equals(floorY + Config.FLOOR_HEIGHT * 0.6, areaMax.Y)
+            assert.equals(center.X - Config.HOTEL_SIZE.X / 2, areaMin.X)
+            assert.equals(center.Z + Config.HOTEL_SIZE.Z / 2, areaMax.Z)
+        end)
+    end)
+
+    -- -----------------------------------------------------------------------
+    -- Noticing: sight, hearing, safe spots, reading grace; then search
+    -- -----------------------------------------------------------------------
+    describe("noticing", function()
+        it("ignores a food carrier behind a wall beyond hearing range", function()
+            local t = bearAndThief(Vector3.new(40, 0, 0))
+            putWall()
+            runTicks(t.loop, 1)
+            assert.equals(t.Config.CREATURE_KINDS.bear.speeds.wander, t.humanoid.WalkSpeed)
+            assert.is_false(movedTo(t.moves, t.hrp.Position))
+        end)
+
+        it("hears a food carrier within 12 studs through a wall", function()
+            local t = bearAndThief(Vector3.new(10, 0, 0))
+            putWall()
+            runTicks(t.loop, 1)
+            assert.equals(t.Config.CREATURE_KINDS.bear.speeds.chase, t.humanoid.WalkSpeed)
+            -- No path in the mock (NoPath): followPath walks straight at the target
+            assert.is_true(movedTo(t.moves, t.hrp.Position))
+        end)
+
+        it("ignores a food carrier standing in a safe spot", function()
+            local t = bearAndThief(Vector3.new(20, 0, 0))
+            addSafeSpot(t.hrp.Position)
+            runTicks(t.loop, 1)
+            assert.equals(t.Config.CREATURE_KINDS.bear.speeds.wander, t.humanoid.WalkSpeed)
+            assert.is_false(movedTo(t.moves, t.hrp.Position))
+        end)
+
+        it("ignores a food carrier during a reading grace", function()
+            local t = bearAndThief(Vector3.new(20, 0, 0))
+            t.player:SetAttribute("ReadingUntil", clock.now + 10)
+            runTicks(t.loop, 1)
+            assert.equals(t.Config.CREATURE_KINDS.bear.speeds.wander, t.humanoid.WalkSpeed)
+            assert.is_false(movedTo(t.moves, t.hrp.Position))
+        end)
+
+        it("searches the last-seen spot after losing sight, then wanders", function()
+            local t = bearAndThief(Vector3.new(30, 0, 0))
+            local speeds = t.Config.CREATURE_KINDS.bear.speeds
+            local seenAt = t.hrp.Position
+            local searchTicks = t.Config.CREATURE_SEARCH_TIME / 0.25
+            -- tick 1 sees the thief; tick 2 walks to where it was; tick 3 arrives
+            -- and looks around until CREATURE_SEARCH_TIME has passed
+            runTicks(t.loop, 3 + searchTicks, function(i)
+                if i == 1 then
+                    assert.equals(speeds.chase, t.humanoid.WalkSpeed)
+                    putWall()
+                    t.hrp.Position = OUTDOOR_SPAWN + Vector3.new(-40, 0, 0)
+                elseif i == 2 then
+                    assert.equals(seenAt, t.moves[#t.moves])
+                    t.torso.Position = seenAt
+                elseif i == 2 + searchTicks then
+                    assert.equals(speeds.chase, t.humanoid.WalkSpeed, "still searching")
+                end
+            end)
+            assert.equals(speeds.wander, t.humanoid.WalkSpeed)
+        end)
+
+        it("gives up at once on a target who leaves its area", function()
+            local t = bearAndThief(Vector3.new(30, 0, 0))
+            local radius = t.Config.CREATURE_GUARD_RADIUS
+            runTicks(t.loop, 2, function()
+                t.hrp.Position = OUTDOOR_SPAWN + Vector3.new(radius + 10, 0, 0)
+            end)
+            assert.equals(t.Config.CREATURE_KINDS.bear.speeds.wander, t.humanoid.WalkSpeed)
+        end)
+    end)
+
+    -- -----------------------------------------------------------------------
+    -- Wandering
+    -- -----------------------------------------------------------------------
+    describe("wandering", function()
+        it("never picks a wander goal inside a safe spot, and gives up after bounded tries", function()
+            local EnemyAI = loadEnemyAI()
+            local Config  = loadConfig()
+            local model, loop = spawnWithLoop(EnemyAI, Config, "Prowler", OUTDOOR_SPAWN, 2)
+            local moves = recordMoves(model:FindFirstChildOfClass("Humanoid"))
+            addSafeSpot(OUTDOOR_SPAWN, 500) -- covers the whole area
+
+            -- Count goal checks: each one looks up the safe spots
+            local CollectionService = game:GetService("CollectionService")
+            local realGetTagged = CollectionService.GetTagged
+            local checks = 0
+            CollectionService.GetTagged = function(self, tag)
+                checks = checks + 1
+                return realGetTagged(self, tag)
+            end
+
+            runTicks(loop, 3)
+            assert.equals(0, #moves)
+            assert.is_true(checks > 0)
+            assert.is_true(checks <= 3 * 8, ("%d goal checks in 3 ticks"):format(checks))
+        end)
+
+        it("walks to a wander goal outside a small safe spot", function()
+            local EnemyAI = loadEnemyAI()
+            local Config  = loadConfig()
+            local model, loop = spawnWithLoop(EnemyAI, Config, "Prowler", OUTDOOR_SPAWN, 2)
+            local moves = recordMoves(model:FindFirstChildOfClass("Humanoid"))
+            addSafeSpot(OUTDOOR_SPAWN, 20)
+            -- Goals at 10 and 12 studs fall inside the spot; the third, at 30, doesn't
+            local radii, tries = { 10, 12, 30 }, 0
+            local realRandom = math.random
+            finally(function() math.random = realRandom end)
+            math.random = function(low)
+                if low == nil then return 0 end -- the angle
+                tries = tries + 1
+                return radii[tries] or 30
+            end
+            runTicks(loop, 1)
+            math.random = realRandom
+            assert.equals(1, #moves)
+            assert.equals(3, tries)
+            assert.equals(30, (moves[1] - OUTDOOR_SPAWN).Magnitude)
         end)
     end)
 
@@ -413,7 +511,7 @@ describe("EnemyAI", function()
             addFoodToBackpack(backpack)
             table.insert(Players._playerList, player)
 
-            runOneTick(loop)
+            runTicks(loop, 1)
             return humanoid, moves, hrp, Config
         end
 
@@ -451,32 +549,5 @@ describe("EnemyAI", function()
         end)
     end)
 
-    -- -----------------------------------------------------------------------
-    -- Touch handler — debounce
-    -- -----------------------------------------------------------------------
-    describe("touch handler: debounce", function()
-
-        it("a second touch within HIT_DEBOUNCE does not deal damage again", function()
-            local EnemyAI = loadEnemyAI()
-            local Config  = loadConfig()
-            local Players = game:GetService("Players")
-            local _, model_torso = spawnCreature(EnemyAI, Config, 1)
-
-            local player, character, humanoid = makePlayer("Dave", Vector3.new(0, 5, 0))
-            Players:_registerCharacter(player, character)
-
-            local hitPart = Instance.new("Part")
-            hitPart.Parent = character
-
-            -- First hit: 100 → 85
-            model_torso.Touched._fire(model_torso.Touched, hitPart)
-            assert.equals(85, humanoid.Health)
-
-            -- Second hit immediately (same tick() value) — should be debounced
-            model_torso.Touched._fire(model_torso.Touched, hitPart)
-            assert.equals(85, humanoid.Health)   -- unchanged
-        end)
-
-    end)
 
 end)

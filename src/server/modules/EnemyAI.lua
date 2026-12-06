@@ -3,7 +3,6 @@
 -- Floor 1: Wolves  |  Floor 2: Bears  |  Floor 3: Occultists
 
 local Players = game:GetService("Players")
-local Debris = game:GetService("Debris")
 
 local ToolUtil = require(script.Parent.ToolUtil)
 local NpcUtil = require(script.Parent.NpcUtil)
@@ -328,189 +327,290 @@ local function buildOccultist(name, startPos)
 end
 
 -- -------------------------------------------------------------------------
--- Spawn: picks builder by floor level
+-- Spawn: picks the builder by creature kind
 -- -------------------------------------------------------------------------
-local BUILDERS = { buildWolf, buildBear, buildOccultist }
+local BUILDERS = { wolf = buildWolf, bear = buildBear, occultist = buildOccultist }
 
+local TICK = 0.25
 local OUTDOOR_ROAM_MIN = 10 -- studs from spawn point (outdoor creatures)
 local OUTDOOR_ROAM_MAX = 40
+local GOAL_TRIES = 8 -- random wander goals tried per tick before staying put
+local REACHED = 4 -- studs: close enough to a wander goal or a last-seen spot
+local LOOK_STEP = 1 -- seconds per look-around turn while searching
+local LOOK_OFFSETS = { Vector3.new(3, 0, 0), Vector3.new(0, 0, 3), Vector3.new(-3, 0, 0), Vector3.new(0, 0, -3) }
 
 local function horizontalDistance(a, b)
 	return Vector3.new(a.X - b.X, 0, a.Z - b.Z).Magnitude
 end
 
--- Two behaviour modes, chosen from the spawn position:
---   • Hotel creatures (spawned inside the footprint) patrol their floor and
---     only notice players on that floor inside the hotel.
---   • Outdoor creatures (WorldPopulation: buildings, open map) guard the area
---     around their spawn point: they only notice players at roughly their
---     height within CREATURE_GUARD_RADIUS of the spawn point, so a thief who
---     leaves the area is dropped and the creature wanders back home.
-local function makeBehaviour(Config, startPosition, level)
-	if NpcUtil.insideHotelFootprint(Config, startPosition) then
-		local floorY = Config.HOTEL_CENTER.Y + (level - 1) * Config.FLOOR_HEIGHT + 1
+-- A level number maps through CREATURE_LEVEL_KINDS; a kind name is used as is
+local function resolveKind(Config, levelOrKind)
+	local kindName = levelOrKind
+	if type(levelOrKind) == "number" then
+		kindName = Config.CREATURE_LEVEL_KINDS[levelOrKind]
+	end
+	if not Config.CREATURE_KINDS[kindName] then
+		kindName = Config.CREATURE_LEVEL_KINDS[1]
+	end
+	return kindName, Config.CREATURE_KINDS[kindName]
+end
+
+-- The hotel floor a position is on, from its height (1..FLOOR_COUNT)
+local function hotelFloorY(Config, position)
+	local index = math.floor((position.Y - Config.HOTEL_CENTER.Y) / Config.FLOOR_HEIGHT) + 1
+	index = math.max(1, math.min(Config.FLOOR_COUNT, index))
+	return Config.HOTEL_CENTER.Y + (index - 1) * Config.FLOOR_HEIGHT + 1
+end
+
+-- Two behaviour modes (opts.mode, or chosen from the spawn position):
+--   • "hotel": patrols the floor it spawned on and only notices players on
+--     that floor inside the hotel.
+--   • "outdoor" (WorldPopulation: buildings, open map): guards the area around
+--     its spawn point. It only notices players at roughly its height within
+--     CREATURE_GUARD_RADIUS of the spawn point, so a thief who leaves the area
+--     is dropped and the creature wanders back home.
+-- The area is also published as the AreaMin/AreaMax box (NpcUtil.damageNpc
+-- only counts hits from inside it).
+local function makeBehaviour(Config, startPosition, mode)
+	local band = Config.FLOOR_HEIGHT * 0.6
+
+	-- Up to GOAL_TRIES random goals, none inside a safe spot; nil if all fail
+	local function pickFrom(randomGoal)
+		for _ = 1, GOAL_TRIES do
+			local goal = randomGoal()
+			if not NpcUtil.inSafeSpot(Config, goal) then
+				return goal
+			end
+		end
+		return nil
+	end
+
+	if mode == "hotel" then
+		local floorY = hotelFloorY(Config, startPosition)
+		local center, size = Config.HOTEL_CENTER, Config.HOTEL_SIZE
 		return {
 			homeY = floorY,
-			canSee = function(position)
-				return math.abs(position.Y - floorY) < Config.FLOOR_HEIGHT * 0.6
-					and NpcUtil.insideHotelFootprint(Config, position)
+			areaMin = Vector3.new(center.X - size.X / 2, floorY - band, center.Z - size.Z / 2),
+			areaMax = Vector3.new(center.X + size.X / 2, floorY + band, center.Z + size.Z / 2),
+			inArea = function(position)
+				return math.abs(position.Y - floorY) < band and NpcUtil.insideHotelFootprint(Config, position)
 			end,
 			pickGoal = function()
-				local angle = math.random() * math.pi * 2
-				local radius = math.random(20, 60)
-				local center = Config.HOTEL_CENTER
-				return Vector3.new(center.X + math.cos(angle) * radius, floorY, center.Z + math.sin(angle) * radius)
+				return pickFrom(function()
+					local angle = math.random() * math.pi * 2
+					local radius = math.random(20, 60)
+					return Vector3.new(center.X + math.cos(angle) * radius, floorY, center.Z + math.sin(angle) * radius)
+				end)
 			end,
 		}
 	end
 
+	local radius = Config.CREATURE_GUARD_RADIUS
 	return {
 		homeY = startPosition.Y,
-		canSee = function(position)
-			return math.abs(position.Y - startPosition.Y) < Config.FLOOR_HEIGHT * 0.6
-				and horizontalDistance(position, startPosition) <= Config.CREATURE_GUARD_RADIUS
+		areaMin = startPosition - Vector3.new(radius, band, radius),
+		areaMax = startPosition + Vector3.new(radius, band, radius),
+		inArea = function(position)
+			return math.abs(position.Y - startPosition.Y) < band
+				and horizontalDistance(position, startPosition) <= radius
 				and not NpcUtil.insideHotelFootprint(Config, position)
 		end,
 		pickGoal = function()
-			local angle = math.random() * math.pi * 2
-			local radius = math.random(OUTDOOR_ROAM_MIN, OUTDOOR_ROAM_MAX)
-			return startPosition + Vector3.new(math.cos(angle) * radius, 0, math.sin(angle) * radius)
+			return pickFrom(function()
+				local angle = math.random() * math.pi * 2
+				local distance = math.random(OUTDOOR_ROAM_MIN, OUTDOOR_ROAM_MAX)
+				return startPosition + Vector3.new(math.cos(angle) * distance, 0, math.sin(angle) * distance)
+			end)
 		end,
 	}
 end
 
-function EnemyAI.spawn(creatureName, startPosition, Config, level)
-	local speeds = Config.LEVEL_SPEEDS[level] or Config.LEVEL_SPEEDS[1]
-	local CHASE = speeds.chase
-	local WANDER = speeds.wander
-	local behaviour = makeBehaviour(Config, startPosition, level)
+-- spawn(name, startPosition, Config, levelOrKind, opts)
+--   levelOrKind  hotel level 1-3 (CREATURE_LEVEL_KINDS) or a CREATURE_KINDS name
+--   opts         nil, or { mode = "hotel" | "outdoor" }
+function EnemyAI.spawn(creatureName, startPosition, Config, levelOrKind, opts)
+	local kindName, kind = resolveKind(Config, levelOrKind)
+	local mode = opts and opts.mode
+	if not mode then
+		mode = NpcUtil.insideHotelFootprint(Config, startPosition) and "hotel" or "outdoor"
+	end
+	local behaviour = makeBehaviour(Config, startPosition, mode)
 
-	local build = BUILDERS[level] or BUILDERS[1]
-	local waiter, torso, _, humanoid, eyeLight = build(creatureName, startPosition)
+	local build = BUILDERS[kindName] or buildWolf
+	local model, torso, _, humanoid, eyeLight = build(creatureName, startPosition)
+
+	-- Health bar over the Head part, for every player within 60 studs
+	humanoid.MaxHealth = kind.hp
+	humanoid.Health = kind.hp
+	humanoid.HealthDisplayType = Enum.HumanoidHealthDisplayType.AlwaysOn
+	humanoid.HealthDisplayDistance = 60
 
 	-- Tag so BatCombat / weapons can damage creatures
-	waiter:SetAttribute("IsCreature", true)
+	model:SetAttribute("IsCreature", true)
+	model:SetAttribute("CreatureKind", kindName)
+	model:SetAttribute("AreaMin", behaviour.areaMin)
+	model:SetAttribute("AreaMax", behaviour.areaMax)
 	-- Server owns NPC physics so clients cannot teleport or fling creatures
 	ToolUtil.claimNetworkOwnership(torso)
 
-	-- Weak keys: entries vanish when a Player object is garbage-collected
-	local lastHit = setmetatable({}, { __mode = "k" })
 	local alive = true
-
-	waiter.Destroying:Connect(function()
+	model.Destroying:Connect(function()
 		alive = false
 	end)
 
 	-- Death → remove the body, respawn a fresh creature later
-	NpcUtil.respawnOnDeath(waiter, humanoid, Config.CREATURE_RESPAWN_TIME, function()
+	NpcUtil.respawnOnDeath(model, humanoid, Config.CREATURE_RESPAWN_TIME, function()
 		alive = false
 	end, function()
-		EnemyAI.spawn(creatureName, startPosition, Config, level)
+		EnemyAI.spawn(creatureName, startPosition, Config, levelOrKind, opts)
 	end)
 
-	-- Touch: damage + food confiscation + knockback
-	torso.Touched:Connect(function(hit)
-		if not alive then
-			return
+	-- The HRP of a player this creature notices this tick, its distance, and
+	-- whether it has a clear line to it; nil if it doesn't notice them
+	local function notice(ctrl, player)
+		local character = player.Character
+		local hrp = character and character:FindFirstChild("HumanoidRootPart")
+		if not hrp then
+			return nil
 		end
-		local character = hit.Parent
-		if not character then
-			return
+		local position = hrp.Position
+		if not behaviour.inArea(position) or not NpcUtil.canBeAttacked(Config, player, position) then
+			return nil
 		end
-		local humanoidHit = character:FindFirstChildOfClass("Humanoid")
-		if not humanoidHit then
-			return
+		if not (kind.targets == "any" or ctrl.aggro == player or ToolUtil.hasFood(player)) then
+			return nil
 		end
-		local player = Players:GetPlayerFromCharacter(character)
-		if not player then
-			return
+		local distance = (position - torso.Position).Magnitude
+		if distance >= Config.DETECTION_RANGE then
+			return nil
 		end
-
-		local now = os.clock()
-		local last = lastHit[player]
-		if last and now - last < Config.HIT_DEBOUNCE then
-			return
+		local sight = NpcUtil.hasLineOfSight(torso.Position, hrp, { model, character })
+		if sight or distance <= Config.CREATURE_HEARING_RANGE then
+			return hrp, distance, sight
 		end
-		lastHit[player] = now
+		return nil
+	end
 
-		humanoidHit:TakeDamage(Config.HIT_DAMAGE)
-
-		local hitSound = Instance.new("Sound")
-		hitSound.SoundId = "rbxassetid://5943191636"
-		hitSound.Volume = 1
-		hitSound.Parent = torso
-		hitSound:Play()
-		Debris:AddItem(hitSound, 2)
-
-		if RemoteEvents then
-			RemoteEvents.HitFlash:FireClient(player)
-		end
-
-		-- Confiscate food only — bat, carpet and weapons are kept
-		ToolUtil.confiscateFood(player)
-
-		local rootPart = character:FindFirstChild("HumanoidRootPart")
-		if rootPart and rootPart:IsA("BasePart") then
-			local direction = (hit.Position - torso.Position).Unit
-			rootPart.AssemblyLinearVelocity = direction * 50 + Vector3.new(0, 20, 0)
-		end
-	end)
-
-	-- AI loop: chase food-carriers this creature can see, otherwise wander
+	-- AI loop: the only code that moves this creature. One pass per TICK:
+	-- chase the nearest noticed player, search where a lost one was last seen,
+	-- otherwise wander.
 	task.spawn(function()
-		local wanderGoal = nil
-		local wanderSince = 0
+		local ctrl = {
+			state = "wander",
+			target = nil, -- player being chased
+			aggro = nil, -- player who hit it (noticed with or without food)
+			lastSeen = nil, -- where the target was last noticed
+			path = nil, -- NpcUtil.followPath cache
+			stateAt = 0, -- os.clock() when the current state began
+			lookingSince = nil, -- os.clock() when a search reached the last-seen spot
+			goal = nil, -- current wander goal
+			goalAt = 0,
+		}
+
+		local function setState(state, now)
+			ctrl.state = state
+			ctrl.stateAt = now
+		end
+
+		local function wander(now)
+			humanoid.WalkSpeed = kind.speeds.wander
+			eyeLight.Brightness = 2
+			eyeLight.Range = 10
+			-- Keep the same goal until reached or timed out (no 2 Hz jitter)
+			local here = Vector3.new(torso.Position.X, behaviour.homeY, torso.Position.Z)
+			local reached = ctrl.goal
+				and (here - Vector3.new(ctrl.goal.X, behaviour.homeY, ctrl.goal.Z)).Magnitude < REACHED
+			if not ctrl.goal or reached or now - ctrl.goalAt > Config.CREATURE_WANDER_TIMEOUT then
+				ctrl.goal = behaviour.pickGoal()
+				ctrl.goalAt = now
+				if ctrl.goal then
+					humanoid:MoveTo(ctrl.goal)
+				end
+			end
+		end
+
+		local function chase(hrp, sight)
+			humanoid.WalkSpeed = kind.speeds.chase
+			eyeLight.Brightness = 5
+			eyeLight.Range = 20
+			if sight then
+				humanoid:MoveTo(hrp.Position)
+			else
+				NpcUtil.followPath(ctrl, humanoid, torso, hrp.Position, kind.agent)
+			end
+		end
+
+		-- Walk to the last-seen spot, then turn about for CREATURE_SEARCH_TIME
+		local function search(now)
+			humanoid.WalkSpeed = kind.speeds.chase
+			if not ctrl.lookingSince then
+				if horizontalDistance(torso.Position, ctrl.lastSeen) < REACHED then
+					ctrl.lookingSince = now
+				else
+					NpcUtil.followPath(ctrl, humanoid, torso, ctrl.lastSeen, kind.agent)
+					return
+				end
+			end
+			if now - ctrl.lookingSince >= Config.CREATURE_SEARCH_TIME then
+				ctrl.target, ctrl.aggro, ctrl.lastSeen, ctrl.lookingSince = nil, nil, nil, nil
+				setState("wander", now)
+				wander(now)
+				return
+			end
+			local turn = math.floor((now - ctrl.lookingSince) / LOOK_STEP) % #LOOK_OFFSETS
+			humanoid:MoveTo(ctrl.lastSeen + LOOK_OFFSETS[turn + 1])
+		end
+
+		-- A target who died, lost their character or left the area isn't searched for
+		local function targetGone()
+			local character = ctrl.target and ctrl.target.Character
+			local hrp = character and character:FindFirstChild("HumanoidRootPart")
+			local targetHumanoid = character and character:FindFirstChildOfClass("Humanoid")
+			return not hrp
+				or (targetHumanoid ~= nil and targetHumanoid.Health <= 0)
+				or not behaviour.inArea(hrp.Position)
+		end
 
 		while alive do
-			task.wait(0.25)
-			if not (alive and waiter.Parent and humanoid.Health > 0) then
+			task.wait(TICK)
+			if not (alive and model.Parent and humanoid.Health > 0) then
 				break
 			end
+			local now = os.clock()
 
-			local nearestPlayer = nil
-			local nearestDistance = Config.DETECTION_RANGE
-
+			local best, bestHrp, bestSight, bestDistance = nil, nil, false, math.huge
 			for _, player in ipairs(Players:GetPlayers()) do
-				local char = player.Character
-				local hrp = char and char:FindFirstChild("HumanoidRootPart")
-				if hrp and behaviour.canSee(hrp.Position) and ToolUtil.hasFood(player) then
-					local dist = (hrp.Position - torso.Position).Magnitude
-					if dist < nearestDistance then
-						nearestPlayer = player
-						nearestDistance = dist
-					end
+				local hrp, distance, sight = notice(ctrl, player)
+				if hrp and distance < bestDistance then
+					best, bestHrp, bestSight, bestDistance = player, hrp, sight, distance
 				end
 			end
 
-			if nearestPlayer then
-				humanoid.WalkSpeed = CHASE
-				humanoid:MoveTo(nearestPlayer.Character.HumanoidRootPart.Position)
-				eyeLight.Brightness = 5
-				eyeLight.Range = 20
-				wanderGoal = nil
-			else
-				humanoid.WalkSpeed = WANDER
-				-- Keep the same goal until reached or timed out (no 2 Hz jitter)
-				local now = os.clock()
-				local reached = wanderGoal
-					and (Vector3.new(torso.Position.X, behaviour.homeY, torso.Position.Z) - Vector3.new(
-							wanderGoal.X,
-							behaviour.homeY,
-							wanderGoal.Z
-						)).Magnitude
-						< 4
-				if not wanderGoal or reached or now - wanderSince > Config.CREATURE_WANDER_TIMEOUT then
-					wanderGoal = behaviour.pickGoal()
-					wanderSince = now
-					humanoid:MoveTo(wanderGoal)
+			if best then
+				ctrl.target = best
+				ctrl.lastSeen = bestHrp.Position
+				ctrl.lookingSince = nil
+				ctrl.goal = nil
+				if ctrl.state ~= "chase" then
+					setState("chase", now)
 				end
-				eyeLight.Brightness = 2
-				eyeLight.Range = 10
+				chase(bestHrp, bestSight)
+			elseif ctrl.lastSeen and not targetGone() then
+				if ctrl.state ~= "search" then
+					setState("search", now)
+				end
+				search(now)
+			else
+				ctrl.target, ctrl.aggro, ctrl.lastSeen, ctrl.lookingSince = nil, nil, nil, nil
+				if ctrl.state ~= "wander" then
+					setState("wander", now)
+				end
+				wander(now)
 			end
 		end
 	end)
 
-	return waiter
+	return model
 end
 
 return EnemyAI
