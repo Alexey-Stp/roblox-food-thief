@@ -6,7 +6,7 @@
 --     StoryContent (shared), so the server only sends the letter id
 --   • Letters this player has already read get a "read ✓" prompt and a softer
 --     glow, changed locally so other players still see them as new
--- Found letters arrive in QuestUpdate (letters.ids).
+-- Found letters arrive in QuestUpdate (letters.ids), through EventState.
 
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
@@ -19,7 +19,7 @@ local localPlayer = Players.LocalPlayer
 local Shared = ReplicatedStorage:WaitForChild("Shared")
 local StoryContent = require(Shared:WaitForChild("StoryContent"))
 local eventsFolder = Shared:WaitForChild("Events")
-local QuestUpdate = eventsFolder:WaitForChild("QuestUpdate")
+local EventState = require(script.Parent:WaitForChild("EventState")) -- owns QuestUpdate (QuestUI needs it too)
 local ShowLetter = eventsFolder:WaitForChild("ShowLetter")
 
 local LETTER_TAG = "PipLetter" -- matches QuestSystem.LETTER_TAG
@@ -369,8 +369,8 @@ end)
 -- -------------------------------------------------------------------------
 -- Server events
 -- -------------------------------------------------------------------------
-QuestUpdate.OnClientEvent:Connect(function(payload)
-	local letters = type(payload) == "table" and payload.letters
+EventState.get("QuestUpdate").subscribe(function(payload)
+	local letters = payload.letters
 	if type(letters) ~= "table" or type(letters.ids) ~= "table" then
 		return
 	end

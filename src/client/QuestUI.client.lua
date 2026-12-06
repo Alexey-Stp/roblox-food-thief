@@ -15,7 +15,7 @@ local UserInputService = game:GetService("UserInputService")
 local localPlayer = Players.LocalPlayer
 
 local eventsFolder = ReplicatedStorage:WaitForChild("Shared"):WaitForChild("Events")
-local QuestUpdate = eventsFolder:WaitForChild("QuestUpdate")
+local EventState = require(script.Parent:WaitForChild("EventState")) -- owns QuestUpdate (LetterUI needs it too)
 local ShowDialogue = eventsFolder:WaitForChild("ShowDialogue")
 
 local GOLD = Color3.fromRGB(255, 215, 90)
@@ -418,10 +418,7 @@ end)
 -- -------------------------------------------------------------------------
 -- Server events
 -- -------------------------------------------------------------------------
-QuestUpdate.OnClientEvent:Connect(function(payload)
-	if type(payload) ~= "table" then
-		return
-	end
+EventState.get("QuestUpdate").subscribe(function(payload)
 	renderStep(payload.step)
 	if payload.completed then
 		showBanner(payload.completed)
