@@ -7,6 +7,8 @@ local Players = game:GetService("Players")
 local CollectionService = game:GetService("CollectionService")
 
 local ToolUtil = require(script.Parent.ToolUtil)
+local Locale = require(game:GetService("ReplicatedStorage"):WaitForChild("Shared"):WaitForChild("Locale"))
+local LocaleStamp = require(game:GetService("ReplicatedStorage"):WaitForChild("Shared"):WaitForChild("LocaleStamp"))
 
 local BaseBuilder = {}
 
@@ -43,14 +45,16 @@ end
 -- Shared helpers
 -- -------------------------------------------------------------------------
 
-local function addSurfaceLabel(parent, face, text, textColor)
+-- key, params: the label's Strings key and its params (each client shows it in its
+-- own language, see LocaleStamp.stamp)
+local function addSurfaceLabel(parent, face, key, textColor, params)
 	local gui = Instance.new("SurfaceGui")
 	gui.Face = face
 	gui.Parent = parent
 
 	local label = Instance.new("TextLabel")
 	label.Size = UDim2.new(1, 0, 1, 0)
-	label.Text = text
+	LocaleStamp.stamp(label, key, params)
 	label.TextColor3 = textColor or Color3.new(0, 0, 0)
 	label.BackgroundTransparency = 1
 	label.TextScaled = true
@@ -95,7 +99,7 @@ local function buildFridge(baseModel, position, fridgeIndex)
 	light.Range = 8
 	light.Parent = fridge
 
-	addSurfaceLabel(fridge, Enum.NormalId.Front, "Fridge " .. fridgeIndex, Color3.new(0, 1, 1))
+	addSurfaceLabel(fridge, Enum.NormalId.Front, "label.fridge", Color3.new(0, 1, 1), { n = fridgeIndex })
 
 	return fridge
 end
@@ -113,11 +117,10 @@ local function buildSellStand(baseModel, basePosition)
 	stall.Material = Enum.Material.Wood
 	stall.Parent = baseModel
 
-	addSurfaceLabel(stall, Enum.NormalId.Front, "SELL FOOD HERE\n[Press E]", Color3.new(0, 0, 0))
+	addSurfaceLabel(stall, Enum.NormalId.Front, "label.sell_stand", Color3.new(0, 0, 0))
 
 	local prompt = Instance.new("ProximityPrompt")
-	prompt.ActionText = "Sell All Food"
-	prompt.ObjectText = "Market Stall"
+	LocaleStamp.stampPrompt(prompt, "prompt.sell_all", "prompt.market_stall")
 	prompt.KeyboardKeyCode = Enum.KeyCode.E
 	prompt.RequiresLineOfSight = false
 	prompt.MaxActivationDistance = 10
@@ -127,7 +130,7 @@ local function buildSellStand(baseModel, basePosition)
 		-- Only food is sold; bat, carpet and weapons are never touched
 		local tools = ToolUtil.getFoodTools(player)
 		if #tools == 0 then
-			ToolUtil.notify(RemoteEvents, player, "You have no food to sell")
+			ToolUtil.notify(RemoteEvents, player, "notify.no_food_to_sell")
 			return
 		end
 
@@ -140,7 +143,7 @@ local function buildSellStand(baseModel, basePosition)
 		end
 
 		GameSystems.addMoney(player, totalEarned)
-		ToolUtil.notify(RemoteEvents, player, "Sold " .. #tools .. " food for $" .. totalEarned)
+		ToolUtil.notify(RemoteEvents, player, "notify.sold", { n = #tools, money = totalEarned })
 		ToolUtil.questEvent(RemoteEvents, player, "sell")
 	end)
 end
@@ -158,10 +161,11 @@ local function buildShop(baseModel, basePosition)
 	booth.Material = Enum.Material.Metal
 	booth.Parent = baseModel
 
-	addSurfaceLabel(booth, Enum.NormalId.Front, "SHOP", Color3.new(1, 1, 1))
+	addSurfaceLabel(booth, Enum.NormalId.Front, "label.shop", Color3.new(1, 1, 1))
 
 	-- computeBoost(walkSpeed, jumpPower) -> newWalkSpeed, newJumpPower (from cached settings)
-	local function makeShopSign(name, pos, labelText, promptText, cost, computeBoost)
+	-- keys = { label, prompt, bought }: Strings keys for the sign, the prompt and the toast
+	local function makeShopSign(name, pos, keys, cost, computeBoost)
 		local signPart = Instance.new("Part")
 		signPart.Name = name
 		signPart.Size = Vector3.new(6, 3, 0.3)
@@ -171,10 +175,10 @@ local function buildShop(baseModel, basePosition)
 		signPart.Material = Enum.Material.SmoothPlastic
 		signPart.Parent = baseModel
 
-		addSurfaceLabel(signPart, Enum.NormalId.Front, labelText, Color3.new(0, 1, 0))
+		addSurfaceLabel(signPart, Enum.NormalId.Front, keys.label, Color3.new(0, 1, 0), { cost = cost })
 
 		local prompt = Instance.new("ProximityPrompt")
-		prompt.ActionText = promptText
+		LocaleStamp.stampPrompt(prompt, keys.prompt, nil)
 		prompt.KeyboardKeyCode = Enum.KeyCode.E
 		prompt.RequiresLineOfSight = false
 		prompt.MaxActivationDistance = 8
@@ -188,11 +192,11 @@ local function buildShop(baseModel, basePosition)
 			end
 			local newWalk, newJump = computeBoost(walkSpeed, jumpPower)
 			if newWalk == walkSpeed and newJump == jumpPower then
-				ToolUtil.notify(RemoteEvents, player, "Already at the maximum!")
+				ToolUtil.notify(RemoteEvents, player, "notify.max_reached")
 				return
 			end
 			if not GameSystems.trySpend(player, cost) then
-				ToolUtil.notify(RemoteEvents, player, "Need $" .. cost)
+				ToolUtil.notify(RemoteEvents, player, "notify.need_money", { cost = cost })
 				return
 			end
 
@@ -203,15 +207,14 @@ local function buildShop(baseModel, basePosition)
 			if humanoid and not humanoid:GetAttribute("Stunned") then
 				GameSystems.applySettings(player)
 			end
-			ToolUtil.notify(RemoteEvents, player, promptText .. " purchased!")
+			ToolUtil.notify(RemoteEvents, player, keys.bought)
 		end)
 	end
 
 	makeShopSign(
 		"SpeedSign",
 		basePosition + Vector3.new(22, 7, -2.5),
-		"Speed Boost\n" .. Config.SHOP_SPEED_COST .. "$",
-		"Buy Speed Boost",
+		{ label = "label.speed_boost", prompt = "prompt.buy_speed", bought = "notify.bought_speed" },
 		Config.SHOP_SPEED_COST,
 		function(walkSpeed, jumpPower)
 			return math.min(walkSpeed + Config.SPEED_BOOST, Config.MAX_WALK_SPEED), jumpPower
@@ -221,8 +224,7 @@ local function buildShop(baseModel, basePosition)
 	makeShopSign(
 		"JumpSign",
 		basePosition + Vector3.new(28, 7, -2.5),
-		"Jump Boost\n" .. Config.SHOP_JUMP_COST .. "$",
-		"Buy Jump Boost",
+		{ label = "label.jump_boost", prompt = "prompt.buy_jump", bought = "notify.bought_jump" },
 		Config.SHOP_JUMP_COST,
 		function(walkSpeed, jumpPower)
 			return walkSpeed, math.min(jumpPower + Config.JUMP_BOOST, Config.MAX_JUMP_POWER)
@@ -243,7 +245,7 @@ local function buildWorldLeaderboard(baseModel, basePosition)
 	board.Material = Enum.Material.SmoothPlastic
 	board.Parent = baseModel
 
-	local label = addSurfaceLabel(board, Enum.NormalId.Front, "TOP PLAYERS", Color3.new(1, 1, 0))
+	local label = addSurfaceLabel(board, Enum.NormalId.Front, "label.top_players", Color3.new(1, 1, 0))
 
 	task.spawn(function()
 		while board and board.Parent do
@@ -254,15 +256,16 @@ local function buildWorldLeaderboard(baseModel, basePosition)
 				return (am and am.Value or 0) > (bm and bm.Value or 0)
 			end)
 
-			local lines = { "   RICHEST THIEVES   " }
+			-- Rows hold only names and numbers; the header is translated
+			local rows = {}
 			for i = 1, math.min(5, #playerList) do
 				local p = playerList[i]
 				local m = p:FindFirstChild("leaderstats") and p.leaderstats:FindFirstChild("Money")
 				local val = m and m.Value or 0
-				table.insert(lines, i .. ". " .. p.Name .. "  $" .. val)
+				table.insert(rows, "\n" .. i .. ". " .. p.Name .. "  $" .. val)
 			end
 
-			label.Text = table.concat(lines, "\n")
+			LocaleStamp.stamp(label, "label.richest", { rows = table.concat(rows) })
 			task.wait(5)
 		end
 	end)
@@ -341,7 +344,7 @@ local function buildPrizeBox(baseModel, basePosition)
 	sign.BrickColor = BrickColor.new("Black")
 	sign.Material = Enum.Material.SmoothPlastic
 	sign.Parent = baseModel
-	addSurfaceLabel(sign, Enum.NormalId.Front, "PRIZE BOX!", Color3.new(1, 1, 0))
+	addSurfaceLabel(sign, Enum.NormalId.Front, "label.prize_box", Color3.new(1, 1, 0))
 
 	local boxLight = Instance.new("PointLight")
 	boxLight.Color = Color3.new(1, 0.8, 0)
@@ -350,8 +353,7 @@ local function buildPrizeBox(baseModel, basePosition)
 	boxLight.Parent = box
 
 	local prompt = Instance.new("ProximityPrompt")
-	prompt.ActionText = "Open Prize Box"
-	prompt.ObjectText = "Lucky Prize Box"
+	LocaleStamp.stampPrompt(prompt, "prompt.open_prize_box", "prompt.prize_box")
 	prompt.KeyboardKeyCode = Enum.KeyCode.E
 	prompt.RequiresLineOfSight = false
 	prompt.MaxActivationDistance = 8
@@ -363,14 +365,14 @@ local function buildPrizeBox(baseModel, basePosition)
 		if lastOpen and now - lastOpen < Config.PRIZE_BOX_COOLDOWN then
 			-- Per-player hint (a prompt's text is shared by everyone)
 			local remaining = math.ceil(Config.PRIZE_BOX_COOLDOWN - (now - lastOpen))
-			ToolUtil.notify(RemoteEvents, player, "Prize box ready in " .. remaining .. "s")
+			ToolUtil.notify(RemoteEvents, player, "notify.prize_box_wait", { seconds = remaining })
 			return
 		end
 		prizeBoxCooldowns[player.UserId] = now
 
 		local reward = math.random(Config.PRIZE_BOX_MIN, Config.PRIZE_BOX_MAX)
 		GameSystems.addMoney(player, reward)
-		ToolUtil.notify(RemoteEvents, player, "Prize box: +$" .. reward .. "!")
+		ToolUtil.notify(RemoteEvents, player, "notify.prize_box_reward", { money = reward })
 
 		-- Visual pop: brief bright flash
 		local origColor = box.BrickColor
@@ -444,7 +446,7 @@ function BaseBuilder.build()
 	sign.BrickColor = BrickColor.new("Bright yellow")
 	sign.Material = Enum.Material.Neon
 	sign.Parent = baseModel
-	addSurfaceLabel(sign, Enum.NormalId.Front, "YOUR SAFE BASE\nStore & Sell Your Food!", Color3.new(0, 0, 0))
+	addSurfaceLabel(sign, Enum.NormalId.Front, "label.safe_base", Color3.new(0, 0, 0))
 
 	-- Two fridges; RefrigeratorSystem.lua adds BillboardGui + upgrade interaction
 	for i = 1, Config.FRIDGE_COUNT do
@@ -513,11 +515,10 @@ function BaseBuilder.build()
 	machineSign.BrickColor = BrickColor.new("Black")
 	machineSign.Material = Enum.Material.SmoothPlastic
 	machineSign.Parent = baseModel
-	local signLabel = addSurfaceLabel(machineSign, Enum.NormalId.Front, "FOOD MULTIPLIER", Color3.new(0, 1, 0))
+	local signLabel = addSurfaceLabel(machineSign, Enum.NormalId.Front, "label.multiplier", Color3.new(0, 1, 0))
 
 	local craftPrompt = Instance.new("ProximityPrompt")
-	craftPrompt.ActionText = "Use Food Multiplier"
-	craftPrompt.ObjectText = "Food Multiplier"
+	LocaleStamp.stampPrompt(craftPrompt, "prompt.use_multiplier", "prompt.multiplier")
 	craftPrompt.KeyboardKeyCode = Enum.KeyCode.E
 	craftPrompt.RequiresLineOfSight = false
 	craftPrompt.MaxActivationDistance = 10
@@ -532,7 +533,7 @@ function BaseBuilder.build()
 		indicator.BrickColor = busy and BrickColor.new("Bright yellow") or BrickColor.new("Lime green")
 		indicatorLight.Color = busy and Color3.new(1, 1, 0) or Color3.new(0, 1, 0)
 		chamber.Transparency = busy and 0.1 or 0.3
-		signLabel.Text = busy and "FOOD MULTIPLIER (BUSY)" or "FOOD MULTIPLIER"
+		LocaleStamp.stamp(signLabel, busy and "label.multiplier_busy" or "label.multiplier")
 	end
 
 	local function collect(player, job)
@@ -548,13 +549,9 @@ function BaseBuilder.build()
 		end
 		if #job.items == 0 then
 			multiplierJobs[player.UserId] = nil
-			ToolUtil.notify(RemoteEvents, player, "Collected " .. given .. " food from the multiplier")
+			ToolUtil.notify(RemoteEvents, player, "notify.multiplier_collected", { n = given })
 		else
-			ToolUtil.notify(
-				RemoteEvents,
-				player,
-				"Hands full! " .. #job.items .. " food still waiting in the multiplier"
-			)
+			ToolUtil.notify(RemoteEvents, player, "notify.multiplier_waiting", { n = #job.items })
 		end
 		refreshMachineVisuals()
 	end
@@ -567,7 +564,8 @@ function BaseBuilder.build()
 				ToolUtil.notify(
 					RemoteEvents,
 					player,
-					string.format("Your food is processing: %ds left", math.ceil(remaining))
+					"notify.multiplier_processing",
+					{ seconds = math.ceil(remaining) }
 				)
 			else
 				collect(player, job)
@@ -580,7 +578,7 @@ function BaseBuilder.build()
 			return not ToolUtil.readFoodData(t).multiplied
 		end)
 		if not tool then
-			ToolUtil.notify(RemoteEvents, player, "Insert stolen food (multiplied food can't be processed again)")
+			ToolUtil.notify(RemoteEvents, player, "notify.multiplier_insert")
 			return
 		end
 
@@ -598,7 +596,8 @@ function BaseBuilder.build()
 		ToolUtil.notify(
 			RemoteEvents,
 			player,
-			foodType.name .. " inserted. Come back in " .. Config.MULTIPLIER_TIME .. "s"
+			"notify.multiplier_inserted",
+			{ food = Locale.ref("food." .. foodType.name), seconds = Config.MULTIPLIER_TIME }
 		)
 		refreshMachineVisuals()
 	end)

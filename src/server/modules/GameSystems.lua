@@ -3,8 +3,8 @@
 -- Saves: Score, Food Stolen, Money, food inventory (with price metadata),
 --        WalkSpeed, JumpPower, fridge level, the persistent collectedFood set,
 --        story progress (quest step flags, letters found, pets unlocked and
---        the active pet), and running cooldowns (wall-clock end times, so a
---        rejoin can't skip one).
+--        the active pet), the language the player chose, and running
+--        cooldowns (wall-clock end times, so a rejoin can't skip one).
 --
 -- Data-safety rules:
 --   • Every DataStore call is wrapped in pcall (with retries for load/save).
@@ -23,11 +23,15 @@
 --   • Cooldowns are os.time() end times (comparable across servers). Loading
 --     keeps the later of a saved and an in-session end time, ignores malformed
 --     entries and caps any end time at MAX_COOLDOWN from now.
+--   • The language is saved only once the player picked one in Settings;
+--     until then it follows their Roblox locale. A pick made during the load
+--     window wins over the saved one.
 
 local Players = game:GetService("Players")
 local DataStoreService = game:GetService("DataStoreService")
 
 local ToolUtil = require(script.Parent.ToolUtil)
+local Locale = require(game:GetService("ReplicatedStorage"):WaitForChild("Shared"):WaitForChild("Locale"))
 
 local GameSystems = {}
 
@@ -42,6 +46,7 @@ local playerStore = nil -- opened in init(); nil = session runs unsaved
 -- Per-player runtime settings keyed by UserId:
 -- { walkSpeed, jumpPower, fridgeLevel, collectedFood = {}, loaded = bool,
 --   story = {}, letters = {}, pets = {}, activePet = string|nil,
+--   language = "en"|"ru"|nil (nil until the player picks one),
 --   ready = bool (load finished: loaded, failed or unsaved),
 --   pendingInventory = saved entries not handed back yet (or nil),
 --   cooldowns = { [key] = os.time() when it ends } }
@@ -133,6 +138,14 @@ local function publishPet(player, petId)
 	end
 end
 
+-- The "Language" Player attribute every client and server module reads
+-- through Locale.of
+local function publishLanguage(player, lang)
+	if player.SetAttribute then
+		player:SetAttribute(Locale.ATTRIBUTE, lang)
+	end
+end
+
 -- Marks the load as finished (success, failure or unsaved session): clients
 -- see the "DataLoaded" attribute and server modules get their callbacks.
 -- An unsaved session also sets "SessionUnsaved", so the Hud warns the player.
@@ -193,6 +206,7 @@ local function buildSaveData(player)
 		letters = setToList(settings.letters),
 		pets = setToList(settings.pets),
 		activePet = settings.activePet,
+		language = settings.language,
 		cooldowns = cooldowns,
 	}
 end
@@ -335,12 +349,16 @@ local function loadPlayer(player)
 		pets = {},
 		activePet = nil,
 		activePetChosen = false, -- setActivePet ran this session (even to hide the pet)
+		language = nil, -- the player's pick; nil follows their Roblox locale
+		languageChosen = false, -- setLanguage ran this session
 		cooldowns = {},
 		loaded = false,
 		ready = false,
 	}
 	playerSettings[player.UserId] = settings
 	publishFridgeAttributes(player, settings.fridgeLevel)
+	-- Right away, so the first messages already come in the right language
+	publishLanguage(player, Locale.guess(player.LocaleId))
 
 	-- Re-apply WalkSpeed / JumpPower whenever this player's character (re)spawns
 	player.CharacterAdded:Connect(function()
@@ -401,6 +419,11 @@ local function loadPlayer(player)
 		if not settings.activePetChosen and type(data.activePet) == "string" and settings.pets[data.activePet] then
 			settings.activePet = data.activePet
 			publishPet(player, settings.activePet)
+		end
+		-- Same for the language: a pick made while loading wins
+		if not settings.languageChosen and Locale.isSupported(data.language) then
+			settings.language = data.language
+			publishLanguage(player, settings.language)
 		end
 
 		if type(data.cooldowns) == "table" then
@@ -585,6 +608,24 @@ function GameSystems.setActivePet(player, petId)
 	settings.activePet = petId
 	settings.activePetChosen = true
 	publishPet(player, petId)
+	return true
+end
+
+-- -------------------------------------------------------------------------
+-- Public API — language
+-- -------------------------------------------------------------------------
+
+-- Applies and saves a language pick ("en" / "ru"), from the Settings buttons
+-- (LanguageSystem). Returns true when applied. Read the language to use with
+-- Locale.of(player).
+function GameSystems.setLanguage(player, lang)
+	local settings = playerSettings[player.UserId]
+	if not settings or not Locale.isSupported(lang) then
+		return false
+	end
+	settings.language = lang
+	settings.languageChosen = true
+	publishLanguage(player, lang)
 	return true
 end
 

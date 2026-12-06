@@ -168,6 +168,16 @@ local function clueById(env, id)
     return nil
 end
 
+-- A template with its {name} placeholders filled in plainly
+-- Fills {name} params and {@key} inline references from values
+-- (fill(t, { found = 5, ["@mystery.sleeps"] = "3 sleeps" }))
+local function fill(template, values)
+    local text = template:gsub("{([^{}|]+)}", function(name)
+        return values[name] ~= nil and tostring(values[name]) or nil
+    end)
+    return text
+end
+
 local function flat(position)
     return Vector3.new(position.X, 0, position.Z)
 end
@@ -486,7 +496,7 @@ describe("ChristmasMystery", function()
             flag(env, bob, "dog", "snowman", "cat", "bunny", "owl")
             talk(env, bob, "reindeer")
             local lines = last(env, "ShowDialogue").lines
-            assert.equals(string.format(env.M.allFoundEarly, "3 sleeps"), lines[#lines])
+            assert.equals(fill(env.M.allFoundEarly, { ["@mystery.sleeps"] = "3 sleeps" }), lines[#lines])
         end)
 
         it("sends finishers on Christmas Eve to the tree", function()
@@ -648,7 +658,7 @@ describe("ChristmasMystery", function()
             local bob = join(301, "Bob")
             flag(env, bob, "dog", "snowman", "cat", "bunny", "owl")
             open(env, bob)
-            assert.equals(string.format(env.M.present.notYet, 5, 6), last(env, "Notify"))
+            assert.equals(fill(env.M.present.notYet, { found = 5, total = 6 }), last(env, "Notify"))
             assert.equals(0, #env.sent.PlayFinale)
         end)
 
@@ -658,7 +668,7 @@ describe("ChristmasMystery", function()
             allClues(env, bob)
             fakeNow = AT - 1
             open(env, bob)
-            assert.equals(string.format(env.M.present.tooEarly, "1 sleep"), last(env, "Notify"))
+            assert.equals(fill(env.M.present.tooEarly, { ["@mystery.sleeps"] = "1 sleep" }), last(env, "Notify"))
             assert.equals(0, #env.sent.PlayFinale)
             fakeNow = AT
             open(env, bob)
@@ -871,6 +881,71 @@ describe("ChristmasMystery", function()
             recordSends(env)
             open(env, agata)
             assert.is_true(allSentTo(env, agata) >= 3)
+        end)
+    end)
+
+    -- ---------------------------------------------------------------------
+    -- A player who picked Russian
+    -- ---------------------------------------------------------------------
+    describe("in Russian", function()
+        local Locale = require("src.shared.Locale")
+        local LocaleStamp = require("src.shared.LocaleStamp")
+
+        local function russian(env, userId, name)
+            local player = join(userId, name)
+            assert.is_true(env.GameSystems.setLanguage(player, "ru"))
+            return player
+        end
+
+        local function ru(env)
+            return Locale.story("ru", env.StoryContent).MYSTERY
+        end
+
+        it("hears the messenger in Russian", function()
+            local env = setup()
+            local bob = russian(env, 401, "Bob")
+            talk(env, bob, "dog")
+            local d = last(env, "ShowDialogue")
+            local dog = ru(env).clues[1]
+            assert.equals("dog", dog.id)
+            assert.equals(dog.messenger, d.speaker)
+            assert.equals(ru(env).greetings.other[1], d.lines[1])
+            for _, line in ipairs(dog.lines) do
+                assert.is_true(contains(d.lines, line), line)
+            end
+            assert.equals(ru(env).firstClueToast, last(env, "Notify"))
+        end)
+
+        it("keeps English for the player next to them", function()
+            local env = setup()
+            russian(env, 402, "Ivan")
+            local bob = join(403, "Bob")
+            talk(env, bob, "dog")
+            assert.equals(env.M.greetings.other[1], last(env, "ShowDialogue").lines[1])
+        end)
+
+        it("reads the present's tag in Russian, with Russian plurals", function()
+            local env = setup()
+            local bob = russian(env, 404, "Bob")
+            flag(env, bob, "dog", "snowman", "cat", "bunny", "owl")
+            fakeClock = fakeClock + 10
+            env.refs.presentPrompt.Triggered:_fire(bob)
+            assert.equals(fill(ru(env).present.notYet, { found = 5, total = 6 }), last(env, "Notify"))
+
+            flag(env, bob, "reindeer")
+            fakeNow = AT - DAY
+            fakeClock = fakeClock + 10
+            env.refs.presentPrompt.Triggered:_fire(bob)
+            assert.equals(fill(ru(env).present.tooEarly, { ["@mystery.sleeps"] = "1 ночь" }), last(env, "Notify"))
+        end)
+
+        it("stamps the countdown sign so each client shows its language", function()
+            local env = setup()
+            local label = env.refs.signLabel
+            assert.equals("story.MYSTERY.sign.counting", label:GetAttribute("TextKey"))
+            assert.equals(18, label:GetAttribute("Arg_n"))
+            LocaleStamp.render(label, "ru")
+            assert.equals(fill(ru(env).sign.counting, { ["@mystery.sleeps"] = "18 ночей" }), label.Text)
         end)
     end)
 end)

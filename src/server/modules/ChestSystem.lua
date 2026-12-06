@@ -13,6 +13,7 @@ local Players = game:GetService("Players")
 local TweenService = game:GetService("TweenService")
 
 local ToolUtil = require(script.Parent.ToolUtil)
+local LocaleStamp = require(game:GetService("ReplicatedStorage"):WaitForChild("Shared"):WaitForChild("LocaleStamp"))
 local NpcUtil = require(script.Parent.NpcUtil)
 
 local ChestSystem = {}
@@ -62,9 +63,10 @@ end
 -- -------------------------------------------------------------------------
 local function buildPistol()
 	local tool = Instance.new("Tool")
-	tool.Name = "Pistol"
 	tool.RequiresHandle = true
-	tool.ToolTip = "Pistol — 15 dmg, 60 studs"
+	-- The id the client sends when firing: the Name is translated on each client
+	tool:SetAttribute("WeaponId", "Pistol")
+	LocaleStamp.stampKeys(tool, { TextKey = "tool.pistol", TipKey = "tool.pistol_tip" })
 
 	local handle = Instance.new("Part")
 	handle.Name = "Handle"
@@ -92,9 +94,9 @@ end
 
 local function buildRifle()
 	local tool = Instance.new("Tool")
-	tool.Name = "Rifle"
 	tool.RequiresHandle = true
-	tool.ToolTip = "Rifle — 30 dmg, 120 studs"
+	tool:SetAttribute("WeaponId", "Rifle")
+	LocaleStamp.stampKeys(tool, { TextKey = "tool.rifle", TipKey = "tool.rifle_tip" })
 
 	local handle = Instance.new("Part")
 	handle.Name = "Handle"
@@ -133,7 +135,7 @@ local function giveLoot(player, lootName)
 	-- Carpet is rare and limited to one per player; otherwise heal instead
 	if lootName == "MagicCarpet" then
 		if FlyingCarpet.giveCarpet(player, false) then
-			ToolUtil.notify(RemoteEvents, player, "You found a Magic Carpet!")
+			ToolUtil.notify(RemoteEvents, player, "notify.found_carpet")
 			return
 		end
 		lootName = "HealingFood"
@@ -143,7 +145,7 @@ local function giveLoot(player, lootName)
 		if humanoid and humanoid.Health > 0 then
 			humanoid.Health = math.min(humanoid.Health + 50, humanoid.MaxHealth)
 		end
-		ToolUtil.notify(RemoteEvents, player, "Healing food: +50 HP")
+		ToolUtil.notify(RemoteEvents, player, "notify.healing_food")
 	elseif lootName == "Pistol" then
 		local tool = buildPistol()
 		tool.Parent = player.Backpack
@@ -212,8 +214,7 @@ local function buildChest(pos)
 
 	-- ProximityPrompt
 	local pp = Instance.new("ProximityPrompt")
-	pp.ActionText = "Open"
-	pp.ObjectText = "Loot Chest"
+	LocaleStamp.stampPrompt(pp, "prompt.open", "prompt.loot_chest")
 	pp.KeyboardKeyCode = Enum.KeyCode.E
 	pp.RequiresLineOfSight = false
 	pp.MaxActivationDistance = 8
@@ -261,7 +262,7 @@ end
 -- -------------------------------------------------------------------------
 -- Server-validated weapon shots
 -- -------------------------------------------------------------------------
-local function handleShot(player, toolName, aimDir)
+local function handleShot(player, weaponId, aimDir)
 	local char = player.Character
 	if not char then
 		return
@@ -272,9 +273,10 @@ local function handleShot(player, toolName, aimDir)
 	end
 
 	-- Confirm the player has that weapon equipped. The IsWeapon tag decides
-	-- it is a weapon; the name only selects its stats (WEAPON_DAMAGE, …)
+	-- it is a weapon; its WeaponId selects the stats (WEAPON_DAMAGE, …). The
+	-- tool's Name is translated on each client, so it never identifies a gun
 	local equipped = char:FindFirstChildOfClass("Tool")
-	if not ToolUtil.isWeapon(equipped) or equipped.Name ~= toolName then
+	if not ToolUtil.isWeapon(equipped) or equipped:GetAttribute("WeaponId") ~= weaponId then
 		return
 	end
 
@@ -283,12 +285,12 @@ local function handleShot(player, toolName, aimDir)
 	if not weaponCooldowns[player.UserId] then
 		weaponCooldowns[player.UserId] = {}
 	end
-	local cd = WEAPON_COOLDOWN[toolName] or 1
-	local last = weaponCooldowns[player.UserId][toolName]
+	local cd = WEAPON_COOLDOWN[weaponId] or 1
+	local last = weaponCooldowns[player.UserId][weaponId]
 	if last and now - last < cd then
 		return
 	end
-	weaponCooldowns[player.UserId][toolName] = now
+	weaponCooldowns[player.UserId][weaponId] = now
 
 	-- Validate aim direction (must be a unit-ish vector)
 	if typeof(aimDir) ~= "Vector3" or aimDir.Magnitude < 0.1 then
@@ -296,8 +298,8 @@ local function handleShot(player, toolName, aimDir)
 	end
 	aimDir = aimDir.Unit
 
-	local range = WEAPON_RANGE[toolName] or 60
-	local damage = WEAPON_DAMAGE[toolName] or 15
+	local range = WEAPON_RANGE[weaponId] or 60
+	local damage = WEAPON_DAMAGE[weaponId] or 15
 
 	-- Raycast from HRP
 	local rayParams = RaycastParams.new()
@@ -347,9 +349,9 @@ function ChestSystem.init(remoteEvents, config, flyingCarpet)
 	Config = config
 	FlyingCarpet = flyingCarpet
 
-	RemoteEvents.ShootWeapon.OnServerEvent:Connect(function(player, toolName, aimDir)
-		if toolName == "Pistol" or toolName == "Rifle" then
-			handleShot(player, toolName, aimDir)
+	RemoteEvents.ShootWeapon.OnServerEvent:Connect(function(player, weaponId, aimDir)
+		if weaponId == "Pistol" or weaponId == "Rifle" then
+			handleShot(player, weaponId, aimDir)
 		end
 	end)
 

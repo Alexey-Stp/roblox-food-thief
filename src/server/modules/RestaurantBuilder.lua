@@ -4,7 +4,9 @@
 -- letterAnchors ({ [StoryContent anchor] = Vector3 } for Pip's letters in the hotel world)
 
 local ToolUtil = require(script.Parent.ToolUtil)
-local BuildUtil = require(game:GetService("ReplicatedStorage"):WaitForChild("Shared"):WaitForChild("BuildUtil"))
+local Shared = game:GetService("ReplicatedStorage"):WaitForChild("Shared")
+local BuildUtil = require(Shared:WaitForChild("BuildUtil"))
+local LocaleStamp = require(Shared:WaitForChild("LocaleStamp"))
 
 local RestaurantBuilder = {}
 
@@ -27,13 +29,14 @@ local TABLE_COLORS = {
 -- -------------------------------------------------------------------------
 -- SurfaceGui label helper  (declared early so later helpers can use it)
 -- -------------------------------------------------------------------------
-local function addLabel(part, face, text, textColor)
+-- key: a Strings key (each client shows its language), params: its params
+local function addLabel(part, face, key, textColor, params)
 	local gui = Instance.new("SurfaceGui")
 	gui.Face = face
 	gui.Parent = part
 	local lbl = Instance.new("TextLabel")
 	lbl.Size = UDim2.new(1, 0, 1, 0)
-	lbl.Text = text
+	LocaleStamp.stamp(lbl, key, params)
 	lbl.TextColor3 = textColor or Color3.new(1, 1, 1)
 	lbl.BackgroundTransparency = 1
 	lbl.TextScaled = true
@@ -117,8 +120,7 @@ local function buildLightSwitch(parent, Config)
 	lbl.Parent = gui
 
 	local prompt = Instance.new("ProximityPrompt")
-	prompt.ActionText = "Turn Off Lights"
-	prompt.ObjectText = "Light Switch"
+	LocaleStamp.stampPrompt(prompt, "prompt.lights_off", "prompt.light_switch")
 	prompt.KeyboardKeyCode = Enum.KeyCode.E
 	prompt.MaxActivationDistance = 8
 	prompt.Parent = switch
@@ -130,7 +132,7 @@ local function buildLightSwitch(parent, Config)
 			light.Enabled = lightsOn
 		end
 		switch.BrickColor = lightsOn and BrickColor.new("Bright green") or BrickColor.new("Dark grey")
-		prompt.ActionText = lightsOn and "Turn Off Lights" or "Turn On Lights"
+		LocaleStamp.stampPrompt(prompt, lightsOn and "prompt.lights_off" or "prompt.lights_on", "prompt.light_switch")
 	end)
 end
 
@@ -276,7 +278,7 @@ local function buildParkourElements(parent, Config)
 		pad.Material = Enum.Material.Neon
 		pad.Parent = parent
 
-		addLabel(pad, Enum.NormalId.Top, "⬆ JUMP", Color3.new(0, 0, 0))
+		addLabel(pad, Enum.NormalId.Top, "label.jump", Color3.new(0, 0, 0))
 
 		-- Apply upward velocity to any player that touches the pad
 		pad.Touched:Connect(function(hit)
@@ -366,8 +368,7 @@ local function createHotelDoor(position, rotation, parent, doorName, debounceTim
 	door.Parent = parent
 
 	local prompt = Instance.new("ProximityPrompt")
-	prompt.ActionText = "Open Door"
-	prompt.ObjectText = "Hotel Door"
+	LocaleStamp.stampPrompt(prompt, "prompt.open_door", "prompt.hotel_door")
 	prompt.KeyboardKeyCode = Enum.KeyCode.E
 	prompt.MaxActivationDistance = 15
 	prompt.Parent = door
@@ -388,7 +389,7 @@ local function createHotelDoor(position, rotation, parent, doorName, debounceTim
 		doorOpen = not doorOpen
 		door.CanCollide = not doorOpen
 		door.Transparency = doorOpen and 0.7 or 0
-		prompt.ActionText = doorOpen and "Close Door" or "Open Door"
+		LocaleStamp.stampPrompt(prompt, doorOpen and "prompt.close_door" or "prompt.open_door", "prompt.hotel_door")
 	end)
 
 	return door
@@ -407,10 +408,10 @@ local function createFloorDoor(position, rotation, parent, doorName, debounceTim
 	door.CFrame = CFrame.new(position) * CFrame.Angles(0, math.rad(rotation), 0)
 	door.Parent = parent
 
-	addLabel(door, Enum.NormalId.Front, "LIFT", Color3.new(1, 1, 0))
+	addLabel(door, Enum.NormalId.Front, "label.lift", Color3.new(1, 1, 0))
 
 	local prompt = Instance.new("ProximityPrompt")
-	prompt.ActionText = "Open Lift Door"
+	LocaleStamp.stampPrompt(prompt, "prompt.open_lift_door")
 	prompt.KeyboardKeyCode = Enum.KeyCode.E
 	prompt.MaxActivationDistance = 12
 	prompt.Parent = door
@@ -431,7 +432,7 @@ local function createFloorDoor(position, rotation, parent, doorName, debounceTim
 		doorOpen = not doorOpen
 		door.CanCollide = not doorOpen
 		door.Transparency = doorOpen and 0.7 or 0
-		prompt.ActionText = doorOpen and "Close Lift Door" or "Open Lift Door"
+		LocaleStamp.stampPrompt(prompt, doorOpen and "prompt.close_lift_door" or "prompt.open_lift_door")
 	end)
 
 	return door
@@ -555,15 +556,16 @@ local function buildLift(parent, Config, side)
 	-- Server simulates the lift so no client can own (and teleport) it
 	ToolUtil.claimNetworkOwnership(platform)
 
-	addLabel(platform, Enum.NormalId.Top, side == "east" and "LIFT F1 ↔ F2" or "LIFT F2 ↔ F3", Color3.new(1, 1, 0))
+	-- The east lift serves floors 1 and 2, the west lift floors 2 and 3
+	local lowFloor = side == "east" and 1 or 2
+	addLabel(platform, Enum.NormalId.Top, "label.hotel_lift", Color3.new(1, 1, 0), { a = lowFloor, b = lowFloor + 1 })
 
 	platform.Destroying:Connect(function()
 		liftCooldowns[platform] = nil
 	end)
 
 	local prompt = Instance.new("ProximityPrompt")
-	prompt.ActionText = side == "east" and "Ride to Floor 2 ↑" or "Ride to Floor 3 ↑"
-	prompt.ObjectText = "Hotel Lift"
+	LocaleStamp.stampPrompt(prompt, "prompt.ride_up", "prompt.hotel_lift", { n = lowFloor + 1 })
 	prompt.KeyboardKeyCode = Enum.KeyCode.E
 	prompt.MaxActivationDistance = 10
 	prompt.Parent = platform
@@ -589,10 +591,10 @@ local function buildLift(parent, Config, side)
 		task.delay(liftDuration, function()
 			isAtBottom = targetIsBottom
 			isMoving = false
-			if side == "east" then
-				prompt.ActionText = isAtBottom and "Ride to Floor 2 ↑" or "Ride to Floor 1 ↓"
+			if isAtBottom then
+				LocaleStamp.stampPrompt(prompt, "prompt.ride_up", "prompt.hotel_lift", { n = lowFloor + 1 })
 			else
-				prompt.ActionText = isAtBottom and "Ride to Floor 3 ↑" or "Ride to Floor 2 ↓"
+				LocaleStamp.stampPrompt(prompt, "prompt.ride_down", "prompt.hotel_lift", { n = lowFloor })
 			end
 		end)
 	end
@@ -606,12 +608,11 @@ local function buildLift(parent, Config, side)
 	-- so players can summon the lift without boarding it first.
 	-- -----------------------------------------------------------------------
 	local floorYs = { yLow, yHigh }
-	local floorLabels
-	if side == "east" then
-		floorLabels = { "CALL ↑ F2", "CALL ↓ F1" }
-	else
-		floorLabels = { "CALL ↑ F3", "CALL ↓ F2" }
-	end
+	-- The bottom button calls the lift down to go up, the top one the reverse
+	local callLabels = {
+		{ key = "label.call_up", params = { n = lowFloor + 1 } },
+		{ key = "label.call_down", params = { n = lowFloor } },
+	}
 
 	for fi, floorY in ipairs(floorYs) do
 		local btnX = liftX
@@ -627,11 +628,10 @@ local function buildLift(parent, Config, side)
 		btn.Material = Enum.Material.Neon
 		btn.CanCollide = false
 		btn.Parent = parent
-		addLabel(btn, Enum.NormalId.Front, floorLabels[fi], Color3.new(0, 0, 0))
+		addLabel(btn, Enum.NormalId.Front, callLabels[fi].key, Color3.new(0, 0, 0), callLabels[fi].params)
 
 		local callPrompt = Instance.new("ProximityPrompt")
-		callPrompt.ActionText = "Call Lift"
-		callPrompt.ObjectText = "Elevator"
+		LocaleStamp.stampPrompt(callPrompt, "prompt.call_lift", "prompt.elevator")
 		callPrompt.MaxActivationDistance = 12
 		callPrompt.Parent = btn
 
@@ -824,7 +824,7 @@ local function buildBarCounter(parent, floorIndex, Config)
 	barMain.BrickColor = BrickColor.new("Dark orange")
 	barMain.Material = Enum.Material.Wood
 	barMain.Parent = parent
-	addLabel(barMain, Enum.NormalId.Left, "BAR", Color3.new(1, 1, 1))
+	addLabel(barMain, Enum.NormalId.Left, "label.bar", Color3.new(1, 1, 1))
 
 	-- Bar top surface (slightly lighter)
 	local top = Instance.new("Part")
@@ -1017,7 +1017,7 @@ local function buildLobby(parent, cx, cy, cz)
 	desk.BrickColor = BrickColor.new("Dark orange")
 	desk.Material = Enum.Material.Wood
 	desk.Parent = parent
-	addLabel(desk, Enum.NormalId.Front, "RECEPTION", Color3.new(1, 1, 1))
+	addLabel(desk, Enum.NormalId.Front, "label.reception", Color3.new(1, 1, 1))
 
 	local plantCorners = {
 		Vector3.new(cx - 60, cy, cz - 60),
@@ -1267,10 +1267,10 @@ function RestaurantBuilder.build(Config)
 	sign.BrickColor = BrickColor.new("Bright yellow")
 	sign.Material = Enum.Material.Neon
 	sign.Parent = hotel
-	addLabel(sign, Enum.NormalId.Front, "GRAND HOTEL\nSteal the Food!", Color3.new(0, 0, 0))
+	addLabel(sign, Enum.NormalId.Front, "label.hotel_sign", Color3.new(0, 0, 0))
 
 	-- Floor difficulty signs (exterior south wall)
-	local floorLabels = { "FLOOR 1 — EASY", "FLOOR 2 — MEDIUM", "FLOOR 3 — HARD" }
+	local floorLabels = { "label.floor_1", "label.floor_2", "label.floor_3" }
 	local floorColors = { Color3.new(0.2, 1, 0.2), Color3.new(1, 1, 0), Color3.new(1, 0.2, 0.2) }
 	for f = 1, Config.FLOOR_COUNT do
 		local fs = Instance.new("Part")

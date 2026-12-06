@@ -8,7 +8,9 @@
 --     attributes FridgeLevel, FridgeBonusPct, FridgeNextCost, FridgeMaxLevel.
 --
 -- The Store / Upgrade ProximityPrompts themselves are created and handled
--- entirely on the server by RefrigeratorSystem.lua.
+-- entirely on the server by RefrigeratorSystem.lua. Their text is changed
+-- here through local keys (LocaleStamp.stampKeys), which the Localizer shows in
+-- the player's language.
 
 local Players = game:GetService("Players")
 local CollectionService = game:GetService("CollectionService")
@@ -19,6 +21,8 @@ local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local localPlayer = Players.LocalPlayer
 
 local Shared = ReplicatedStorage:WaitForChild("Shared")
+local Locale = require(Shared:WaitForChild("Locale"))
+local LocaleStamp = require(Shared:WaitForChild("LocaleStamp"))
 local eventsFolder = Shared:WaitForChild("Events")
 local GiveFood = eventsFolder:WaitForChild("GiveFood")
 local DropFood = eventsFolder:WaitForChild("DropFood")
@@ -111,10 +115,12 @@ local function showFeedbackPopup(foodName, basePrice, bonusAmt, finalPrice)
 		return lbl
 	end
 
-	addLine("Stored: " .. foodName, Color3.fromRGB(200, 200, 200))
-	addLine("Base Price:    $" .. basePrice, Color3.fromRGB(180, 180, 180))
-	addLine("Fridge Bonus:  +$" .. bonusAmt, Color3.fromRGB(80, 220, 80))
-	addLine("Final Value:   $" .. finalPrice, Color3.fromRGB(255, 220, 50))
+	-- foodName arrives in the player's language (the server formats the item count)
+	local lang = Locale.of(localPlayer)
+	addLine(Locale.t(lang, "fridge.stored", { food = foodName }), Color3.fromRGB(200, 200, 200))
+	addLine(Locale.t(lang, "fridge.base_price", { money = basePrice }), Color3.fromRGB(180, 180, 180))
+	addLine(Locale.t(lang, "fridge.bonus", { money = bonusAmt }), Color3.fromRGB(80, 220, 80))
+	addLine(Locale.t(lang, "fridge.final", { money = finalPrice }), Color3.fromRGB(255, 220, 50))
 
 	-- Fade in
 	frame.BackgroundTransparency = 1
@@ -199,30 +205,35 @@ local function refreshFridge(fridgePart)
 
 	local storePrompt = fridgePart:FindFirstChild("StorePrompt")
 	if storePrompt then
-		storePrompt.ObjectText = "Your Fridge (Lv " .. level .. ")"
-		storePrompt.ActionText = "Store Food (+" .. bonusPct .. "%)"
+		LocaleStamp.stampKeys(
+			storePrompt,
+			{ ActionKey = "prompt.store_food_bonus", ObjectKey = "prompt.your_fridge_level" },
+			{ level = level, pct = bonusPct }
+		)
 	end
 
 	local upgradePrompt = fridgePart:FindFirstChild("UpgradePrompt")
 	if upgradePrompt then
-		upgradePrompt.ObjectText = "Your Fridge (Lv " .. level .. ")"
 		upgradePrompt.Enabled = nextCost ~= nil
 		if nextCost then
-			upgradePrompt.ActionText = "Upgrade to Lv " .. (level + 1) .. " ($" .. nextCost .. ")"
+			LocaleStamp.stampKeys(
+				upgradePrompt,
+				{ ActionKey = "prompt.upgrade_fridge_to", ObjectKey = "prompt.your_fridge_level" },
+				{ level = level, next = level + 1, cost = nextCost }
+			)
+		else
+			LocaleStamp.stampKeys(upgradePrompt, { ObjectKey = "prompt.your_fridge_level" }, { level = level })
 		end
 	end
 
 	local bb = fridgePart:FindFirstChild("FridgeBB")
 	local info = bb and bb:FindFirstChild("Info")
 	if info then
-		info.Text = "Your fridge: Lv "
-			.. level
-			.. " / "
-			.. maxLevel
-			.. "  ·  +"
-			.. bonusPct
-			.. "%"
-			.. (nextCost and ("  ·  next $" .. nextCost) or "  ·  MAX")
+		LocaleStamp.stamp(
+			info,
+			nextCost and "fridge.info" or "fridge.info_max",
+			{ level = level, max = maxLevel, pct = bonusPct, cost = nextCost }
+		)
 	end
 end
 

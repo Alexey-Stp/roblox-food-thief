@@ -25,6 +25,7 @@ local Players = game:GetService("Players")
 local Lighting = game:GetService("Lighting")
 
 local ToolUtil = require(script.Parent.ToolUtil)
+local LocaleStamp = require(game:GetService("ReplicatedStorage"):WaitForChild("Shared"):WaitForChild("LocaleStamp"))
 local LiftUtil = require(script.Parent.LiftUtil)
 
 local FlyingCarpet = {}
@@ -77,9 +78,11 @@ end
 
 local function buildCarpetTool(isNightCarpet)
 	local tool = Instance.new("Tool")
-	tool.Name = "FlyingCarpet"
 	tool.RequiresHandle = true
-	tool.ToolTip = isNightCarpet and "A magical flying carpet! Vanishes at dawn." or "A magical flying carpet!"
+	LocaleStamp.stampKeys(tool, {
+		TextKey = "tool.carpet",
+		TipKey = isNightCarpet and "tool.carpet_night_tip" or "tool.carpet_tip",
+	})
 
 	local handle = Instance.new("Part")
 	handle.Name = "Handle"
@@ -166,8 +169,7 @@ spawnWorldCarpet = function()
 	light.Parent = part
 
 	local pp = Instance.new("ProximityPrompt")
-	pp.ActionText = "Grab Carpet"
-	pp.ObjectText = "Flying Carpet"
+	LocaleStamp.stampPrompt(pp, "prompt.grab_carpet", "prompt.flying_carpet")
 	pp.KeyboardKeyCode = Enum.KeyCode.E
 	pp.RequiresLineOfSight = false
 	pp.MaxActivationDistance = 8
@@ -178,7 +180,7 @@ spawnWorldCarpet = function()
 			return
 		end
 		if not FlyingCarpet.giveCarpet(player, true) then
-			ToolUtil.notify(RemoteEvents, player, "You already have a carpet")
+			ToolUtil.notify(RemoteEvents, player, "notify.carpet_already")
 			return
 		end
 		carpetPart = nil

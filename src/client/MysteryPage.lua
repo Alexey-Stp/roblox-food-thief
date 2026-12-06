@@ -4,12 +4,17 @@
 -- ones open again as a parchment) and, after the finale, Pip's letter.
 -- Everything is drawn from the last MysteryUpdate payload and
 -- StoryContent.MYSTERY; the rules (sleeps, suspects) are the shared MysteryRules.
+-- Labels are stamped with keys (LocaleStamp.show), so the Localizer keeps them in
+-- the player's language; the suspects board is drawn again when it changes.
 
+local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
 local Shared = ReplicatedStorage:WaitForChild("Shared")
 local StoryContent = require(Shared:WaitForChild("StoryContent"))
 local MysteryRules = require(Shared:WaitForChild("MysteryRules"))
+local Locale = require(Shared:WaitForChild("Locale"))
+local LocaleStamp = require(Shared:WaitForChild("LocaleStamp"))
 
 local MYSTERY = StoryContent.MYSTERY
 local COUNTDOWN_REFRESH = 60 -- seconds between countdown updates while the page is open
@@ -107,7 +112,7 @@ function MysteryPage.mount(parent, ui)
 	padding(scroll, 0, 10, 0, 4)
 	listLayout(scroll)
 
-	local close = ui.button(frame, "Close", BROWN)
+	local close = ui.button(frame, { key = "ui.close" }, BROWN)
 	close.LayoutOrder = 2
 	close.Size = UDim2.new(0, 140, 0, CLOSE_HEIGHT)
 	close.Activated:Connect(function()
@@ -116,16 +121,16 @@ function MysteryPage.mount(parent, ui)
 
 	local title = textLabel(scroll, 1, Enum.Font.FredokaOne, 26, ui.BERRY)
 	title.TextXAlignment = Enum.TextXAlignment.Center
-	title.Text = "🎄 " .. MYSTERY.title
+	LocaleStamp.show(title, { key = "mystery.page_title" })
 
 	local countdown = textLabel(scroll, 2, Enum.Font.GothamBold, 15, ui.INK)
 	countdown.TextXAlignment = Enum.TextXAlignment.Center
 
 	local intro = textLabel(scroll, 3, Enum.Font.Gotham, 14, MUTED)
-	intro.Text = MYSTERY.intro
+	LocaleStamp.show(intro, { key = "story.MYSTERY.intro" })
 
 	local suspectsHeader = textLabel(scroll, 4, Enum.Font.GothamBold, 16, ui.BERRY)
-	suspectsHeader.Text = "🔎 " .. MYSTERY.question
+	LocaleStamp.show(suspectsHeader, { key = "mystery.question" })
 
 	local board = textLabel(scroll, 5, Enum.Font.Gotham, 15, ui.INK)
 	board.RichText = true
@@ -149,10 +154,11 @@ function MysteryPage.mount(parent, ui)
 		padding(row, 10, 8, 6, 6)
 		row.Activated:Connect(function()
 			if found[clue.id] then
+				local path = "story.MYSTERY.clues." .. clue.id
 				ui.openParchment(
-					("🎄 Clue %d of %d"):format(n, #MYSTERY.clues),
-					clue.messenger,
-					table.concat(clue.lines, "\n\n")
+					{ key = "mystery.clue_header", params = { n = n, total = #MYSTERY.clues } },
+					{ key = path .. ".messenger" },
+					{ key = path .. ".lines" }
 				)
 			end
 		end)
@@ -168,37 +174,41 @@ function MysteryPage.mount(parent, ui)
 	finaleRow.Visible = false
 	finaleRow.Activated:Connect(function()
 		if state and state.finaleDone then
-			local note = state.isChild and MYSTERY.childLetter or MYSTERY.thankYouNote
-			ui.openParchment("🎄 " .. MYSTERY.title, note.title, note.body)
+			local note = "story.MYSTERY." .. (state.isChild and "childLetter" or "thankYouNote")
+			ui.openParchment({ key = "mystery.page_title" }, { key = note .. ".title" }, { key = note .. ".body" })
 		end
 	end)
 
-	local function countdownText()
+	-- A key spec for the countdown line, or nil when there is none
+	local function countdownSpec()
 		if not state then
-			return ""
+			return nil
 		end
 		if state.finaleDone then
-			return "🎉 Mystery solved!"
+			return { key = "mystery.solved" }
 		end
 		local unlockAt = tonumber(state.unlockAt)
 		if not state.active or not unlockAt then
-			return ""
+			return nil
 		end
 		local sleeps =
 			MysteryRules.sleepsUntil(workspace:GetServerTimeNow(), unlockAt, tonumber(state.utcOffsetHours) or 0)
 		if sleeps <= 0 then
-			return "🎄 It's Christmas Eve!"
+			return { key = "mystery.christmas_eve" }
 		end
-		return "🌙 " .. MysteryRules.sleepsText(sleeps) .. " until Christmas Eve"
+		return { key = "mystery.countdown", params = { n = sleeps } }
 	end
 
 	local function refreshCountdown()
-		countdown.Text = countdownText()
-		countdown.Visible = countdown.Text ~= ""
+		local spec = countdownSpec()
+		LocaleStamp.show(countdown, spec or "")
+		countdown.Visible = spec ~= nil
 	end
 
+	-- RichText, so drawn here in the player's language (and again when it changes)
 	local function boardText()
-		local result = MysteryRules.board(MYSTERY, found)
+		local mystery = Locale.story(Locale.of(Players.LocalPlayer)).MYSTERY
+		local result = MysteryRules.board(mystery, found)
 		local lines = {}
 		for _, suspect in ipairs(result.suspects) do
 			local text = escape(suspect.icon .. " " .. suspect.name)
@@ -207,7 +217,7 @@ function MysteryPage.mount(parent, ui)
 			end
 			table.insert(lines, text)
 		end
-		local unknown = MYSTERY.unknownSuspect
+		local unknown = mystery.unknownSuspect
 		table.insert(lines, "<b>" .. escape(unknown.icon .. " " .. unknown.name) .. "</b>")
 		for _, evidence in ipairs(result.evidence) do
 			table.insert(lines, "      • " .. escape(evidence))
@@ -231,16 +241,26 @@ function MysteryPage.mount(parent, ui)
 		refreshCountdown()
 		intro.Visible = count == 0
 		board.Text = boardText()
-		cluesHeader.Text = ("✉ Clues  %d/%d"):format(count, #MYSTERY.clues)
+		LocaleStamp.show(
+			cluesHeader,
+			{ key = "mystery.clues_header", params = { found = count, total = #MYSTERY.clues } }
+		)
 		for n, clue in ipairs(MYSTERY.clues) do
 			local row = clueRows[n]
+			local path = "story.MYSTERY.clues." .. clue.id
 			if found[clue.id] then
-				row.Text = ("#%d   %s  %s"):format(n, clue.icon, clue.messenger)
+				LocaleStamp.show(row, {
+					key = "mystery.row_found",
+					params = { n = n, icon = clue.icon, name = Locale.ref(path .. ".messenger") },
+				})
 				row.BackgroundColor3 = FOUND_ROW
 				row.TextColor3 = ui.INK
 				row.AutoButtonColor = true
 			else
-				row.Text = ("#%d   ???   %s"):format(n, clue.hint)
+				LocaleStamp.show(
+					row,
+					{ key = "mystery.row_missing", params = { n = n, hint = Locale.ref(path .. ".hint") } }
+				)
 				row.BackgroundColor3 = MISSING_ROW
 				row.TextColor3 = MISSING_TEXT
 				row.AutoButtonColor = false
@@ -249,10 +269,19 @@ function MysteryPage.mount(parent, ui)
 
 		finaleRow.Visible = payload.finaleDone == true
 		if payload.finaleDone then
-			local note = payload.isChild and MYSTERY.childLetter or MYSTERY.thankYouNote
-			finaleRow.Text = "💌 " .. note.title
+			local note = payload.isChild and "childLetter" or "thankYouNote"
+			LocaleStamp.show(
+				finaleRow,
+				{ key = "mystery.finale_row", params = { title = Locale.ref("story.MYSTERY." .. note .. ".title") } }
+			)
 		end
 	end
+
+	Locale.onChange(Players.LocalPlayer, function()
+		if state then
+			board.Text = boardText()
+		end
+	end)
 
 	frame:GetPropertyChangedSignal("Visible"):Connect(function()
 		if frame.Visible then

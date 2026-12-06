@@ -769,4 +769,70 @@ describe("QuestSystem", function()
             assert.is_nil(env.QuestSystem.attachLetter("letter_99", cardPart()))
         end)
     end)
+
+    -- -----------------------------------------------------------------------
+    -- A player whose Roblox language is Russian
+    -- -----------------------------------------------------------------------
+    describe("in Russian", function()
+        local Locale = require("src.shared.Locale")
+        local LocaleStamp = require("src.shared.LocaleStamp")
+
+        local function joinRussian(userId)
+            local player = makePlayer(userId)
+            player.LocaleId = "ru-ru"
+            game:GetService("Players")._onPlayerAdded(player)
+            return player
+        end
+
+        local function record(list, id)
+            for _, entry in ipairs(list) do
+                if entry.id == id then
+                    return entry
+                end
+            end
+            return nil
+        end
+
+        it("greets them and reports quests in Russian", function()
+            local env = setup()
+            local RU = Locale.story("ru", env.StoryContent)
+            local player = joinRussian(901)
+            assert.same(RU.DIALOGUE.welcome.lines, env.dialogues[1].lines)
+
+            steal(env, player)
+            assert.is_true(hasNote(env, "Задание выполнено: " .. record(RU.QUESTS, "first_steal").title))
+            assert.is_true(hasNote(env, "Новое задание: " .. record(RU.QUESTS, "first_sell").title))
+            assert.is_false(hasNote(env, "Quest complete"))
+            local update = lastUpdate(env)
+            assert.equals("first_steal", update.completedId)
+            assert.equals("first_sell", update.step.id)
+        end)
+
+        it("tells them about letters in Russian", function()
+            local env = setup()
+            local RU = Locale.story("ru", env.StoryContent)
+            local scroll = Instance.new("Part")
+            scroll.Position = Vector3.new(0, 330, 150)
+            scroll.Parent = workspace
+            env.QuestSystem.registerLetters({ treasure_room = scroll })
+            local player = joinRussian(902)
+            scroll:FindFirstChild("LetterPrompt").Triggered:_fire(player)
+            assert.equals("✉ " .. record(RU.LETTERS, "letter_8").sealedText, env.notes[#env.notes])
+
+            env.GameSystems.addStoryFlag(player, env.StoryContent.FLAGS.BOSS_DEFEATED)
+            scroll:FindFirstChild("LetterPrompt").Triggered:_fire(player)
+            assert.is_true(hasNote(env, "Найдено письмо Пипа №8!"))
+        end)
+
+        it("stamps the letter prompt for each client's language", function()
+            local env = setup()
+            local part = Instance.new("Part")
+            part.Parent = workspace
+            env.QuestSystem.registerLetters({ xmas_card = part })
+            local prompt = part:FindFirstChild("LetterPrompt")
+            LocaleStamp.render(prompt, "ru")
+            assert.equals("Прочитать письмо", prompt.ActionText)
+            assert.equals("Письмо №1 для Агаты", prompt.ObjectText)
+        end)
+    end)
 end)

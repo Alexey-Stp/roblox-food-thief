@@ -30,7 +30,10 @@
 local Players = game:GetService("Players")
 local CollectionService = game:GetService("CollectionService")
 
-local BuildUtil = require(game:GetService("ReplicatedStorage"):WaitForChild("Shared"):WaitForChild("BuildUtil"))
+local Shared = game:GetService("ReplicatedStorage"):WaitForChild("Shared")
+local BuildUtil = require(Shared:WaitForChild("BuildUtil"))
+local Locale = require(Shared:WaitForChild("Locale"))
+local LocaleStamp = require(Shared:WaitForChild("LocaleStamp"))
 local ToolUtil = require(script.Parent.ToolUtil)
 local LiftUtil = require(script.Parent.LiftUtil)
 local NpcUtil = require(script.Parent.NpcUtil)
@@ -120,14 +123,15 @@ local function decor(parent, name, size, position, color, material, extra)
 	return box(parent, name, size, position, color, material, extra)
 end
 
-local function notify(player, text)
-	ToolUtil.notify(RemoteEvents, player, text)
+local function notify(player, key, params)
+	ToolUtil.notify(RemoteEvents, player, key, params)
 end
 
--- A "this is locked" toast, at most every HINT_COOLDOWN seconds per player
-local function hint(player, text)
+-- A "this is locked" toast (a Strings key), at most every HINT_COOLDOWN
+-- seconds per player
+local function hint(player, key)
 	if not ToolUtil.onCooldown(hintCooldowns, player.UserId, HINT_COOLDOWN) then
-		notify(player, text)
+		notify(player, key)
 	end
 end
 
@@ -295,7 +299,6 @@ local function buildCurtainWall(parent)
 	end
 
 	-- The banner over the gate, outside and inside
-	local name = StoryContent.CHILD_NAME
 	local outside = decor(
 		parent,
 		"GateBanner",
@@ -304,7 +307,7 @@ local function buildCurtainWall(parent)
 		ROYAL_RED,
 		Enum.Material.Fabric
 	)
-	BuildUtil.addLabel(outside, Enum.NormalId.Back, "✨ " .. string.upper(name) .. " ✨", GOLD, Enum.Font.FredokaOne)
+	BuildUtil.addLabel(outside, Enum.NormalId.Back, { key = "label.gate_banner" }, GOLD, Enum.Font.FredokaOne)
 	local inside = decor(
 		parent,
 		"GateBannerInside",
@@ -313,7 +316,7 @@ local function buildCurtainWall(parent)
 		ROYAL_RED,
 		Enum.Material.Fabric
 	)
-	BuildUtil.addLabel(inside, Enum.NormalId.Front, "Welcome, " .. name .. "!", GOLD, Enum.Font.FredokaOne)
+	BuildUtil.addLabel(inside, Enum.NormalId.Front, { key = "label.gate_welcome" }, GOLD, Enum.Font.FredokaOne)
 	for _, y in ipairs({ 14.3, 19.7 }) do
 		decor(
 			parent,
@@ -530,8 +533,9 @@ local function buildHealingFood(parent, def)
 
 	local pp = BuildUtil.makePrompt(foodPart, {
 		Name = "EatPrompt",
-		ActionText = "Eat",
-		ObjectText = def.name .. " (+" .. def.heal .. " HP)",
+		actionKey = "prompt.eat",
+		objectKey = "prompt.healing_food",
+		params = { food = Locale.ref("food." .. def.name), hp = def.heal },
 		MaxActivationDistance = 7,
 	})
 
@@ -579,26 +583,30 @@ local function buildChest(parent, position)
 
 	local pp = BuildUtil.makePrompt(body, {
 		Name = "ChestPrompt",
-		ActionText = "Open",
-		ObjectText = "Magic Carpet Chest",
+		actionKey = "prompt.open",
+		objectKey = "prompt.carpet_chest",
 		MaxActivationDistance = 8,
 	})
 	pp.Triggered:Connect(function(player)
 		-- A reward cooldown is saved with the player, so rejoining doesn't reset it
 		if not GameSystems.isDataReady(player) then
-			notify(player, "One moment… try again in a second!")
+			notify(player, "notify.loading")
 			return
 		end
 		local ready, left = GameSystems.tryStartCooldown(player, CHEST_COOLDOWN_KEY, Config.SKY_CASTLE_CHEST_COOLDOWN)
 		if not ready then
-			notify(player, "Chest ready in " .. math.ceil(left) .. "s")
+			notify(player, "notify.chest_wait", { s = math.ceil(left) })
 			return
 		end
 
 		GameSystems.addMoney(player, Config.SKY_CASTLE_CHEST_REWARD)
 		-- Independent of the night carpet; works during daytime. One per player.
 		local gotCarpet = FlyingCarpet.giveCarpet(player, false)
-		notify(player, "+$" .. Config.SKY_CASTLE_CHEST_REWARD .. (gotCarpet and " and a Flying Carpet!" or ""))
+		notify(
+			player,
+			gotCarpet and "notify.chest_reward_carpet" or "notify.chest_reward",
+			{ money = Config.SKY_CASTLE_CHEST_REWARD }
+		)
 
 		local flash = Instance.new("PointLight")
 		flash.Color = Color3.fromRGB(255, 220, 50)
@@ -658,13 +666,13 @@ local function buildKeeper(parent, feet)
 	label.TextScaled = true
 	label.TextColor3 = GOLD
 	label.TextStrokeTransparency = 0.3
-	label.Text = "🏰 Castle Keeper"
+	LocaleStamp.stamp(label, "label.keeper")
 	label.Parent = tag
 
 	local talk = BuildUtil.makePrompt(head, {
 		Name = "TalkPrompt",
-		ActionText = "Talk",
-		ObjectText = "Castle Keeper",
+		actionKey = "prompt.talk",
+		objectKey = "prompt.keeper",
 		MaxActivationDistance = 10,
 	})
 	return model, talk
@@ -757,20 +765,21 @@ end
 -- -------------------------------------------------------------------------
 
 -- A door that teleports players who have opts.flag (any player when nil);
--- everyone else gets opts.lockedText.
+-- everyone else gets the toast opts.lockedKey. Prompt text: opts.actionKey /
+-- opts.objectKey (Strings keys).
 local function buildMagicDoor(parent, opts)
 	local door =
 		box(parent, opts.name, opts.size, opts.position, opts.color or WOOD, opts.material or Enum.Material.Wood)
 	local pp = BuildUtil.makePrompt(door, {
 		Name = "DoorPrompt",
-		ActionText = opts.actionText,
-		ObjectText = opts.objectText,
+		actionKey = opts.actionKey,
+		objectKey = opts.objectKey,
 		HoldDuration = 0.3,
 		MaxActivationDistance = 8,
 	})
 	pp.Triggered:Connect(function(player)
 		if opts.flag and not GameSystems.hasStoryFlag(player, opts.flag) then
-			hint(player, opts.lockedText)
+			hint(player, opts.lockedKey)
 			return
 		end
 		if ToolUtil.teleport(player, CFrame.new(opts.destination)) and opts.visitId then
@@ -781,13 +790,13 @@ local function buildMagicDoor(parent, opts)
 end
 
 -- A portal pad: stepping on it teleports to opts.destination. opts = { name,
--- position, label, destination, gateFlag?, lockedText? }: with gateFlag, only
--- players who have that story flag go through; the rest get lockedText.
+-- position, labelKey, destination, gateFlag?, lockedKey? }: with gateFlag,
+-- only players who have that story flag go through; the rest get lockedKey.
 local function buildPortal(parent, opts)
-	local gateFlag, lockedText, destination = opts.gateFlag, opts.lockedText, opts.destination
+	local gateFlag, lockedKey, destination = opts.gateFlag, opts.lockedKey, opts.destination
 	local pad =
 		box(parent, opts.name, Vector3.new(8, 1, 8), opts.position, Color3.fromRGB(170, 90, 255), Enum.Material.Neon)
-	BuildUtil.addLabel(pad, Enum.NormalId.Top, opts.label, WHITE)
+	BuildUtil.addLabel(pad, Enum.NormalId.Top, { key = opts.labelKey }, WHITE)
 	pad.Touched:Connect(function(hit)
 		local character = hit.Parent
 		local player = character and Players:GetPlayerFromCharacter(character)
@@ -795,7 +804,7 @@ local function buildPortal(parent, opts)
 			return
 		end
 		if gateFlag and not GameSystems.hasStoryFlag(player, gateFlag) then
-			hint(player, lockedText)
+			hint(player, lockedKey)
 			return
 		end
 		if ToolUtil.onCooldown(padCooldowns, player.UserId, PAD_COOLDOWN) then
@@ -830,7 +839,8 @@ end
 
 -- Hangs StoryContent.PIXEL_ART[artName] centred at centrePos on a wall.
 -- normal points out of the wall into the room; right is the viewer's right.
-local function hangPicture(parent, artName, centrePos, normal, right, px, caption)
+-- captionKey: a Strings key or story path for the plaque
+local function hangPicture(parent, artName, centrePos, normal, right, px, captionKey)
 	local art = StoryContent.PIXEL_ART[artName]
 	local cols, rows = #art.rows[1], #art.rows
 	local w, h = cols * px, rows * px
@@ -862,7 +872,7 @@ local function hangPicture(parent, artName, centrePos, normal, right, px, captio
 		Color3.fromRGB(60, 40, 30),
 		Enum.Material.Wood
 	)
-	BuildUtil.addLabel(plaque, faceOf(normal), caption, GOLD)
+	BuildUtil.addLabel(plaque, faceOf(normal), { key = captionKey }, GOLD)
 end
 
 local function buildLibraryAndGallery(parent)
@@ -904,10 +914,10 @@ local function buildLibraryAndGallery(parent)
 		name = "SecretBookshelf",
 		size = Vector3.new(2, 11, 10),
 		position = onPlatform(westInner + 1, fy + 5.5, -27),
-		actionText = "Use the library key",
-		objectText = "Strange Bookshelf",
+		actionKey = "prompt.use_library_key",
+		objectKey = "prompt.strange_bookshelf",
 		flag = StoryContent.FLAGS.LIBRARY_KEY,
-		lockedText = "🔒 This bookshelf has a tiny golden keyhole... You need the library key!",
+		lockedKey = "notify.bookshelf_locked",
 		destination = roomCentre + Vector3.new(3, 3.5, 0),
 		visitId = "library_secret",
 	})
@@ -989,8 +999,8 @@ local function buildLibraryAndGallery(parent)
 		name = "SecretRoomExit",
 		size = Vector3.new(0.6, 9, 5),
 		position = onPlatform(KEEP.xMin - 0.3, fy + 4.5, -27),
-		actionText = "Go back",
-		objectText = "Library",
+		actionKey = "prompt.go_back",
+		objectKey = "prompt.library",
 		destination = onPlatform(westInner + 6, fy + 3.5, -27),
 	})
 
@@ -1002,7 +1012,7 @@ local function buildLibraryAndGallery(parent)
 		Vector3.new(-1, 0, 0),
 		Vector3.new(0, 0, 1),
 		0.8,
-		StoryContent.PIP_TITLE
+		"story.PIP_TITLE"
 	)
 	hangPicture(
 		parent,
@@ -1011,7 +1021,7 @@ local function buildLibraryAndGallery(parent)
 		Vector3.new(-1, 0, 0),
 		Vector3.new(0, 0, 1),
 		1,
-		"A heart for " .. StoryContent.CHILD_NAME
+		"label.heart_for"
 	)
 	hangPicture(
 		parent,
@@ -1020,7 +1030,7 @@ local function buildLibraryAndGallery(parent)
 		Vector3.new(0, 0, 1),
 		Vector3.new(1, 0, 0),
 		0.8,
-		"Rainbow over the castle"
+		"label.rainbow"
 	)
 	hangPicture(
 		parent,
@@ -1029,7 +1039,7 @@ local function buildLibraryAndGallery(parent)
 		Vector3.new(1, 0, 0),
 		Vector3.new(0, 0, -1),
 		0.9,
-		"Mittens, the castle cat"
+		"label.castle_cat"
 	)
 	box(parent, "GalleryBench", Vector3.new(10, 1.5, 2.5), onPlatform(26, fy + 0.75, -27), WOOD, Enum.Material.Wood)
 
@@ -1143,10 +1153,10 @@ local function buildThroneRoom(parent)
 		size = Vector3.new(6, 9, 0.6),
 		position = onPlatform(14, fy + 4.5, southInner + 0.3),
 		color = Color3.fromRGB(70, 40, 25),
-		actionText = "Open the treasure door",
-		objectText = "Treasure Room",
+		actionKey = "prompt.open_treasure_door",
+		objectKey = "prompt.treasure_room",
 		flag = StoryContent.FLAGS.BOSS_DEFEATED,
-		lockedText = "🔒 Sealed by dark magic... Only defeating the Shadow Knight can open it, and he hasn't arrived yet!",
+		lockedKey = "notify.treasure_locked",
 		destination = treasureCentre + Vector3.new(0, 3.5, 3),
 		visitId = "treasure_room",
 	})
@@ -1162,8 +1172,8 @@ local function buildThroneRoom(parent)
 		name = "TreasureExit",
 		size = Vector3.new(6, 9, 0.6),
 		position = onPlatform(14, fy + 4.5, KEEP.zMin - 0.3),
-		actionText = "Go back",
-		objectText = "Throne Room",
+		actionKey = "prompt.go_back",
+		objectKey = "prompt.throne_room",
 		destination = onPlatform(14, fy + 3.5, southInner + 6),
 	})
 
@@ -1220,9 +1230,9 @@ end
 -- Towers with lifts and beacons
 -- -------------------------------------------------------------------------
 local TOWERS = {
-	{ id = "west_tower", label = "West Tower", x = -61, z = 61, door = "east" },
-	{ id = "east_tower", label = "East Tower", x = 61, z = 61, door = "west" },
-	{ id = "south_tower", label = "South Tower", x = 61, z = -61, door = "north" },
+	{ id = "west_tower", x = -61, z = 61, door = "east" },
+	{ id = "east_tower", x = 61, z = 61, door = "west" },
+	{ id = "south_tower", x = 61, z = -61, door = "north" },
 }
 local TOWER_TOP = 44 -- deck height above the platform
 
@@ -1258,8 +1268,8 @@ local function buildBeacon(parent, tower, position)
 
 	local pp = BuildUtil.makePrompt(bowl, {
 		Name = "BeaconPrompt",
-		ActionText = "Light the beacon",
-		ObjectText = tower.label .. " Beacon",
+		actionKey = "prompt.light_beacon",
+		objectKey = "prompt.beacon_" .. tower.id,
 		HoldDuration = 0.5,
 		MaxActivationDistance = 10,
 	})
@@ -1328,9 +1338,12 @@ local function buildTower(parent, tower)
 	)
 	local lift = LiftUtil.build(parent, {
 		name = tower.id .. "_Lift",
-		title = tower.label .. " Lift",
+		title = "lift." .. tower.id,
 		position = centreAt,
-		stops = { { y = platformTop + 1, label = "Ground" }, { y = platformTop + top, label = "Beacon" } },
+		stops = {
+			{ y = platformTop + 1, label = "lift.stop.ground" },
+			{ y = platformTop + top, label = "lift.stop.beacon" },
+		},
 		doorSide = tower.door,
 		size = 8,
 		height = 8,
@@ -1411,16 +1424,16 @@ local function buildStoreroom(parent)
 
 	local keyPrompt = BuildUtil.makePrompt(pedestal, {
 		Name = "KeyPrompt",
-		ActionText = "Take the key",
-		ObjectText = "Library Key",
+		actionKey = "prompt.take_key",
+		objectKey = "prompt.library_key",
 		RequiresLineOfSight = true,
 		MaxActivationDistance = 6,
 	})
 	keyPrompt.Triggered:Connect(function(player)
 		if GameSystems.addStoryFlag(player, StoryContent.FLAGS.LIBRARY_KEY) then
-			notify(player, "🗝 You found the library key! The library is on the castle's second floor.")
+			notify(player, "notify.key_found")
 		else
-			notify(player, "You already have the library key.")
+			notify(player, "notify.key_already")
 		end
 		ToolUtil.questEvent(RemoteEvents, player, "item", "library_key")
 	end)
@@ -1470,8 +1483,8 @@ local function buildSkyElevator(parent)
 		Color3.fromRGB(70, 120, 200),
 		Enum.Material.SmoothPlastic
 	)
-	BuildUtil.addLabel(sign, Enum.NormalId.Front, "☁ SKY ELEVATOR ☁", WHITE, Enum.Font.FredokaOne)
-	BuildUtil.addLabel(sign, Enum.NormalId.Back, "☁ SKY ELEVATOR ☁", WHITE, Enum.Font.FredokaOne)
+	BuildUtil.addLabel(sign, Enum.NormalId.Front, { key = "label.sky_elevator" }, WHITE, Enum.Font.FredokaOne)
+	BuildUtil.addLabel(sign, Enum.NormalId.Back, { key = "label.sky_elevator" }, WHITE, Enum.Font.FredokaOne)
 	box(parent, "Lectern", Vector3.new(2, 2.4, 2), Vector3.new(e.X + 13, 1.6, e.Z - 14), WOOD, Enum.Material.Wood)
 
 	-- Walking into the station (cab and plaza) is "finding" the Sky Elevator
@@ -1495,9 +1508,9 @@ local function buildSkyElevator(parent)
 
 	local elevator = LiftUtil.build(parent, {
 		name = "SkyElevator",
-		title = "Sky Elevator",
+		title = "lift.sky_elevator",
 		position = e,
-		stops = { { y = groundStop, label = "Ground" }, { y = platformTop, label = "Sky Castle" } },
+		stops = { { y = groundStop, label = "lift.stop.ground" }, { y = platformTop, label = "lift.stop.sky_castle" } },
 		doorSide = "south",
 		size = 12,
 		height = 10,
@@ -1518,10 +1531,10 @@ local function buildSkyElevator(parent)
 	local skyPortal = buildPortal(parent, {
 		name = "SkyPortal",
 		position = Config.SKY_PORTAL_POS,
-		label = "✨ SKY PORTAL",
+		labelKey = "label.sky_portal",
 		destination = onPlatform(-30, 4, 40),
 		gateFlag = StoryContent.FLAGS.RODE_SKY_ELEVATOR,
-		lockedText = "✨ The Sky Portal wakes up after your first ride in the Sky Elevator!",
+		lockedKey = "notify.portal_locked",
 	})
 	return elevator, skyPortal, Vector3.new(e.X + 13, 3.3, e.Z - 14)
 end
@@ -1697,12 +1710,12 @@ function SkyCastle.build()
 	box(castle, "LiftStep", Vector3.new(10, 0.5, 3), onPlatform(24, 0.25, KEEP.zMax - KEEP_WALL / 2), STONE)
 	local castleLift = LiftUtil.build(castle, {
 		name = "CastleLift",
-		title = "Castle Lift",
+		title = "lift.castle",
 		position = onPlatform(24, 0, KEEP.zMax + 6),
 		stops = {
-			{ y = platformTop + 1, label = "Great Hall" },
-			{ y = platformTop + SkyCastle.FLOOR_Y[2], label = "Library" },
-			{ y = platformTop + SkyCastle.FLOOR_Y[3], label = "Throne Room" },
+			{ y = platformTop + 1, label = "lift.stop.great_hall" },
+			{ y = platformTop + SkyCastle.FLOOR_Y[2], label = "lift.stop.library" },
+			{ y = platformTop + SkyCastle.FLOOR_Y[3], label = "lift.stop.throne_room" },
 		},
 		doorSide = "south",
 		size = 10,
@@ -1726,7 +1739,7 @@ function SkyCastle.build()
 	local homePortal = buildPortal(castle, {
 		name = "HomePortal",
 		position = onPlatform(-30, 0.5, 50),
-		label = "⬇ HOME",
+		labelKey = "label.home",
 		destination = Vector3.new(Config.SKY_ELEVATOR_POS.X - 10, 4, Config.SKY_ELEVATOR_POS.Z - 14),
 	})
 

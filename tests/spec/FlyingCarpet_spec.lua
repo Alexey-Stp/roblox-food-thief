@@ -30,7 +30,8 @@ end
 
 local function findCarpetTool(container)
 	for _, item in ipairs(container:GetChildren()) do
-		if item.ClassName == "Tool" and item.Name == "FlyingCarpet" then
+		local handle = item.ClassName == "Tool" and item:FindFirstChild("Handle")
+		if handle and handle:GetAttribute("IsCarpet") then
 			return item
 		end
 	end

@@ -84,7 +84,7 @@ describe("Config", function()
         it("gives every kind the fields EnemyAI reads", function()
             assert.not_nil(Config.CREATURE_KINDS)
             for name, k in pairs(Config.CREATURE_KINDS) do
-                for _, f in ipairs({ "label", "hp", "damage", "windup", "attackRange", "recover", "speeds",
+                for _, f in ipairs({ "hp", "damage", "windup", "attackRange", "recover", "speeds",
                                      "targets", "foodKnock", "knockback", "reward", "agent" }) do
                     assert.not_nil(k[f], name .. "." .. f)
                 end
@@ -438,6 +438,48 @@ describe("Config", function()
 
         it("LIFT_DEBOUNCE is longer than DOOR_DEBOUNCE", function()
             assert.is_true(Config.LIFT_DEBOUNCE > Config.DOOR_DEBOUNCE)
+        end)
+    end)
+
+    -- -----------------------------------------------------------------------
+    -- Names players see have a Strings entry (both languages)
+    -- -----------------------------------------------------------------------
+    describe("localization", function()
+        local StringsEn = require("src.shared.StringsEn")
+        local StringsRu = require("src.shared.StringsRu")
+
+        -- english: the English text the entry must have (nil: any)
+        local function assertTranslated(key, english)
+            local en, ru = StringsEn[key], StringsRu[key]
+            assert.is_true(type(en) == "string" and #en > 0, key .. " is missing from StringsEn.lua")
+            if english then
+                assert.equals(english, en, key .. ": the English text must be the name itself")
+            end
+            assert.is_true(type(ru) == "string" and #ru > 0, key .. " is missing from StringsRu.lua")
+        end
+
+        it("names every food type", function()
+            for _, ft in ipairs(Config.FOOD_TYPES) do
+                assertTranslated("food." .. ft.name, ft.name)
+            end
+        end)
+
+        it("names every creature kind", function()
+            for kind in pairs(Config.CREATURE_KINDS) do
+                assertTranslated("creature." .. kind)
+            end
+        end)
+
+        it("names every hotel creature", function()
+            for _, list in ipairs({
+                Config.CREATURE_NAMES_WOLF,
+                Config.CREATURE_NAMES_BEAR,
+                Config.CREATURE_NAMES_OCCULTIST,
+            }) do
+                for _, name in ipairs(list) do
+                    assertTranslated(require("src.shared.Locale").npcKey(name))
+                end
+            end
         end)
     end)
 

@@ -18,6 +18,7 @@ local Debris = game:GetService("Debris")
 local localPlayer = Players.LocalPlayer
 
 local Shared = ReplicatedStorage:WaitForChild("Shared")
+local Locale = require(Shared:WaitForChild("Locale"))
 local eventsFolder = Shared:WaitForChild("Events")
 local CarpetRevoked = eventsFolder:WaitForChild("CarpetRevoked")
 local CarpetSpawned = eventsFolder:WaitForChild("CarpetSpawned")
@@ -170,7 +171,8 @@ end
 -- -------------------------------------------------------------------------
 -- Banner helper
 -- -------------------------------------------------------------------------
-local function showBanner(name, text, textColor, bgColor, lifetime)
+-- key: a Strings key, shown in the player's language
+local function showBanner(name, key, textColor, bgColor, lifetime)
 	local screenGui = Instance.new("ScreenGui")
 	screenGui.Name = name
 	screenGui.ResetOnSpawn = false
@@ -186,7 +188,7 @@ local function showBanner(name, text, textColor, bgColor, lifetime)
 
 	local lbl = Instance.new("TextLabel")
 	lbl.Size = UDim2.new(1, 0, 1, 0)
-	lbl.Text = text
+	lbl.Text = Locale.t(Locale.of(localPlayer), key)
 	lbl.TextColor3 = textColor
 	lbl.BackgroundTransparency = 1
 	lbl.TextScaled = true
@@ -199,24 +201,12 @@ end
 -- Server tells us the night carpet was revoked (dawn arrived)
 CarpetRevoked.OnClientEvent:Connect(function()
 	stopFlight()
-	showBanner(
-		"CarpetRevokedGui",
-		"The flying carpet vanished at dawn!",
-		Color3.fromRGB(255, 180, 50),
-		Color3.fromRGB(40, 20, 0),
-		5
-	)
+	showBanner("CarpetRevokedGui", "carpet.revoked", Color3.fromRGB(255, 180, 50), Color3.fromRGB(40, 20, 0), 5)
 end)
 
 -- Server tells all clients the night carpet spawned
 CarpetSpawned.OnClientEvent:Connect(function()
-	showBanner(
-		"CarpetSpawnedGui",
-		"A Flying Carpet appeared near the restaurant!",
-		Color3.fromRGB(180, 130, 255),
-		Color3.fromRGB(20, 0, 60),
-		8
-	)
+	showBanner("CarpetSpawnedGui", "carpet.spawned", Color3.fromRGB(180, 130, 255), Color3.fromRGB(20, 0, 60), 8)
 end)
 
 -- -------------------------------------------------------------------------

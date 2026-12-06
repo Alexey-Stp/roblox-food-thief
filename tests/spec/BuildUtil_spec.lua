@@ -99,6 +99,28 @@ describe("BuildUtil", function()
 			local prompt = BuildUtil.makePrompt(Instance.new("Part"), { RequiresLineOfSight = true })
 			assert.is_true(prompt.RequiresLineOfSight)
 		end)
+
+		it("stamps text given as keys and params", function()
+			local BuildUtil = loadBuildUtil()
+			local prompt = BuildUtil.makePrompt(Instance.new("Part"), {
+				actionKey = "prompt.ride_up",
+				objectKey = "prompt.hotel_lift",
+				params = { n = 2 },
+			})
+			assert.equals("prompt.ride_up", prompt:GetAttribute("ActionKey"))
+			assert.equals(2, prompt:GetAttribute("Arg_n"))
+			assert.is_nil(rawget(prompt, "params"))
+		end)
+	end)
+
+	describe("addLabel", function()
+		it("stamps a { key, params } spec", function()
+			local BuildUtil = loadBuildUtil()
+			local part = Instance.new("Part")
+			local label = BuildUtil.addLabel(part, Enum.NormalId.Front, { key = "mystery.sleeps", params = { n = 2 } })
+			assert.equals("2 sleeps", label.Text)
+			assert.equals(2, label:GetAttribute("Arg_n"))
+		end)
 	end)
 
 	describe("makeSnowCloud", function()

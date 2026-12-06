@@ -16,14 +16,18 @@
 --
 -- Clients get their state through QuestUpdate:
 --   { step = { id, title, text, index, total, progress, goal } | nil,
---     completed = title of a step just finished | nil,
+--     completed = title of a step just finished | nil, completedId = its id,
 --     letters = { found, total, ids = { letterId, … } } }
+-- QuestUI shows the step's title and text from StoryContent in the player's
+-- language (by id); title / text / completed are the English fallback.
+-- Toasts and dialogue are sent already translated (Locale.of(player)).
 
 local Players = game:GetService("Players")
 local CollectionService = game:GetService("CollectionService")
 
 local Shared = game:GetService("ReplicatedStorage"):WaitForChild("Shared")
 local BuildUtil = require(Shared:WaitForChild("BuildUtil"))
+local Locale = require(Shared:WaitForChild("Locale"))
 local ToolUtil = require(script.Parent.ToolUtil)
 local NpcUtil = require(script.Parent.NpcUtil)
 
@@ -43,8 +47,18 @@ local letterInfo = {} -- [letterId] = { number = n, letter = StoryContent entry 
 -- Helpers
 -- -------------------------------------------------------------------------
 
-local function notify(player, text)
-	ToolUtil.notify(RemoteEvents, player, text)
+local function notify(player, key, params)
+	ToolUtil.notify(RemoteEvents, player, key, params)
+end
+
+-- The story in the player's language
+local function storyFor(player)
+	return Locale.story(Locale.of(player), StoryContent)
+end
+
+-- A record (quest step, letter) as the player reads it: same id, their language
+local function translated(player, listName, record)
+	return Locale.record(Locale.of(player), StoryContent, listName, record)
 end
 
 -- Whether a quest event (kind, id) counts for a step's trigger
@@ -105,10 +119,12 @@ function QuestSystem.currentStep(player)
 end
 
 -- Sends the player's quest + letter state to their client.
-function QuestSystem.sendUpdate(player, completedTitle)
+-- completedStep: the step just finished (shown in a banner), or nil
+function QuestSystem.sendUpdate(player, completedStep)
 	local payload = {
 		letters = lettersPayload(player),
-		completed = completedTitle,
+		completed = completedStep and completedStep.title,
+		completedId = completedStep and completedStep.id,
 	}
 	local step, index = QuestSystem.currentStep(player)
 	if step then
@@ -129,7 +145,7 @@ end
 -- oneOff: a dialogue the player can't trigger again (a step finishing) gets
 -- its reading grace even inside the grace cooldown
 function QuestSystem.showDialogue(player, key, oneOff)
-	local dialogue = StoryContent.DIALOGUE[key]
+	local dialogue = storyFor(player).DIALOGUE[key]
 	if dialogue then
 		if oneOff then
 			-- ToolUtil.fireClient's own grace request is then refused by the fresh cooldown
@@ -181,7 +197,12 @@ local function completeStep(player, step)
 	local reward = Config.QUEST_REWARDS[step.id]
 	GameSystems.payReward(player, reward)
 	local money = reward and reward.money
-	notify(player, "✅ Quest complete: " .. step.title .. (money and (" (+$" .. money .. ")") or ""))
+	local title = translated(player, "QUESTS", step).title
+	if money then
+		notify(player, "notify.quest_complete_money", { title = title, money = money })
+	else
+		notify(player, "notify.quest_complete", { title = title })
+	end
 	if step.completeDialogue then
 		QuestSystem.showDialogue(player, step.completeDialogue, true)
 	end
@@ -192,9 +213,9 @@ local function completeStep(player, step)
 		return
 	end
 	if nextStep then
-		notify(player, "📜 New quest: " .. nextStep.title)
+		notify(player, "notify.quest_new", { title = translated(player, "QUESTS", nextStep).title })
 	end
-	QuestSystem.sendUpdate(player, step.title)
+	QuestSystem.sendUpdate(player, step)
 end
 
 -- Counts one quest event for the player's current step.
@@ -226,7 +247,11 @@ function QuestSystem.handleEvent(player, kind, id)
 	if progress >= goal then
 		completeStep(player, step)
 	else
-		notify(player, ("📜 %s: %d/%d"):format(step.title, progress, goal))
+		notify(
+			player,
+			"notify.quest_progress",
+			{ title = translated(player, "QUESTS", step).title, progress = progress, goal = goal }
+		)
 		QuestSystem.sendUpdate(player)
 	end
 end
@@ -273,18 +298,19 @@ function QuestSystem.readLetter(player, letterId, position)
 	end
 	-- Letters found in earlier sessions aren't known until the data has loaded
 	if not GameSystems.isDataReady(player) then
-		notify(player, "✉ One moment… try again in a second!")
+		notify(player, "notify.letter_loading")
 		return
 	end
 	local letter = info.letter
 	if letter.requiresFlag and not GameSystems.hasStoryFlag(player, letter.requiresFlag) then
-		notify(player, "✉ " .. (letter.sealedText or "This letter is still sealed."))
+		local sealedText = translated(player, "LETTERS", letter).sealedText
+		notify(player, "notify.letter_sealed", { text = sealedText or "@notify.letter_still_sealed" })
 		return
 	end
 	if GameSystems.recordLetterFound(player, letterId) then
 		GameSystems.payReward(player, Config.LETTER_REWARD)
 		local letters = lettersPayload(player)
-		notify(player, ("✉ You found Pip's letter #%d! (%d/%d)"):format(info.number, letters.found, letters.total))
+		notify(player, "notify.letter_found", { n = info.number, found = letters.found, total = letters.total })
 		if position then
 			ToolUtil.fireClient(Config, RemoteEvents, "FoodStolen", player, position) -- sparkle burst
 		end
@@ -309,8 +335,9 @@ function QuestSystem.attachLetter(letterId, part)
 
 	local prompt = BuildUtil.makePrompt(part, {
 		Name = "LetterPrompt",
-		ActionText = "Read letter",
-		ObjectText = "Letter #" .. info.number .. " for " .. StoryContent.CHILD_NAME,
+		actionKey = "prompt.read_letter",
+		objectKey = "prompt.letter_for",
+		params = { n = info.number },
 		HoldDuration = 0.3,
 		MaxActivationDistance = 10,
 	})

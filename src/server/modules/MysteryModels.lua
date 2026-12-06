@@ -13,6 +13,7 @@ local CollectionService = game:GetService("CollectionService")
 
 local Shared = game:GetService("ReplicatedStorage"):WaitForChild("Shared")
 local BuildUtil = require(Shared:WaitForChild("BuildUtil"))
+local LocaleStamp = require(Shared:WaitForChild("LocaleStamp"))
 local NpcUtil = require(script.Parent.NpcUtil)
 
 local MysteryModels = {}
@@ -232,11 +233,12 @@ local function makeFrame(spot)
 	return { toWorld = toWorld, size = size }
 end
 
-local function addPrompt(parent, name, actionText, objectText)
+-- Prompt text is given as Strings / story keys (each client shows its language)
+local function addPrompt(parent, name, actionKey, objectKey)
 	return BuildUtil.makePrompt(parent, {
 		Name = name,
-		ActionText = actionText,
-		ObjectText = objectText,
+		actionKey = actionKey,
+		objectKey = objectKey,
 		HoldDuration = 0,
 		MaxActivationDistance = 10,
 	})
@@ -253,7 +255,7 @@ function MysteryModels.buildMessenger(parent, clue, spot)
 
 	local build = SHAPES[clue.shape] or SHAPES.dog
 	local body = build(model, makeFrame(spot))
-	local prompt = addPrompt(body, "MysteryTalk", "Talk", clue.messenger)
+	local prompt = addPrompt(body, "MysteryTalk", "prompt.talk", "story.MYSTERY.clues." .. clue.id .. ".messenger")
 	CollectionService:AddTag(model, MysteryModels.MESSENGER_TAG)
 	-- No creature attacks near a messenger (NpcUtil safe spot)
 	CollectionService:AddTag(body, NpcUtil.SAFE_TAG)
@@ -261,8 +263,8 @@ function MysteryModels.buildMessenger(parent, clue, spot)
 end
 
 -- The glowing Mystery Present with its name tag. Returns the box part and
--- its "Open" prompt.
-function MysteryModels.buildPresent(parent, spot, mystery)
+-- its "Open" prompt. Its text comes from StoryContent.MYSTERY.present.
+function MysteryModels.buildPresent(parent, spot)
 	local f = makeFrame(spot)
 	local box = block(parent, f, "MysteryPresent", 3.4, 3, 3.4, 0, 1.5, 0, Color3.fromRGB(40, 60, 170), {
 		solid = true,
@@ -286,14 +288,14 @@ function MysteryModels.buildPresent(parent, spot, mystery)
 	local label = Instance.new("TextLabel")
 	label.Size = UDim2.new(1, 0, 1, 0)
 	label.BackgroundTransparency = 1
-	label.Text = "🏷 " .. mystery.present.tag
+	LocaleStamp.stamp(label, "label.present_tag")
 	label.TextColor3 = Color3.fromRGB(255, 245, 220)
 	label.TextStrokeTransparency = 0.4
 	label.TextScaled = true
 	label.Font = Enum.Font.FredokaOne
 	label.Parent = tag
 
-	local prompt = addPrompt(box, "MysteryOpen", "Open", mystery.present.objectText)
+	local prompt = addPrompt(box, "MysteryOpen", "prompt.open", "story.MYSTERY.present.objectText")
 	return box, prompt
 end
 

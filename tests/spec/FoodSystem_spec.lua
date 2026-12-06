@@ -226,11 +226,12 @@ describe("FoodSystem", function()
 
             local toolFound = false
             for _, c in ipairs(player.Backpack._children) do
-                if c.ClassName == "Tool" and c.Name == "TestFood" then
+                local handle = c.ClassName == "Tool" and c:FindFirstChild("Handle")
+                if handle and handle:GetAttribute("FoodId") == "TestFood" then
                     toolFound = true
                 end
             end
-            assert.is_true(toolFound, "Expected a Tool named TestFood in the player's Backpack")
+            assert.is_true(toolFound, "Expected a TestFood Tool in the player's Backpack")
         end)
 
         it("Tool in Backpack has a Handle child", function()

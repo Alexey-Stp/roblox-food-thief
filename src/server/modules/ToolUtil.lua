@@ -7,6 +7,9 @@
 -- IsFood, IsBat, IsCarpet or IsWeapon. Never classify a tool by its name or
 -- by "is not a bat / carpet" — weapons and future tools would be misread.
 
+local Locale = require(game:GetService("ReplicatedStorage"):WaitForChild("Shared"):WaitForChild("Locale"))
+local LocaleStamp = require(game:GetService("ReplicatedStorage"):WaitForChild("Shared"):WaitForChild("LocaleStamp"))
+
 local ToolUtil = {}
 
 -- -------------------------------------------------------------------------
@@ -177,8 +180,10 @@ function ToolUtil.makeFoodTool(foodType, opts)
 	opts = opts or {}
 
 	local tool = Instance.new("Tool")
-	tool.Name = foodType.name
 	tool.RequiresHandle = true
+	-- The English name on the server; each client shows it in its own language.
+	-- Code identifies food by the handle's FoodId, never by this name
+	LocaleStamp.stamp(tool, "food." .. foodType.name)
 
 	local handle = Instance.new("Part")
 	handle.Name = "Handle"
@@ -228,7 +233,8 @@ end
 -- Spawns an unanchored, server-owned food Part with a pickup prompt. The first
 -- player with room receives ToolUtil.makeFoodTool(foodType, toolOpts); a
 -- player at the carry limit is told so and the food stays.
--- opts: foodType, position, name, actionText, objectText, lifetime (seconds),
+-- opts: foodType, position, name, actionKey, objectKey, params (the prompt's
+--       Strings keys and params, see LocaleStamp.stampPrompt), lifetime (seconds),
 --       maxCarried, size (default foodType.size), toolOpts, remoteEvents
 function ToolUtil.spawnFoodPickup(opts)
 	local foodType = opts.foodType
@@ -246,8 +252,7 @@ function ToolUtil.spawnFoodPickup(opts)
 	ToolUtil.claimNetworkOwnership(part)
 
 	local pp = Instance.new("ProximityPrompt")
-	pp.ActionText = opts.actionText
-	pp.ObjectText = opts.objectText
+	LocaleStamp.stampPrompt(pp, opts.actionKey, opts.objectKey, opts.params)
 	pp.KeyboardKeyCode = Enum.KeyCode.E
 	pp.RequiresLineOfSight = false
 	pp.MaxActivationDistance = 8
@@ -260,7 +265,7 @@ function ToolUtil.spawnFoodPickup(opts)
 			return
 		end
 		if not ToolUtil.hasRoomForFood(player, opts.maxCarried) then
-			ToolUtil.notify(opts.remoteEvents, player, "Your hands are full!")
+			ToolUtil.notify(opts.remoteEvents, player, "notify.hands_full")
 			return
 		end
 		taken = true
@@ -294,8 +299,8 @@ function ToolUtil.dropFoodTool(config, remoteEvents, tool, position)
 		position = position,
 		size = handle.Size,
 		name = foodType.name .. "_Dropped",
-		actionText = "Pick Up",
-		objectText = foodType.name,
+		actionKey = "prompt.pick_up",
+		objectKey = "food." .. foodType.name,
 		toolOpts = { currentPrice = data.price, storedAtLevel = data.stored, multiplied = data.multiplied },
 		lifetime = config.DROPPED_FOOD_LIFETIME,
 		maxCarried = config.MAX_FOOD_CARRIED,
@@ -311,11 +316,13 @@ end
 
 -- Per-player toast (shown by Hud). A ProximityPrompt's text is shared by
 -- everyone, so this is the only way to give one player text feedback.
+-- key is a Strings key (or a "story." path) and params its template params;
+-- the toast is sent already translated into the player's language.
 -- remoteEvents may be nil in specs that don't inject it.
-function ToolUtil.notify(remoteEvents, player, text)
+function ToolUtil.notify(remoteEvents, player, key, params)
 	local event = remoteEvents and remoteEvents.Notify
 	if event then
-		event:FireClient(player, text)
+		event:FireClient(player, Locale.t(Locale.of(player), key, params))
 	end
 end
 

@@ -10,6 +10,10 @@ local TweenService = game:GetService("TweenService")
 
 local localPlayer = Players.LocalPlayer
 
+-- Toasts come from the server already in the player's language; the stat rows
+-- are written here every half second, so they follow a language change too
+local Locale = require(ReplicatedStorage:WaitForChild("Shared"):WaitForChild("Locale"))
+
 -- -------------------------------------------------------------------------
 -- Build the ScreenGui
 -- -------------------------------------------------------------------------
@@ -90,24 +94,28 @@ local speedLabel = makeStatRow(1, "⚡ Speed:", Color3.fromRGB(100, 220, 255))
 local jumpLabel = makeStatRow(2, "🦘 Jump:", Color3.fromRGB(180, 255, 130))
 
 -- -------------------------------------------------------------------------
--- Update loop
+-- Update loop (every 0.5 s, and at once on a language change)
 -- -------------------------------------------------------------------------
+local function refresh()
+	local ls = localPlayer:FindFirstChild("leaderstats")
+	local money = ls and ls:FindFirstChild("Money")
+	moneyLabel.Text = "💰  $" .. (money and money.Value or 0)
+
+	local char = localPlayer.Character
+	local humanoid = char and char:FindFirstChildOfClass("Humanoid")
+	local lang = Locale.of(localPlayer)
+	local speed = humanoid and math.floor(humanoid.WalkSpeed) or "—"
+	local jump = humanoid and math.floor(humanoid.JumpPower) or "—"
+	speedLabel.Text = Locale.t(lang, "hud.speed", { v = speed })
+	jumpLabel.Text = Locale.t(lang, "hud.jump", { v = jump })
+end
+
+-- Redraw at once when the player switches language, not on the next tick
+Locale.onChange(localPlayer, refresh)
+
 task.spawn(function()
 	while true do
-		local ls = localPlayer:FindFirstChild("leaderstats")
-		local money = ls and ls:FindFirstChild("Money")
-		moneyLabel.Text = "💰  $" .. (money and money.Value or 0)
-
-		local char = localPlayer.Character
-		local humanoid = char and char:FindFirstChildOfClass("Humanoid")
-		if humanoid then
-			speedLabel.Text = "⚡ Spd:  " .. math.floor(humanoid.WalkSpeed)
-			jumpLabel.Text = "🦘 Jmp:  " .. math.floor(humanoid.JumpPower)
-		else
-			speedLabel.Text = "⚡ Spd:  —"
-			jumpLabel.Text = "🦘 Jmp:  —"
-		end
-
+		refresh()
 		task.wait(0.5)
 	end
 end)
@@ -187,12 +195,11 @@ end)
 
 -- GameSystems couldn't load this player's save, so it won't save this visit
 -- either (that protects the real record): tell them once
-local UNSAVED_TEXT = "⚠ Your saved progress couldn't load, so this visit won't be saved. Try rejoining later!"
 local warnedUnsaved = false
 local function warnIfUnsaved()
 	if localPlayer:GetAttribute("SessionUnsaved") and not warnedUnsaved then
 		warnedUnsaved = true
-		showToast(UNSAVED_TEXT, UNSAVED_LIFETIME)
+		showToast(Locale.t(Locale.of(localPlayer), "hud.unsaved"), UNSAVED_LIFETIME)
 	end
 end
 localPlayer:GetAttributeChangedSignal("SessionUnsaved"):Connect(warnIfUnsaved)

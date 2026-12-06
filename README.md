@@ -35,6 +35,7 @@ PvE heist game on Roblox. Players sneak into the Grand Hotel, steal food from 3 
 | L | Open Pip's letters and, at Christmas, the 🎄 Mystery tab (or click the ✉ button under the clock) |
 | Enter | Next line of a dialogue (or click **Next**) |
 | E / R / T | Elevator buttons: each destination shown gets its own key |
+| ⚙ button | Settings, right of the clock: play in English or Русский (Russian). The game starts in Russian when your Roblox language is Russian, and remembers your choice |
 
 ## Hotel Floors
 
@@ -104,6 +105,7 @@ src/
 │   └── modules/
 │       ├── Config.lua              all constants & food type definitions
 │       ├── GameSystems.lua         leaderboard, money, DataStore persistence
+│       ├── LanguageSystem.lua      the ⚙ language buttons (SetLanguage): validates, debounces, hands to GameSystems
 │       ├── RestaurantBuilder.lua   hotel construction (floors, lifts, doors, exterior staircase)
 │       ├── FoodSystem.lua          food spawning & E-key pickup
 │       ├── EnemyAI.lua             creature kinds: sight, search, telegraphed attacks, fliers, ghost theft, rewards
@@ -138,11 +140,18 @@ src/
 │   ├── DayNightUI.client.lua       day/night indicator
 │   ├── ChristmasClient.client.lua  twinkling lights + falling snow (local only)
 │   ├── QuestUI.client.lua          quest tracker, Keeper dialogue, quest-complete banner
-│   └── LetterUI.client.lua         Pip's letter popup, letters list (L key)
+│   ├── LetterUI.client.lua         Pip's letter popup, letters list (L key)
+│   ├── Localizer.client.lua        shows prompts, signs, tool names and NPC tags in the player's language
+│   └── SettingsUI.client.lua       ⚙ Settings button: English / Русский
 └── shared/
     ├── RemoteEvents.lua            centralised RemoteEvent definitions
     ├── BuildUtil.lua               part / label / block-art helpers (server + client)
-    └── StoryContent.lua            all story text and block-art pictures — edit to change the story
+    ├── Locale.lua                  translation helper: language choice, templates, plurals, story overlay
+    ├── LocaleStamp.lua             stamps prompts, signs, tools and NPC tags with keys each client renders
+    ├── StringsEn.lua               every UI string in English
+    ├── StringsRu.lua               the same strings in Russian (same keys, same order)
+    ├── StoryContent.lua            all story text and block-art pictures — edit to change the story
+    └── StoryContentRu.lua          the story's Russian text (same ids, text fields only)
 
 src/assets/CreatureSkins/   → ServerStorage.CreatureSkins: one <kind>.rbxmx skin model per creature kind
 src/materials/              → MaterialService: MaterialVariant textures that fill Config.SURFACES slots
@@ -180,7 +189,14 @@ Required GitHub secrets for the publish pipeline:
 },
 ```
 
-No other code changes required.
+3. Give it a name in both languages, at the same place in [src/shared/StringsEn.lua](src/shared/StringsEn.lua) and [src/shared/StringsRu.lua](src/shared/StringsRu.lua):
+
+```lua
+["food.Taco"] = "Taco", -- StringsEn.lua
+["food.Taco"] = "Тако", -- StringsRu.lua
+```
+
+Those two entries are all a new food needs (a spec fails if step 3 is missing).
 
 ## Creature Skins & Textures
 
@@ -212,7 +228,15 @@ All story text lives in [src/shared/StoryContent.lua](src/shared/StoryContent.lu
 - The Castle Keeper's hint for a step is the dialogue `hint_<step id>`. Steps without one get `keeper_idle`.
 - Every letter has an `anchor`: the spot it lies at. `Main.server.lua` passes each built spot to `QuestSystem.registerLetters`.
 - A letter with `requiresFlag` can't be read until the player has that story flag (the treasure room letter waits for the Shadow Knight); its `sealedText` is the toast shown until then.
-- `StoryContent.CHILD_NAME` is the name the letters and the Christmas card are addressed to. The published place is public, so anyone who plays can read it.
+- `StoryContent.CHILD_NAME` is the name the letters and the Christmas card are addressed to. The published place is public, so anyone who plays can read it. Its Russian forms (one per grammatical case) are in `StoryContentRu`, keyed by the name: renaming the child needs a row there too (a spec checks).
+- The Russian story is [src/shared/StoryContentRu.lua](src/shared/StoryContentRu.lua): the same ids with Russian text. A changed or new English line needs its Russian line too; `StoryContent_spec` fails on a text field with no translation.
+
+## Languages
+
+The game is in English and Russian. Players switch with the ⚙ button right of the clock; a player whose Roblox language is Russian starts in Russian.
+
+- UI text lives in one file per language, [src/shared/StringsEn.lua](src/shared/StringsEn.lua) and [src/shared/StringsRu.lua](src/shared/StringsRu.lua), with the same keys in the same order (a spec checks). Server code sends keys (`ToolUtil.notify(RemoteEvents, player, "notify.sold", { n = 3, money = 40 })`), and prompts and signs are stamped with keys that each client shows in its own language.
+- In Creator Hub → Localization, keep **Automatic Translation** off for this experience, so Roblox doesn't machine-translate on top of the hand-written Russian.
 
 ## Seasonal Theme
 

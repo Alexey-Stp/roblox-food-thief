@@ -48,13 +48,6 @@ function MysteryRules.sleepsUntil(now, unlockAt, utcOffsetHours)
 	return math.floor((unlockAt + offset) / DAY) - math.floor((now + offset) / DAY)
 end
 
-function MysteryRules.sleepsText(n)
-	if n == 1 then
-		return "1 sleep"
-	end
-	return n .. " sleeps"
-end
-
 -- found = { [clueId] = true }
 function MysteryRules.foundCount(clues, found)
 	local n = 0

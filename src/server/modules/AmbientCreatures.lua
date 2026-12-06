@@ -5,6 +5,7 @@
 -- Birds are purely visual and run client-side (AmbientBirds.client.lua).
 
 local ToolUtil = require(script.Parent.ToolUtil)
+local LocaleStamp = require(game:GetService("ReplicatedStorage"):WaitForChild("Shared"):WaitForChild("LocaleStamp"))
 
 local AmbientCreatures = {}
 
@@ -100,6 +101,7 @@ local function buildDog(pos, parent)
 	humanoid.WalkSpeed = 4
 	humanoid.MaxHealth = 50
 	humanoid.Health = 50
+	LocaleStamp.stampName(humanoid, "Dog")
 	humanoid.Parent = model
 
 	return model, body, humanoid
@@ -183,6 +185,7 @@ local function buildCat(pos, parent)
 	humanoid.WalkSpeed = 3
 	humanoid.MaxHealth = 30
 	humanoid.Health = 30
+	LocaleStamp.stampName(humanoid, "Cat")
 	humanoid.Parent = model
 
 	return model, body, humanoid

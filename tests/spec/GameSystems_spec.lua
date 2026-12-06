@@ -822,4 +822,113 @@ describe("GameSystems", function()
         end)
     end)
 
+    -- -----------------------------------------------------------------------
+    -- Language: a guess from the Roblox locale, overridden by a saved choice
+    -- -----------------------------------------------------------------------
+    describe("language", function()
+        local Players = game:GetService("Players")
+
+        local function store()
+            return game:GetService("DataStoreService")._stores["PlayerData_v3"]
+        end
+
+        local function makeLivePlayer(userId, localeId)
+            local player = Instance.new("Player")
+            player.Name = "Lang" .. userId
+            player.UserId = userId
+            player.LocaleId = localeId or "en-us"
+            player.Backpack = Instance.new("Backpack")
+            player.CharacterAdded = {
+                Connect = function() return { Disconnect = function() end } end,
+                Wait = function() end,
+            }
+            player.Parent = game:GetService("Players")
+            return player
+        end
+
+        it("publishes a guess from the Roblox locale and saves nothing for it", function()
+            local GS = loadGameSystems()
+            store()._data["2001"] = {}
+            local player = makeLivePlayer(2001, "ru-ru")
+            game:GetService("Players")._onPlayerAdded(player)
+
+            assert.equals("ru", player:GetAttribute("Language"))
+            game:GetService("Players")._onPlayerRemoving(player)
+            assert.is_nil(store()._data["2001"].language)
+        end)
+
+        it("starts in English for other locales", function()
+            loadGameSystems()
+            store()._data["2002"] = {}
+            local player = makeLivePlayer(2002, "de-de")
+            game:GetService("Players")._onPlayerAdded(player)
+            assert.equals("en", player:GetAttribute("Language"))
+        end)
+
+        it("restores a saved choice over the locale guess, and keeps saving it", function()
+            loadGameSystems()
+            store()._data["2003"] = { language = "en" }
+            local player = makeLivePlayer(2003, "ru-ru")
+            game:GetService("Players")._onPlayerAdded(player)
+
+            assert.equals("en", player:GetAttribute("Language"))
+            game:GetService("Players")._onPlayerRemoving(player)
+            assert.equals("en", store()._data["2003"].language)
+        end)
+
+        it("saves an explicit choice", function()
+            local GS = loadGameSystems()
+            store()._data["2004"] = {}
+            local player = makeLivePlayer(2004)
+            game:GetService("Players")._onPlayerAdded(player)
+
+            assert.is_true(GS.setLanguage(player, "ru"))
+            assert.equals("ru", player:GetAttribute("Language"))
+            game:GetService("Players")._onPlayerRemoving(player)
+            assert.equals("ru", store()._data["2004"].language)
+        end)
+
+        it("keeps a choice made during the load window", function()
+            local GS = loadGameSystems()
+            store()._data["2005"] = { language = "en" }
+            local player = makeLivePlayer(2005)
+            local realGet = store().GetAsync
+            store().GetAsync = function(self, key)
+                assert.is_true(GS.setLanguage(player, "ru")) -- chosen while loading
+                return realGet(self, key)
+            end
+            game:GetService("Players")._onPlayerAdded(player)
+
+            assert.equals("ru", player:GetAttribute("Language"))
+            game:GetService("Players")._onPlayerRemoving(player)
+            assert.equals("ru", store()._data["2005"].language)
+        end)
+
+        it("ignores a malformed saved language", function()
+            loadGameSystems()
+            store()._data["2006"] = { language = "xx" }
+            store()._data["2007"] = { language = 5 }
+            local a = makeLivePlayer(2006, "ru-ru")
+            local b = makeLivePlayer(2007)
+            game:GetService("Players")._onPlayerAdded(a)
+            game:GetService("Players")._onPlayerAdded(b)
+
+            assert.equals("ru", a:GetAttribute("Language"))
+            assert.equals("en", b:GetAttribute("Language"))
+            game:GetService("Players")._onPlayerRemoving(a)
+            assert.is_nil(store()._data["2006"].language)
+        end)
+
+        it("refuses unsupported languages", function()
+            local GS = loadGameSystems()
+            store()._data["2008"] = {}
+            local player = makeLivePlayer(2008)
+            game:GetService("Players")._onPlayerAdded(player)
+
+            assert.is_false(GS.setLanguage(player, "fr"))
+            assert.is_false(GS.setLanguage(player, nil))
+            assert.equals("en", player:GetAttribute("Language"))
+        end)
+    end)
+
 end)

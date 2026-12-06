@@ -11,6 +11,8 @@
 --     L and the button reopen whichever tab was shown last
 -- Found letters arrive in QuestUpdate (letters.ids), the mystery in
 -- MysteryUpdate; both through EventState, as other scripts need them too.
+-- Text is stamped with Strings keys and story paths (LocaleStamp.show), so the
+-- Localizer keeps it in the player's language, even while it is open.
 
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
@@ -22,6 +24,8 @@ local localPlayer = Players.LocalPlayer
 
 local Shared = ReplicatedStorage:WaitForChild("Shared")
 local StoryContent = require(Shared:WaitForChild("StoryContent"))
+local Locale = require(Shared:WaitForChild("Locale"))
+local LocaleStamp = require(Shared:WaitForChild("LocaleStamp"))
 local eventsFolder = Shared:WaitForChild("Events")
 local EventState = require(script.Parent:WaitForChild("EventState")) -- owns QuestUpdate and MysteryUpdate
 local ShowLetter = eventsFolder:WaitForChild("ShowLetter")
@@ -35,7 +39,7 @@ local BERRY = Color3.fromRGB(190, 40, 80)
 local WHITE = Color3.fromRGB(255, 255, 255)
 local TAB_ON = BERRY
 local TAB_OFF = Color3.fromRGB(205, 175, 135)
-local LETTER_SIGN = "🐉 " .. StoryContent.LETTER_SIGNATURE
+local TOTAL_LETTERS = #StoryContent.LETTERS
 
 local letterNumber = {} -- [letterId] = n
 for n, letter in ipairs(StoryContent.LETTERS) do
@@ -62,14 +66,15 @@ local function stroke(parent, color, thickness)
 	s.Parent = parent
 end
 
+-- text: a Strings key spec { key, params } or plain text (LocaleStamp.show)
 local function button(parent, text, color)
 	local b = Instance.new("TextButton")
 	b.BackgroundColor3 = color
 	b.Font = Enum.Font.GothamBold
 	b.TextSize = 18
 	b.TextColor3 = WHITE
-	b.Text = text
 	b.Parent = parent
+	LocaleStamp.show(b, text)
 	round(b, 8)
 	return b
 end
@@ -99,7 +104,7 @@ lettersButton.TextSize = 15
 lettersButton.Visible = false
 
 local function refreshButton()
-	lettersButton.Text = ("✉ Pip's letters  %d/%d"):format(foundCount, #StoryContent.LETTERS)
+	LocaleStamp.show(lettersButton, { key = "letters.button", params = { found = foundCount, total = TOTAL_LETTERS } })
 end
 
 -- -------------------------------------------------------------------------
@@ -180,7 +185,7 @@ letterSignature.TextColor3 = BERRY
 letterSignature.TextXAlignment = Enum.TextXAlignment.Right
 letterSignature.Parent = letterFrame
 
-local closeLetter = button(letterFrame, "Close", Color3.fromRGB(150, 105, 60))
+local closeLetter = button(letterFrame, { key = "ui.close" }, Color3.fromRGB(150, 105, 60))
 closeLetter.AnchorPoint = Vector2.new(0.5, 1)
 closeLetter.Position = UDim2.new(0.5, 0, 1, -10)
 closeLetter.Size = UDim2.new(0, 140, 0, 34)
@@ -229,7 +234,7 @@ listTitle.Parent = listFrame
 -- The rows scroll, so the tabs, hint and Close button fit on short screens
 local ROW_HEIGHT = 32
 local ROW_GAP = 6
-local ROWS_HEIGHT = #StoryContent.LETTERS * (ROW_HEIGHT + ROW_GAP) - ROW_GAP
+local ROWS_HEIGHT = TOTAL_LETTERS * (ROW_HEIGHT + ROW_GAP) - ROW_GAP
 local FIXED_HEIGHT = 250 -- tabs, title, hint, Close, padding and the top bar inset
 
 local rowList = Instance.new("ScrollingFrame")
@@ -287,24 +292,27 @@ listHint.Font = Enum.Font.Gotham
 listHint.TextSize = 14
 listHint.TextWrapped = true
 listHint.TextColor3 = Color3.fromRGB(120, 90, 60)
-listHint.Text = "Pip hid glowing letters all around the world. Each one has a riddle that leads to the next!"
 listHint.Parent = listFrame
+LocaleStamp.show(listHint, { key = "letters.hint" })
 
-local closeList = button(listFrame, "Close", Color3.fromRGB(150, 105, 60))
+local closeList = button(listFrame, { key = "ui.close" }, Color3.fromRGB(150, 105, 60))
 closeList.LayoutOrder = 101
 closeList.Size = UDim2.new(0, 140, 0, 34)
 
 local function refreshList()
-	listTitle.Text = ("✉ Pip's Letters  %d/%d"):format(foundCount, #StoryContent.LETTERS)
+	LocaleStamp.show(listTitle, { key = "letters.list_title", params = { found = foundCount, total = TOTAL_LETTERS } })
 	for n, letter in ipairs(StoryContent.LETTERS) do
 		local row = rows[n]
 		if found[letter.id] then
-			row.Text = ("✉  #%d   %s"):format(n, letter.title)
+			LocaleStamp.show(row, {
+				key = "letters.row_found",
+				params = { n = n, title = Locale.ref("story.LETTERS." .. letter.id .. ".title") },
+			})
 			row.BackgroundColor3 = Color3.fromRGB(255, 235, 190)
 			row.TextColor3 = INK
 			row.AutoButtonColor = true
 		else
-			row.Text = ("🔒  #%d   ? ? ?"):format(n)
+			LocaleStamp.show(row, { key = "letters.row_locked", params = { n = n } })
 			row.BackgroundColor3 = Color3.fromRGB(215, 205, 185)
 			row.TextColor3 = Color3.fromRGB(150, 140, 125)
 			row.AutoButtonColor = false
@@ -332,14 +340,15 @@ local function hideWindows()
 	mysteryPage.frame.Visible = false
 end
 
+-- Each part is a key spec { key, params } or plain text (LocaleStamp.show).
 -- signature is optional: only Pip's letters are signed under the text
 local function openParchment(header, title, body, signature)
 	returnTo = openTab()
 	hideWindows()
-	letterHeader.Text = header
-	letterTitle.Text = title
-	letterBody.Text = body
-	letterSignature.Text = signature or ""
+	LocaleStamp.show(letterHeader, header)
+	LocaleStamp.show(letterTitle, title)
+	LocaleStamp.show(letterBody, body)
+	LocaleStamp.show(letterSignature, signature or "")
 	letterScroll.CanvasPosition = Vector2.new(0, 0)
 	letterFrame.Visible = true
 	popIn(letterScale)
@@ -351,7 +360,13 @@ openLetter = function(letterId)
 	if not letter then
 		return
 	end
-	openParchment(("✉ Letter %d of %d"):format(n, #StoryContent.LETTERS), letter.title, letter.body, LETTER_SIGN)
+	local path = "story.LETTERS." .. letter.id
+	openParchment(
+		{ key = "letters.header", params = { n = n, total = TOTAL_LETTERS } },
+		{ key = path .. ".title" },
+		{ key = path .. ".body" },
+		{ key = "letters.signature" }
+	)
 end
 
 mysteryPage = MysteryPage.mount(screenGui, {
@@ -382,10 +397,10 @@ local function tabStrip(parent, current)
 	strip.BackgroundTransparency = 1
 	strip.Visible = false
 	strip.Parent = parent
-	local lettersTab = button(strip, "✉ Letters", current == "letters" and TAB_ON or TAB_OFF)
+	local lettersTab = button(strip, { key = "ui.tab_letters" }, current == "letters" and TAB_ON or TAB_OFF)
 	lettersTab.Size = UDim2.new(0.5, -3, 1, 0)
 	lettersTab.TextSize = 15
-	local mysteryTab = button(strip, "🎄 Mystery", current == "mystery" and TAB_ON or TAB_OFF)
+	local mysteryTab = button(strip, { key = "ui.tab_mystery" }, current == "mystery" and TAB_ON or TAB_OFF)
 	mysteryTab.Position = UDim2.new(0.5, 3, 0, 0)
 	mysteryTab.Size = UDim2.new(0.5, -3, 1, 0)
 	mysteryTab.TextSize = 15
@@ -480,8 +495,12 @@ local function markLetterPart(part)
 			end)
 		end
 	elseif prompt:IsA("ProximityPrompt") then
-		prompt.ActionText = "Read again"
-		prompt.ObjectText = ("Letter #%d (read ✓)"):format(part:GetAttribute("LetterNumber") or 0)
+		-- Local keys: the Localizer shows them, and other players still see a new letter
+		LocaleStamp.stampKeys(
+			prompt,
+			{ ActionKey = "prompt.read_again", ObjectKey = "prompt.letter_read" },
+			{ n = part:GetAttribute("LetterNumber") or 0 }
+		)
 	end
 	local glow = part:FindFirstChildOfClass("PointLight")
 	if glow then

@@ -120,6 +120,21 @@ describe("HunterAI", function()
 		end)
 	end)
 
+	it("names every guard in Strings; English shows the model's own name", function()
+		local Locale = require("src.shared.Locale")
+		local HunterAI = loadHunterAI()
+		assert.is_true(#HunterAI.GUARD_NAMES > 0)
+		for _, name in ipairs(HunterAI.GUARD_NAMES) do
+			assert.is_true(Locale.has(Locale.npcKey(name)), name)
+		end
+		HunterAI.spawnAll()
+		for _, guard in ipairs(guardsInWorkspace()) do
+			local humanoid = guard:FindFirstChildOfClass("Humanoid")
+			assert.equals("", humanoid.DisplayName, guard.Name)
+			assert.is_string(humanoid:GetAttribute("NameKey"), guard.Name)
+		end
+	end)
+
 	it("spawns GUARD_COUNT guards", function()
 		local HunterAI, Config = loadHunterAI()
 		HunterAI.spawnAll()
