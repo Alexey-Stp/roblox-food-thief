@@ -86,7 +86,7 @@ describe("FlyingCarpet", function()
 			hrp.Position = Vector3.new(0, 300, 0)
 			FlyingCarpet.validatePlayer(player, 11)
 
-			assert.not_nil(hrp.CFrame, "snapped back down")
+			assert.not_nil(rawget(hrp, "CFrame"), "snapped back down")
 		end)
 
 		it("leaves a carpet holder riding a lift alone", function()
@@ -97,7 +97,7 @@ describe("FlyingCarpet", function()
 			hrp.Position = Vector3.new(0, 302, 330)
 			FlyingCarpet.validatePlayer(player, 11)
 
-			assert.is_nil(hrp.CFrame)
+			assert.is_nil(rawget(hrp, "CFrame"), "never moved")
 		end)
 
 		it("starts a new baseline when the lift trip ends at the top", function()
@@ -112,7 +112,7 @@ describe("FlyingCarpet", function()
 			FlyingCarpet.validatePlayer(player, 12)
 			FlyingCarpet.validatePlayer(player, 13)
 
-			assert.is_nil(hrp.CFrame, "the ride up is not a climb")
+			assert.is_nil(rawget(hrp, "CFrame"), "the ride up is not a climb")
 		end)
 	end)
 end)

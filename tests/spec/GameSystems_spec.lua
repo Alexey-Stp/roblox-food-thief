@@ -444,7 +444,7 @@ describe("GameSystems", function()
             assert.equals(1234, storeData()["555"].score)
         end)
 
-        it("loads stats and resets out-of-range WalkSpeed / JumpPower saves to defaults", function()
+        it("loads stats and clamps out-of-range WalkSpeed / JumpPower saves to the cap", function()
             local Config = loadConfig()
             local GS = loadGameSystems(Config)
             local Players = game:GetService("Players")
@@ -462,10 +462,58 @@ describe("GameSystems", function()
             local ls = player:FindFirstChild("leaderstats")
             assert.equals(300, ls:FindFirstChild("Money").Value)
             local walk, jump = GS.getSettings(player)
-            assert.equals(Config.DEFAULT_WALK_SPEED, walk)
-            assert.equals(Config.DEFAULT_JUMP_POWER, jump)
+            assert.equals(Config.MAX_WALK_SPEED, walk)
+            assert.equals(Config.MAX_JUMP_POWER, jump)
             assert.equals(4, GS.getFridgeLevel(player))
             assert.equals(4, player:GetAttribute("FridgeLevel"))
+        end)
+
+        it("keeps a player who bought up to the old 500 cap at the new cap", function()
+            local Config = loadConfig()
+            local GS = loadGameSystems(Config)
+            local Players = game:GetService("Players")
+            storeData()["778"] = { walkSpeed = 500, jumpPower = 500 }
+
+            local player = makeLivePlayer(778)
+            Players._onPlayerAdded(player)
+
+            local walk, jump = GS.getSettings(player)
+            assert.equals(32, walk)
+            assert.equals(80, jump)
+        end)
+
+        it("loads broken WalkSpeed / JumpPower saves as the defaults", function()
+            local Config = loadConfig()
+            local GS = loadGameSystems(Config)
+            local Players = game:GetService("Players")
+            storeData()["779"] = { walkSpeed = 0 / 0, jumpPower = "fast" }
+
+            local player = makeLivePlayer(779)
+            Players._onPlayerAdded(player)
+
+            local walk, jump = GS.getSettings(player)
+            assert.equals(Config.DEFAULT_WALK_SPEED, walk)
+            assert.equals(Config.DEFAULT_JUMP_POWER, jump)
+        end)
+
+        it("applies settings in JumpPower mode, so jump upgrades take effect", function()
+            local Config = loadConfig()
+            local GS = loadGameSystems(Config)
+            local Players = game:GetService("Players")
+            storeData()["780"] = { walkSpeed = 20, jumpPower = 60 }
+
+            local player = makeLivePlayer(780)
+            Players._onPlayerAdded(player)
+            local character = Instance.new("Model")
+            local humanoid = Instance.new("Humanoid")
+            humanoid.UseJumpPower = false
+            humanoid.Parent = character
+            player.Character = character
+            GS.applySettings(player)
+
+            assert.is_true(humanoid.UseJumpPower)
+            assert.equals(20, humanoid.WalkSpeed)
+            assert.equals(60, humanoid.JumpPower)
         end)
 
         it("keeps legitimately purchased movement upgrades", function()

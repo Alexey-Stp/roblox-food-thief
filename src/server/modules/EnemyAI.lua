@@ -6,6 +6,7 @@ local Players = game:GetService("Players")
 
 local ToolUtil = require(script.Parent.ToolUtil)
 local NpcUtil = require(script.Parent.NpcUtil)
+local SkinUtil = require(script.Parent.SkinUtil)
 
 local EnemyAI = {}
 
@@ -718,6 +719,9 @@ function EnemyAI.spawn(creatureName, startPosition, Config, levelOrKind, opts)
 
 	local build = BUILDERS[kindName] or buildWolf
 	local model, torso, _, humanoid, eyeLight = build(creatureName, startPosition)
+	-- A skin model from ServerStorage.CreatureSkins, if one is stored for this
+	-- kind; the blocks stay underneath as hitboxes
+	SkinUtil.apply(Config, model, torso, kindName)
 
 	-- Health bar over the Head part, for every player within 60 studs
 	humanoid.MaxHealth = kind.hp

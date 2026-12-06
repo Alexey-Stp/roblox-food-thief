@@ -25,6 +25,40 @@ Config.WALL_THICKNESS = 5
 Config.TABLES_PER_FLOOR = { 8, 6, 4 }
 
 -- -------------------------------------------------------------------------
+-- Surfaces: the look of the big world, hotel and castle surfaces, applied by
+-- BuildUtil.applySurface. Each slot has a built-in material and colour, and
+-- the name of a texture slot (a MaterialVariant). To give a surface a custom
+-- texture, add a MaterialVariant with that Name and the same BaseMaterial to
+-- src/materials (MaterialService); until then the built-in material shows.
+-- -------------------------------------------------------------------------
+Config.SURFACES = {
+	-- World (RestaurantBuilder; ChristmasDecor swaps ground and hills to snow)
+	ground = { material = Enum.Material.LeafyGrass, color = Color3.fromRGB(88, 140, 64), variant = "Ground" },
+	path = { material = Enum.Material.Cobblestone, color = Color3.fromRGB(170, 165, 155), variant = "Path" },
+	snow = { material = Enum.Material.Snow, color = Color3.fromRGB(240, 245, 252), variant = "Snow" },
+	-- Grand Hotel: warm brick outside walls, a floor per level that suits its creatures
+	hotelWall = { material = Enum.Material.Brick, color = Color3.fromRGB(196, 150, 112), variant = "HotelWall" },
+	hotelFloor1 = { material = Enum.Material.Marble, color = Color3.fromRGB(225, 220, 205), variant = "HotelFloor1" }, -- lobby, wolves
+	hotelFloor2 = { material = Enum.Material.WoodPlanks, color = Color3.fromRGB(150, 100, 60), variant = "HotelFloor2" }, -- bears
+	hotelFloor3 = { material = Enum.Material.Slate, color = Color3.fromRGB(70, 60, 85), variant = "HotelFloor3" }, -- occultists
+	hotelShaft = { material = Enum.Material.Concrete, color = Color3.fromRGB(99, 95, 98), variant = "HotelShaft" },
+	-- Sky Castle (SkyCastle)
+	castleWall = { material = Enum.Material.Cobblestone, color = Color3.fromRGB(180, 175, 190), variant = "CastleWall" },
+	castleFloor2 = {
+		material = Enum.Material.WoodPlanks,
+		color = Color3.fromRGB(125, 85, 50),
+		variant = "CastleFloor2",
+	},
+	castleFloor3 = { material = Enum.Material.Marble, color = Color3.fromRGB(110, 105, 120), variant = "CastleFloor3" },
+	castlePlatform = {
+		material = Enum.Material.Pebble,
+		color = Color3.fromRGB(180, 175, 190),
+		variant = "CastlePlatform",
+	},
+	castleRoof = { material = Enum.Material.Slate, color = Color3.fromRGB(110, 105, 120), variant = "CastleRoof" },
+}
+
+-- -------------------------------------------------------------------------
 -- Enemy behaviour — per level [1]=wolves [2]=bears [3]=occultists
 -- -------------------------------------------------------------------------
 Config.LEVEL_SPEEDS = {
@@ -70,15 +104,18 @@ Config.FRIDGE_BONUS_PER_LEVEL = 0.3 -- finalPrice = floor(basePrice * (1 + bonus
 -- -------------------------------------------------------------------------
 Config.SHOP_SPEED_COST = 100 -- money to buy one speed boost
 Config.SHOP_JUMP_COST = 150 -- money to buy one jump boost
-Config.SPEED_BOOST = 8 -- WalkSpeed added per purchase
-Config.JUMP_BOOST = 15 -- JumpPower added per purchase
+Config.SPEED_BOOST = 2 -- WalkSpeed added per purchase (8 purchases to the cap)
+Config.JUMP_BOOST = 5 -- JumpPower added per purchase (6 purchases to the cap)
 
 -- Default starting movement values (applied on every spawn)
 Config.DEFAULT_WALK_SPEED = 16
 Config.DEFAULT_JUMP_POWER = 50
--- Upper limits reachable through shop purchases
-Config.MAX_WALK_SPEED = 500 -- hard cap on WalkSpeed
-Config.MAX_JUMP_POWER = 500 -- hard cap on JumpPower
+-- Upper limits reachable through shop purchases. Twice the default speed
+-- outruns wolves (16) and bears (24) but not occultists (36). A jump at the
+-- cap reaches about 16 studs (JumpPower^2 / 392.4), below FLOOR_HEIGHT, so
+-- floors still need the stairs or lifts.
+Config.MAX_WALK_SPEED = 32 -- hard cap on WalkSpeed
+Config.MAX_JUMP_POWER = 80 -- hard cap on JumpPower
 
 -- -------------------------------------------------------------------------
 -- Prize box
@@ -354,6 +391,21 @@ Config.CREATURE_KINDS = {
 		agent = { radius = 1, height = 2 },
 		flies = true,
 	},
+}
+
+-- Creature skins (SkinUtil). A model named after the kind, saved as
+-- src/assets/CreatureSkins/<kind>.rbxmx, replaces that kind's block look; the
+-- blocks stay underneath as hitboxes. Without the file the blocks show.
+--   scale  multiplies the automatic fit (the skin is sized to the blocks' height)
+--   yaw    degrees to turn the skin if it faces the wrong way (creatures face -Z)
+--   lift   studs to raise the skin (negative sinks it into the floor)
+Config.CREATURE_SKINS = {
+	wolf = { scale = 1, yaw = 0, lift = 0 },
+	bear = { scale = 1, yaw = 0, lift = 0 },
+	occultist = { scale = 1, yaw = 0, lift = 0 },
+	knight = { scale = 1, yaw = 0, lift = 0 },
+	ghost = { scale = 1, yaw = 0, lift = 0 },
+	bat = { scale = 1, yaw = 0, lift = 0 },
 }
 
 -- -------------------------------------------------------------------------

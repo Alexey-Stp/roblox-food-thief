@@ -609,19 +609,18 @@ local function decorateHotel(parent)
 	buildSnowman(parent, Vector3.new(c.X + 18, 0, pathStart - 6), Vector3.new(0, 0, -1))
 end
 
--- Snow on the ground and on the hills around the hotel
+-- Snow on the ground and on the hills around the hotel. The snow surface
+-- also swaps the grass texture slot for the snow one.
 local function addSnow()
 	local ground = workspace:FindFirstChild("Ground")
 	if ground then
-		ground.Material = Enum.Material.Snow
-		ground.Color = SNOW_WHITE
+		BuildUtil.applySurface(ground, Config.SURFACES.snow)
 	end
 	local hotel = workspace:FindFirstChild("GrandHotel")
 	if hotel then
 		for _, d in ipairs(hotel:GetDescendants()) do
 			if d.Name == "Hill" then
-				d.Material = Enum.Material.Snow
-				d.Color = Color3.fromRGB(228, 236, 245)
+				BuildUtil.applySurface(d, Config.SURFACES.snow)
 			end
 		end
 	end

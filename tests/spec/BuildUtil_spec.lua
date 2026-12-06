@@ -37,6 +37,43 @@ describe("BuildUtil", function()
 		end)
 	end)
 
+	describe("applySurface", function()
+		it("sets the slot's material, colour and texture variant", function()
+			local BuildUtil = loadBuildUtil()
+			local part = Instance.new("Part")
+			local colour = Color3.fromRGB(1, 2, 3)
+			local result = BuildUtil.applySurface(
+				part,
+				{ material = Enum.Material.Brick, color = colour, variant = "HotelWall" }
+			)
+			assert.equals(part, result)
+			assert.equals(Enum.Material.Brick, part.Material)
+			assert.equals(colour, part.Color)
+			assert.equals("HotelWall", part.MaterialVariant)
+		end)
+
+		it("clears an old variant when the slot has none", function()
+			local BuildUtil = loadBuildUtil()
+			local part = Instance.new("Part")
+			part.MaterialVariant = "Ground"
+			BuildUtil.applySurface(part, { material = Enum.Material.Snow, color = Color3.new(1, 1, 1) })
+			assert.equals("", part.MaterialVariant)
+		end)
+
+		it("makePart takes a surface in place of Material and Color", function()
+			local BuildUtil = loadBuildUtil()
+			local colour = Color3.fromRGB(9, 9, 9)
+			local part = BuildUtil.makePart({
+				Name = "Wall",
+				surface = { material = Enum.Material.Cobblestone, color = colour, variant = "CastleWall" },
+			})
+			assert.equals(Enum.Material.Cobblestone, part.Material)
+			assert.equals(colour, part.Color)
+			assert.equals("CastleWall", part.MaterialVariant)
+			assert.is_nil(rawget(part, "surface"))
+		end)
+	end)
+
 	describe("makePrompt", function()
 		it("makes an E prompt that works without line of sight, then applies the props", function()
 			local BuildUtil = loadBuildUtil()

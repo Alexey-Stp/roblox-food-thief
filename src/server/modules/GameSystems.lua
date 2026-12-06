@@ -249,14 +249,18 @@ local function applySettings(player)
 		return
 	end
 	humanoid.WalkSpeed = settings.walkSpeed
+	-- JumpPower only counts in JumpPower mode; a place whose StarterPlayer uses
+	-- JumpHeight would ignore the upgrades (and a stun's JumpPower = 0)
+	humanoid.UseJumpPower = true
 	humanoid.JumpPower = settings.jumpPower
 end
 
--- Saved WalkSpeed / JumpPower. Values above the shop cap can't come from a
--- purchase (e.g. leftovers of an older, higher cap), so they reset to the
--- default instead of granting free max upgrades.
+-- Saved WalkSpeed / JumpPower. Values above the shop cap were bought under
+-- an older, higher cap (500 until December 2026), so they clamp to the
+-- current cap: those players keep the best upgrade there is. Anything that
+-- isn't a number (or is NaN) loads as the default.
 local function loadMovementValue(saved, default, max)
-	if type(saved) ~= "number" or saved > max then
+	if type(saved) ~= "number" or saved ~= saved then
 		return default
 	end
 	return clamp(saved, default, max)

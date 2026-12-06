@@ -93,11 +93,23 @@ end
 CFrame = {}
 CFrame.__index = CFrame
 
-local function makeCFrame()
-    return setmetatable({}, CFrame)
+-- A mock CFrame keeps its Position and its axes (identity unless a spec sets
+-- RightVector / UpVector / LookVector); rotation maths is not modelled.
+local function makeCFrame(position)
+    return setmetatable({
+        Position = position or Vector3.new(0, 0, 0),
+        RightVector = Vector3.new(1, 0, 0),
+        UpVector = Vector3.new(0, 1, 0),
+        LookVector = Vector3.new(0, 0, -1),
+    }, CFrame)
 end
 
-function CFrame.new(...)
+function CFrame.new(x, y, z)
+    if type(x) == "table" then
+        return makeCFrame(x)
+    elseif type(x) == "number" then
+        return makeCFrame(Vector3.new(x, y, z))
+    end
     return makeCFrame()
 end
 
@@ -105,12 +117,22 @@ function CFrame.Angles(...)
     return makeCFrame()
 end
 
-function CFrame.lookAt(...)
+function CFrame.lookAt(at)
+    return makeCFrame(type(at) == "table" and at or nil)
+end
+
+function CFrame:Inverse()
     return makeCFrame()
 end
 
+-- Composition is not modelled: the result keeps the left operand's Position
 CFrame.__mul = function(a, _b)
     return a
+end
+
+-- CFrame + Vector3 moves it
+CFrame.__add = function(cf, v)
+    return makeCFrame(cf.Position + v)
 end
 
 -- ---------------------------------------------------------------------------
@@ -158,6 +180,72 @@ _G.makeSignal = makeSignal
 -- ---------------------------------------------------------------------------
 -- Instance factory
 -- ---------------------------------------------------------------------------
+
+-- The abstract classes IsA knows, so code can test for a family of classes
+-- (IsA("BasePart"), IsA("LuaSourceContainer"), …) as it would in Roblox.
+local CLASS_ANCESTORS = {}
+local function addFamily(ancestors, classes)
+    for _, cls in ipairs(classes) do
+        CLASS_ANCESTORS[cls] = CLASS_ANCESTORS[cls] or {}
+        for _, ancestor in ipairs(ancestors) do
+            CLASS_ANCESTORS[cls][ancestor] = true
+        end
+    end
+end
+addFamily({ "BasePart" }, { "Part", "WedgePart", "MeshPart", "UnionOperation", "TrussPart", "Seat" })
+addFamily({ "BaseScript", "LuaSourceContainer" }, { "Script", "LocalScript" })
+addFamily({ "LuaSourceContainer" }, { "ModuleScript" })
+addFamily({ "JointInstance" }, { "Weld", "Motor6D", "ManualWeld", "Snap", "Glue" })
+addFamily({ "Constraint" }, {
+    "AlignPosition", "AlignOrientation", "HingeConstraint", "RopeConstraint",
+    "BallSocketConstraint", "PrismaticConstraint", "SpringConstraint", "RodConstraint",
+})
+addFamily({ "BodyMover" }, { "BodyVelocity", "BodyPosition", "BodyGyro", "BodyForce", "BodyAngularVelocity" })
+
+local function isA(className, cls)
+    if className == cls then
+        return true
+    end
+    local ancestors = CLASS_ANCESTORS[className]
+    return ancestors ~= nil and ancestors[cls] == true
+end
+
+-- Deep copy, like Roblox's Clone: properties, attributes and children (the
+-- copy is unparented). Signals and methods are the copy's own. A property that
+-- points inside the copied tree (PrimaryPart, a weld's Part0) is remapped to
+-- the matching copy.
+local function copyTree(node, map)
+    local copy = Instance.new(rawget(node, "ClassName"))
+    map[node] = copy
+    for key, value in pairs(node) do
+        local isSignal = type(value) == "table" and (value.Connect ~= nil or value._fire ~= nil)
+        if key ~= "_parent" and key ~= "_children" and type(value) ~= "function" and not isSignal then
+            rawset(copy, key, value)
+        end
+    end
+    for key, value in pairs(node:GetAttributes()) do
+        copy:SetAttribute(key, value)
+    end
+    for _, child in ipairs(node._children) do
+        if child.GetAttributes then
+            copyTree(child, map).Parent = copy
+        end
+    end
+    return copy
+end
+
+local function cloneInstance(original)
+    local map = {}
+    local root = copyTree(original, map)
+    for _, copy in pairs(map) do
+        for key, value in pairs(copy) do
+            if key ~= "_parent" and type(value) == "table" and map[value] then
+                rawset(copy, key, map[value])
+            end
+        end
+    end
+    return root
+end
 
 -- Builds a fresh mock Instance table for the given className.
 Instance = {}
@@ -237,7 +325,11 @@ function Instance.new(className)
     end
 
     function inst:IsA(cls)
-        return self.ClassName == cls
+        return isA(self.ClassName, cls)
+    end
+
+    function inst:Clone()
+        return cloneInstance(self)
     end
 
     function inst:FindFirstAncestorOfClass(cls)
@@ -294,6 +386,11 @@ function Instance.new(className)
         end,
         __index = function(t, k)
             if k == "Parent" then return rawget(t, "_parent") end
+            -- A part whose CFrame was never set sits unrotated at its Position.
+            -- Specs that check whether code wrote a CFrame use rawget(part, "CFrame").
+            if k == "CFrame" and rawget(t, "CFrame") == nil then
+                return CFrame.new(rawget(t, "Position"))
+            end
             return rawget(t, k)
         end,
     }
@@ -421,7 +518,7 @@ function Instance.new(className)
             end,
         }
         inst.IsA = function(self, cls)
-            return cls == "BasePart" or cls == self.ClassName
+            return cls == "BasePart" or isA(self.ClassName, cls)
         end
     end
 
@@ -430,9 +527,83 @@ function Instance.new(className)
     inst.AncestryChanged = makeSignal()
     inst.ChildAdded = makeSignal() -- fired when a child is parented here
 
-    -- Model: PrimaryPart property
+    -- Model: PrimaryPart property, plus size, pivot and scale. Bounds are the
+    -- axis-aligned box round the descendant parts (Position ± Size / 2);
+    -- rotation is ignored. An empty model measures (0, 0, 0).
     if className == "Model" then
         rawset(inst, "PrimaryPart", nil)
+
+        local function bounds(model)
+            local lo, hi
+            for _, d in ipairs(model:GetDescendants()) do
+                if d:IsA("BasePart") then
+                    local half = d.Size * 0.5
+                    local a, b = d.Position - half, d.Position + half
+                    if lo then
+                        lo = Vector3.new(math.min(lo.X, a.X), math.min(lo.Y, a.Y), math.min(lo.Z, a.Z))
+                        hi = Vector3.new(math.max(hi.X, b.X), math.max(hi.Y, b.Y), math.max(hi.Z, b.Z))
+                    else
+                        lo, hi = a, b
+                    end
+                end
+            end
+            if not lo then
+                return Vector3.new(0, 0, 0), Vector3.new(0, 0, 0)
+            end
+            return (lo + hi) * 0.5, hi - lo
+        end
+
+        function inst:GetBoundingBox()
+            local centre, size = bounds(self)
+            return CFrame.new(centre), size
+        end
+
+        function inst:GetExtentsSize()
+            local _, size = bounds(self)
+            return size
+        end
+
+        -- The pivot: set by PivotTo, else the PrimaryPart's position, else the
+        -- centre of the bounds
+        function inst:GetPivot()
+            local pivot = rawget(self, "_pivot")
+            if pivot then
+                return pivot
+            end
+            local primary = rawget(self, "PrimaryPart")
+            if primary then
+                return CFrame.new(primary.Position)
+            end
+            return CFrame.new((bounds(self)))
+        end
+
+        -- Moves every part by the pivot's change in position
+        function inst:PivotTo(cf)
+            local delta = cf.Position - self:GetPivot().Position
+            for _, d in ipairs(self:GetDescendants()) do
+                if d:IsA("BasePart") then
+                    d.Position = d.Position + delta
+                end
+            end
+            rawset(self, "_pivot", cf)
+        end
+
+        function inst:GetScale()
+            return rawget(self, "_scale") or 1
+        end
+
+        -- Scales part sizes and their offsets from the pivot, like Roblox
+        function inst:ScaleTo(scale)
+            local ratio = scale / self:GetScale()
+            local pivot = self:GetPivot().Position
+            for _, d in ipairs(self:GetDescendants()) do
+                if d:IsA("BasePart") then
+                    d.Size = d.Size * ratio
+                    d.Position = pivot + (d.Position - pivot) * ratio
+                end
+            end
+            rawset(self, "_scale", scale)
+        end
     end
 
     return inst

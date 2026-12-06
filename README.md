@@ -70,8 +70,8 @@ Use the lift platforms (press **E** on the lift) or the exterior staircase (east
 | Sell food at stall              | +Money (varies by food type)      |
 | Fridge Level N sell bonus       | ×(1 + 0.3×N) on sell price        |
 | Collect air-dropped food        | No score bonus; sells at base price |
-| Buy Speed Boost                 | −100 Money                        |
-| Buy Jump Boost                  | −150 Money                        |
+| Buy Speed Boost                 | −100 Money: +2 WalkSpeed, up to 32 |
+| Buy Jump Boost                  | −150 Money: +5 JumpPower, up to 80 |
 | Open a Christmas present        | $20–60 or a Gingerbread / Candy Cane (one per player every 10 min) |
 | Finish a quest step             | Money + Score (set per step in `Config.QUEST_REWARDS`) |
 | Find one of Pip's letters       | +$15, +25 Score (first time only) |
@@ -79,7 +79,7 @@ Use the lift platforms (press **E** on the lift) or the exterior staircase (east
 | Defeat a wolf / bear / occultist | +$10 / $20 / $35 and +5 / 10 / 15 Score, for everyone who hit it in the last 10 s |
 | Defeat a knight / ghost / bat   | +$40 / $25 / $5 and +20 / 10 / 3 Score, for everyone who hit it in the last 10 s |
 
-You can carry at most 25 food items. The shop won't charge you once you're at the speed / jump cap (`Config.MAX_WALK_SPEED` / `MAX_JUMP_POWER`). Food from the **Food Multiplier** can't be multiplied again.
+You can carry at most 25 food items. The shop won't charge you once you're at the speed / jump cap (`Config.MAX_WALK_SPEED` = 32, twice normal speed / `MAX_JUMP_POWER` = 80, a jump of about 16 studs, so the 25-stud floors still need the stairs). Saves from the old 500 cap load at the new cap. Food from the **Food Multiplier** can't be multiplied again.
 
 ## Development Setup
 
@@ -123,6 +123,7 @@ src/
 │       ├── QuestSystem.lua         Castle Keeper quest chain + Pip's hidden letters
 │       ├── LiftUtil.lua            multi-stop glass elevator builder
 │       ├── NpcUtil.lua             NPC helpers: fair damage, safe spots, line of sight, paths
+│       ├── SkinUtil.lua            dresses creatures in skin models from ServerStorage.CreatureSkins
 │       └── ToolUtil.lua            food-tool factory, IsFood checks, teleports
 ├── client/
 │   ├── Effects.client.lua          hit flash, sparkle FX, bat hit sound
@@ -142,6 +143,9 @@ src/
     ├── RemoteEvents.lua            centralised RemoteEvent definitions
     ├── BuildUtil.lua               part / label / block-art helpers (server + client)
     └── StoryContent.lua            all story text and block-art pictures — edit to change the story
+
+src/assets/CreatureSkins/   → ServerStorage.CreatureSkins: one <kind>.rbxmx skin model per creature kind
+src/materials/              → MaterialService: MaterialVariant textures that fill Config.SURFACES slots
 ```
 
 ## CI/CD
@@ -177,6 +181,26 @@ Required GitHub secrets for the publish pipeline:
 ```
 
 No other code changes required.
+
+## Creature Skins & Textures
+
+Creatures are built from blocks in code. To give a kind a real model, add a **skin**: any model you're allowed to use, such as a free model from the Creator Store or one you made with Studio's AI generator. Don't copy art from other games.
+
+1. In Studio, insert the model into Workspace (Toolbox → Creator Store).
+2. Delete every Script, LocalScript and ModuleScript inside it. A spec fails on any script in a skin file, because free models often hide code.
+3. Rename the model to the creature kind: `wolf`, `bear`, `occultist`, `knight`, `ghost` or `bat`.
+4. Right-click it → **Save to File…** → `src/assets/CreatureSkins/<kind>.rbxmx`, then delete it from Workspace. Rojo syncs the file into `ServerStorage.CreatureSkins`. A model you drop into that folder in Studio is removed by `rojo serve`, so the file is what counts.
+5. Play. Each creature of that kind wears a copy, sized to its block body and standing on its feet. If it faces the wrong way, sits too low or looks too small, tune it in `Config.CREATURE_SKINS` (`yaw` in degrees, `lift` in studs, `scale` as a multiplier).
+
+The hidden blocks stay underneath as the hitboxes, so bat and gun hits, the "!" warning and the health bar work as before. Skins don't animate. Delete the file to get the blocks back.
+
+**Textures.** The big world, hotel and castle surfaces use Roblox's 2022 materials, set in `Config.SURFACES`. Each slot also names a texture slot (`variant`). To give a surface your own texture:
+
+1. In Studio, create a MaterialVariant under MaterialService (Material Generator, or a free texture from the Creator Store).
+2. Set its **Name** to the slot's `variant` (for example `CastleWall`) and its **BaseMaterial** to the slot's `material` (for example Cobblestone).
+3. Right-click it → **Save to File…** → `src/materials/<Name>.rbxmx`.
+
+An empty slot shows the built-in material.
 
 ## Story & Quests
 

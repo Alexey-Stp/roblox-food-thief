@@ -216,6 +216,37 @@ describe("SkyCastle", function()
 			end
 		end)
 
+		it("dresses walls, floors, the platform and the roof in their surfaces", function()
+			local env = build()
+			local S = env.Config.SURFACES
+			local function first(name)
+				for _, d in ipairs(env.model:GetDescendants()) do
+					if d.Name == name then
+						return d
+					end
+				end
+				return nil
+			end
+			local expected = {
+				{ "CastleWall", S.castleWall },
+				{ "CurtainWall", S.castleWall },
+				{ "Merlon", S.castleWall },
+				{ "SkyFloor", S.castlePlatform },
+				{ "KeepFloor_F2", S.castleFloor2 },
+				{ "KeepFloor_F3", S.castleFloor3 },
+				{ "KeepRoof", S.castleRoof },
+				{ "TowerDeck", S.castleRoof },
+			}
+			for _, pair in ipairs(expected) do
+				local part, surface = first(pair[1]), pair[2]
+				assert.not_nil(part, "no " .. pair[1])
+				assert.equals(surface.material, part.Material, pair[1] .. " material")
+				assert.equals(surface.variant, part.MaterialVariant, pair[1] .. " texture slot")
+			end
+			-- Window panes in those walls stay glass
+			assert.equals(Enum.Material.Glass, first("WindowGlass").Material)
+		end)
+
 		it("rebuilds a broken crate", function()
 			local env = build()
 			env.refs.barricade:GetChildren()[1]:Destroy() -- the mock runs the respawn delay at once

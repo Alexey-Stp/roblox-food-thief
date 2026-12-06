@@ -4,6 +4,7 @@
 -- letterAnchors ({ [StoryContent anchor] = Vector3 } for Pip's letters in the hotel world)
 
 local ToolUtil = require(script.Parent.ToolUtil)
+local BuildUtil = require(game:GetService("ReplicatedStorage"):WaitForChild("Shared"):WaitForChild("BuildUtil"))
 
 local RestaurantBuilder = {}
 
@@ -347,8 +348,7 @@ local function buildGround(Config)
 	ground.Size = Config.GROUND_SIZE
 	ground.Position = Vector3.new(0, -Config.GROUND_SIZE.Y / 2, 0)
 	ground.Anchored = true
-	ground.BrickColor = BrickColor.new("Bright green")
-	ground.Material = Enum.Material.Grass
+	BuildUtil.applySurface(ground, Config.SURFACES.ground)
 	ground.Parent = workspace
 end
 
@@ -501,8 +501,7 @@ local function buildLift(parent, Config, side)
 		w.Size = sw.size
 		w.Position = Vector3.new(liftX + sw.dx, midY, liftZ + sw.dz)
 		w.Anchored = true
-		w.BrickColor = BrickColor.new("Dark stone grey")
-		w.Material = Enum.Material.Concrete
+		BuildUtil.applySurface(w, Config.SURFACES.hotelShaft)
 		w.Parent = parent
 	end
 
@@ -718,8 +717,8 @@ local function buildSlabWithOpenings(parent, floorIndex, Config, openings)
 					s.Size = Vector3.new(w, 1, d)
 					s.Position = Vector3.new((cellXMin + cellXMax) / 2, slabY, (cellZMin + cellZMax) / 2)
 					s.Anchored = true
-					s.BrickColor = BrickColor.new("Dark stone grey")
-					s.Material = Enum.Material.Concrete
+					-- Slab<f> is the floor of level f + 1
+					BuildUtil.applySurface(s, Config.SURFACES["hotelFloor" .. (floorIndex + 1)])
 					s.Parent = parent
 				end
 			end
@@ -907,8 +906,7 @@ local function buildEntrancePath(parent, Config)
 		seg.Size = Vector3.new(18, 0.5, segLen - 0.5)
 		seg.Position = Vector3.new(cx, 0.25, startZ - i * segLen - segLen / 2)
 		seg.Anchored = true
-		seg.BrickColor = BrickColor.new("Light stone grey")
-		seg.Material = Enum.Material.Cobblestone
+		BuildUtil.applySurface(seg, Config.SURFACES.path)
 		seg.Parent = parent
 	end
 end
@@ -995,8 +993,7 @@ local function buildHills(parent, Config)
 		hill.Size = Vector3.new(hd.sx, hd.h, hd.sz)
 		hill.Position = Vector3.new(cx + hd.dx, hd.h / 2, baseZ + hd.dz)
 		hill.Anchored = true
-		hill.BrickColor = BrickColor.new("Earth green")
-		hill.Material = Enum.Material.Grass
+		BuildUtil.applySurface(hill, Config.SURFACES.ground)
 		hill.Parent = parent
 	end
 end
@@ -1211,8 +1208,7 @@ function RestaurantBuilder.build(Config)
 	groundFloor.Size = Vector3.new(rx, 1, rz)
 	groundFloor.Position = Vector3.new(cx, cy, cz)
 	groundFloor.Anchored = true
-	groundFloor.BrickColor = BrickColor.new("Light stone grey")
-	groundFloor.Material = Enum.Material.Concrete
+	BuildUtil.applySurface(groundFloor, Config.SURFACES.hotelFloor1)
 	groundFloor.Parent = hotel
 
 	local function makeWall(name, size, pos)
@@ -1221,8 +1217,7 @@ function RestaurantBuilder.build(Config)
 		w.Size = size
 		w.Position = Vector3.new(cx + pos.X, cy + pos.Y, cz + pos.Z)
 		w.Anchored = true
-		w.BrickColor = BrickColor.new("White")
-		w.Material = Enum.Material.Concrete
+		BuildUtil.applySurface(w, Config.SURFACES.hotelWall)
 		w.Parent = hotel
 		return w
 	end

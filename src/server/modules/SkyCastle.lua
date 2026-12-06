@@ -160,7 +160,11 @@ local function buildWall(parent, wall)
 			size = Vector3.new(thickness, top - bottom, to - from)
 			pos = onPlatform(c, midY, mid)
 		end
-		box(parent, extra and "WindowGlass" or name, size, pos, color or STONE, material, extra)
+		if extra then
+			box(parent, "WindowGlass", size, pos, color, material, extra)
+		else
+			box(parent, name, size, pos, nil, nil, { surface = Config.SURFACES.castleWall })
+		end
 	end
 	local cursor = a
 	for _, o in ipairs(openings or {}) do
@@ -188,7 +192,7 @@ local function merlons(parent, wall)
 		local m = wall.from + 2 + i * 4
 		local size = axis == "x" and Vector3.new(2, 2, thickness) or Vector3.new(thickness, 2, 2)
 		local pos = axis == "x" and onPlatform(m, y + 1, c) or onPlatform(c, y + 1, m)
-		decor(parent, "Merlon", size, pos, STONE, Enum.Material.Slate)
+		decor(parent, "Merlon", size, pos, nil, nil, { surface = Config.SURFACES.castleWall })
 	end
 end
 
@@ -224,8 +228,9 @@ local function buildPlatform(parent)
 		"SkyFloor",
 		Vector3.new(160, 4, 160),
 		Vector3.new(centre.X, Config.SKY_CASTLE_Y, centre.Z),
-		STONE,
-		Enum.Material.Cobblestone
+		nil,
+		nil,
+		{ surface = Config.SURFACES.castlePlatform }
 	)
 	-- Clouds hugging the underside
 	for i = 0, 11 do
@@ -462,14 +467,17 @@ local function buildKeepShell(parent)
 	-- Floors and roof
 	local innerSize = Vector3.new(KEEP.xMax - KEEP.xMin - 2 * KEEP_WALL, 2, KEEP.zMax - KEEP.zMin - 2 * KEEP_WALL)
 	local midZ = (KEEP.zMin + KEEP.zMax) / 2
-	box(parent, "KeepFloor_F2", innerSize, onPlatform(0, f2 - 1, midZ), WOOD, Enum.Material.WoodPlanks)
-	box(parent, "KeepFloor_F3", innerSize, onPlatform(0, f3 - 1, midZ), DARK_STONE, Enum.Material.Marble)
+	local S = Config.SURFACES
+	box(parent, "KeepFloor_F2", innerSize, onPlatform(0, f2 - 1, midZ), nil, nil, { surface = S.castleFloor2 })
+	box(parent, "KeepFloor_F3", innerSize, onPlatform(0, f3 - 1, midZ), nil, nil, { surface = S.castleFloor3 })
 	box(
 		parent,
 		"KeepRoof",
 		Vector3.new(KEEP.xMax - KEEP.xMin, 2, KEEP.zMax - KEEP.zMin),
 		onPlatform(0, ROOF_Y - 1, midZ),
-		DARK_STONE
+		nil,
+		nil,
+		{ surface = S.castleRoof }
 	)
 	merlons(parent, { axis = "x", at = north, from = KEEP.xMin, to = KEEP.xMax, top = ROOF_Y, thickness = KEEP_WALL })
 	merlons(parent, { axis = "x", at = south, from = KEEP.xMin, to = KEEP.xMax, top = ROOF_Y, thickness = KEEP_WALL })
@@ -1293,10 +1301,11 @@ local function buildTower(parent, tower)
 	})
 
 	-- Deck round the lift shaft, with a parapet and battlements
-	box(parent, "TowerDeck", Vector3.new(24, 1, 7), onPlatform(x, top - 0.5, z + 8.5), STONE)
-	box(parent, "TowerDeck", Vector3.new(24, 1, 7), onPlatform(x, top - 0.5, z - 8.5), STONE)
-	box(parent, "TowerDeck", Vector3.new(7, 1, 10), onPlatform(x + 8.5, top - 0.5, z), STONE)
-	box(parent, "TowerDeck", Vector3.new(7, 1, 10), onPlatform(x - 8.5, top - 0.5, z), STONE)
+	local roof = { surface = Config.SURFACES.castleRoof }
+	box(parent, "TowerDeck", Vector3.new(24, 1, 7), onPlatform(x, top - 0.5, z + 8.5), nil, nil, roof)
+	box(parent, "TowerDeck", Vector3.new(24, 1, 7), onPlatform(x, top - 0.5, z - 8.5), nil, nil, roof)
+	box(parent, "TowerDeck", Vector3.new(7, 1, 10), onPlatform(x + 8.5, top - 0.5, z), nil, nil, roof)
+	box(parent, "TowerDeck", Vector3.new(7, 1, 10), onPlatform(x - 8.5, top - 0.5, z), nil, nil, roof)
 	buildRing(parent, {
 		x = x,
 		z = z,

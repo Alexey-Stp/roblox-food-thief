@@ -171,7 +171,7 @@ describe("RestaurantBuilder", function()
 			assert.is_true(#slabs > 0, "expected floor slab parts to be created")
 		end)
 
-		it("each slab Part is anchored and uses concrete material", function()
+		it("each slab Part is anchored and is the floor surface of the level above", function()
 			local RB = loadBuilder()
 			local Config = loadConfig()
 			RB.build(Config)
@@ -179,12 +179,11 @@ describe("RestaurantBuilder", function()
 			local slabs = findByNamePrefix("Slab")
 			for _, s in ipairs(slabs) do
 				assert.is_true(s.Anchored, "slab " .. s.Name .. " should be anchored")
-				-- Enum mock returns "Material.Concrete" (without "Enum." prefix)
-				assert.equals(
-					"Material.Concrete",
-					tostring(s.Material),
-					"slab " .. s.Name .. " should use Concrete material"
-				)
+				-- Slab1 is floor 2's floor, Slab2 floor 3's
+				local level = tonumber(string.sub(s.Name, 5)) + 1
+				local surface = Config.SURFACES["hotelFloor" .. level]
+				assert.equals(surface.material, s.Material, "slab " .. s.Name .. " material")
+				assert.equals(surface.variant, s.MaterialVariant, "slab " .. s.Name .. " texture slot")
 			end
 		end)
 
@@ -395,19 +394,15 @@ describe("RestaurantBuilder", function()
 			assert.is_true(#pathParts > 0, "expected entrance path segments to be created")
 		end)
 
-		it("entrance path parts are cobblestone", function()
+		it("entrance path parts use the path surface", function()
 			local RB = loadBuilder()
 			local Config = loadConfig()
 			RB.build(Config)
 
 			local pathParts = findByNamePrefix("EntrancePath_")
 			for _, p in ipairs(pathParts) do
-				-- Enum mock returns "Material.Cobblestone" (without "Enum." prefix)
-				assert.equals(
-					"Material.Cobblestone",
-					tostring(p.Material),
-					p.Name .. " should use Cobblestone material"
-				)
+				assert.equals(Config.SURFACES.path.material, p.Material, p.Name .. " should use the path material")
+				assert.equals(Config.SURFACES.path.variant, p.MaterialVariant, p.Name .. " should use the Path slot")
 			end
 		end)
 
@@ -420,6 +415,27 @@ describe("RestaurantBuilder", function()
 			assert.not_nil(river, "expected a River Part to be created")
 			assert.is_true(river.Transparency > 0, "river should be semi-transparent")
 			assert.is_false(river.CanCollide, "river should not be collidable")
+		end)
+
+		it("the ground, hills, hotel walls, ground floor and lift shafts use their surfaces", function()
+			local RB = loadBuilder()
+			local Config = loadConfig()
+			RB.build(Config)
+
+			local expected = {
+				{ findFirst("Ground"), "ground" },
+				{ findFirst("Hill"), "ground" },
+				{ findFirst("NorthWall"), "hotelWall" },
+				{ findFirst("WestWallS"), "hotelWall" },
+				{ findFirst("GroundFloor"), "hotelFloor1" },
+				{ findByNamePrefix("LiftShaft_")[1], "hotelShaft" },
+			}
+			for _, pair in ipairs(expected) do
+				local part, slot = pair[1], pair[2]
+				assert.not_nil(part, "missing part for " .. slot)
+				assert.equals(Config.SURFACES[slot].material, part.Material, part.Name .. " material")
+				assert.equals(Config.SURFACES[slot].variant, part.MaterialVariant, part.Name .. " texture slot")
+			end
 		end)
 
 		it("build() creates hill Parts", function()

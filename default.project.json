@@ -8,6 +8,12 @@
         "$path": "src/server"
       }
     },
+    "ServerStorage": {
+      "$className": "ServerStorage",
+      "CreatureSkins": {
+        "$path": "src/assets/CreatureSkins"
+      }
+    },
     "StarterPlayer": {
       "$className": "StarterPlayer",
       "StarterPlayerScripts": {
@@ -21,6 +27,13 @@
       "$className": "ReplicatedStorage",
       "Shared": {
         "$path": "src/shared"
+      }
+    },
+    "MaterialService": {
+      "$className": "MaterialService",
+      "$path": "src/materials",
+      "$properties": {
+        "Use2022Materials": true
       }
     },
     "Workspace": {
