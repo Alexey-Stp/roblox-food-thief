@@ -645,6 +645,110 @@ describe("EnemyAI", function()
     end)
 
     -- -----------------------------------------------------------------------
+    -- The ghost steals one food item, flees, and drops it when defeated
+    -- -----------------------------------------------------------------------
+    describe("ghost theft", function()
+        local ToolUtil = require("src.server.modules.ToolUtil")
+        local BOUNDS = { min = Vector3.new(0, 300, 0), max = Vector3.new(60, 320, 60) }
+        local GHOST_AT = Vector3.new(10, 308, 30) -- near the -X edge
+
+        -- A castle ghost and a thief 3 studs on its +X side carrying two food
+        -- items (the first priced 77); n = ticks until the wind-up lands
+        local function ghostAndThief()
+            local EnemyAI = loadEnemyAI()
+            local Config  = loadConfig()
+            EnemyAI.init({ HitFlash = { FireClient = function() end } }, nil)
+            local model, loop = spawnWithLoop(EnemyAI, Config, "Library Ghost", GHOST_AT, "ghost",
+                { mode = "castle", bounds = BOUNDS })
+            local torso = model:FindFirstChild("Torso")
+            local player, _, playerHumanoid, backpack, hrp =
+                makePlayer("Thief", torso.Position + Vector3.new(3, 0, 0))
+            table.insert(game:GetService("Players")._playerList, player)
+            local foodType = Config.FOOD_TYPES[1]
+            local priced = ToolUtil.makeFoodTool(foodType, { currentPrice = 77 })
+            priced.Parent = backpack
+            ToolUtil.makeFoodTool(foodType).Parent = backpack
+            return {
+                Config = Config, model = model, loop = loop, torso = torso, foodType = foodType,
+                humanoid = model:FindFirstChildOfClass("Humanoid"), playerHumanoid = playerHumanoid,
+                backpack = backpack, hrp = hrp, priced = priced,
+                align = torso:FindFirstChildOfClass("AlignPosition"),
+                n = 1 + math.ceil(Config.CREATURE_KINDS.ghost.windup / 0.25),
+            }
+        end
+
+        local function flat(a, b)
+            return math.sqrt((a.X - b.X) ^ 2 + (a.Z - b.Z) ^ 2)
+        end
+
+        -- The mock runs task.delay at once: hold the dropped food's despawn timer
+        local function holdDelays()
+            local realDelay = task.delay
+            finally(function() task.delay = realDelay end)
+            task.delay = function() end
+        end
+
+        it("a ghost's hit steals one food item and it flees", function()
+            local t = ghostAndThief()
+            runTicks(t.loop, t.n + 1)
+            assert.equals(95, t.playerHumanoid.Health)
+            assert.equals(1, #t.backpack:GetChildren())
+            assert.is_nil(t.priced.Parent) -- taken, not dropped
+            assert.is_nil(workspace:FindFirstChild(t.foodType.name .. "_Dropped"))
+            assert.equals(t.foodType.name, t.model:GetAttribute("CarryingFood"))
+            -- It flies away from the thief, and stays inside its bounds
+            local goal = t.align.Position
+            assert.is_true(flat(goal, t.hrp.Position) > flat(t.torso.Position, t.hrp.Position) + 5,
+                "the ghost isn't fleeing")
+            assert.is_true(goal.X >= BOUNDS.min.X and goal.X <= BOUNDS.max.X, "flee goal outside the bounds")
+            assert.is_true(goal.Z >= BOUNDS.min.Z and goal.Z <= BOUNDS.max.Z, "flee goal outside the bounds")
+        end)
+
+        it("a ghost carrying food ignores food carriers", function()
+            local t = ghostAndThief()
+            local secondHumanoid
+            local windups = 0
+            -- Past the 6 s flee, with two food carriers in reach the whole time
+            runTicks(t.loop, t.n + 40, function(i)
+                if i == t.n + 1 then
+                    local second, _, h, backpack = makePlayer("Second", t.torso.Position + Vector3.new(0, 0, 3))
+                    ToolUtil.makeFoodTool(t.foodType).Parent = backpack
+                    table.insert(game:GetService("Players")._playerList, second)
+                    secondHumanoid = h
+                elseif i > t.n + 1 and t.model:GetAttribute("AttackState") == "windup" then
+                    windups = windups + 1
+                end
+            end)
+            assert.equals(0, windups)
+            assert.equals(95, t.playerHumanoid.Health)
+            assert.equals(100, secondHumanoid.Health)
+            assert.equals(t.Config.CREATURE_KINDS.ghost.speeds.wander, t.humanoid.WalkSpeed)
+        end)
+
+        it("defeating the ghost drops the stolen food with its price data", function()
+            local t = ghostAndThief()
+            runTicks(t.loop, t.n + 1)
+            holdDelays()
+            t.humanoid.Died:_fire()
+            local dropped = workspace:FindFirstChild(t.foodType.name .. "_Dropped")
+            assert.not_nil(dropped, "the stolen food wasn't dropped")
+            local picker = makePlayer("Picker")
+            dropped:FindFirstChildOfClass("ProximityPrompt").Triggered:_fire(picker)
+            local handle = picker.Backpack:GetChildren()[1]:FindFirstChild("Handle")
+            assert.equals(77, handle:GetAttribute("CurrentSellPrice"))
+        end)
+
+        it("a ghost removed without being defeated takes the stolen food with it", function()
+            local t = ghostAndThief()
+            runTicks(t.loop, t.n + 1)
+            holdDelays()
+            t.model:Destroy()
+            assert.is_nil(t.priced:FindFirstChild("Handle"), "the stolen tool wasn't destroyed")
+            assert.is_nil(workspace:FindFirstChild(t.foodType.name .. "_Dropped"))
+        end)
+    end)
+
+    -- -----------------------------------------------------------------------
     -- The telegraphed attack: wind-up, strike or miss, stagger, aggro
     -- -----------------------------------------------------------------------
     describe("attack", function()

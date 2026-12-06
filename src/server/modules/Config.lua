@@ -258,6 +258,8 @@ Config.DROPPED_FOOD_LIFETIME = 60
 --   reward          paid to the killer and everyone who helped (CREATURE_HELPER_WINDOW)
 --   agent           pathfinding agent size
 --   flies           hovers instead of walking
+--   steals          (optional) a landed hit takes one food item; it flees
+--                   and drops it when defeated
 Config.CREATURE_LEVEL_KINDS = { "wolf", "bear", "occultist" }
 Config.CREATURE_KINDS = {
 	wolf = {
@@ -335,6 +337,7 @@ Config.CREATURE_KINDS = {
 		reward = { money = 25, score = Config.SCORE_DEFEAT.ghost },
 		agent = { radius = 2, height = 5 },
 		flies = true,
+		steals = true,
 	},
 	bat = { -- small and fast, circles the towers; no knockback
 		label = "bat",

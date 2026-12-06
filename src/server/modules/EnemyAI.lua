@@ -545,8 +545,10 @@ local LOOK_STEP = 1 -- seconds per look-around turn while searching
 local LOOK_OFFSETS = { Vector3.new(3, 0, 0), Vector3.new(0, 0, 3), Vector3.new(-3, 0, 0), Vector3.new(0, 0, -3) }
 local STAGGER_PUSH = 20 -- studs/s a stagger pushes the creature away from its attacker
 local FLY_ABOVE = Vector3.new(0, 2, 0) -- a flier chases to just above its target
+local FLEE_TIME = 6 -- seconds a thief (ghost) flies off after stealing
+local FLEE_DISTANCE = 30 -- studs it flees from the player it robbed
 local REACH_HEIGHT = 8 -- studs of height difference an attack still reaches (tall bodies)
-local BUSY = { windup = true, recover = true, stagger = true } -- states that wait out a timer
+local BUSY = { windup = true, recover = true, stagger = true, flee = true } -- states that wait out a timer
 
 local function horizontalDistance(a, b)
 	return Vector3.new(a.X - b.X, 0, a.Z - b.Z).Magnitude
@@ -759,13 +761,26 @@ function EnemyAI.spawn(creatureName, startPosition, Config, levelOrKind, opts)
 	end
 
 	local alive = true
+	local stolen = nil -- a thief's (ghost's) stolen food tool, parented to nil
 	model.Destroying:Connect(function()
 		alive = false
+		-- Removed without being defeated: the stolen food goes with it
+		if stolen then
+			stolen:Destroy()
+			stolen = nil
+		end
 	end)
 
 	-- Death → pay the helpers once, remove the body, respawn a fresh creature later
 	NpcUtil.respawnOnDeath(model, humanoid, Config.CREATURE_RESPAWN_TIME, function()
 		alive = false
+		-- Defeated: the stolen food falls where it was, price data intact
+		if stolen then
+			local tool = stolen
+			stolen = nil
+			model:SetAttribute("CarryingFood", nil)
+			ToolUtil.dropFoodTool(Config, RemoteEvents, tool, torso.Position)
+		end
 		payHelpers(Config, model, kindName, kind, opts)
 	end, function()
 		EnemyAI.spawn(creatureName, startPosition, Config, levelOrKind, opts)
@@ -774,6 +789,9 @@ function EnemyAI.spawn(creatureName, startPosition, Config, levelOrKind, opts)
 	-- The HRP of a player this creature notices this tick, its distance, and
 	-- whether it has a clear line to it; nil if it doesn't notice them
 	local function notice(ctrl, player)
+		if stolen then
+			return nil -- off with the loot: it fights nobody
+		end
 		local character = player.Character
 		local hrp = character and character:FindFirstChild("HumanoidRootPart")
 		if not hrp then
@@ -843,11 +861,30 @@ function EnemyAI.spawn(creatureName, startPosition, Config, levelOrKind, opts)
 		end
 	end
 
+	-- A thief kind (ghost) takes the player's first food item (the equipped one
+	-- first) after a landed hit; true if it took one
+	local function steal(player)
+		if not kind.steals or stolen then
+			return false
+		end
+		local tool = ToolUtil.getFoodTools(player)[1]
+		local handle = tool and tool:FindFirstChild("Handle")
+		if not handle then
+			return false
+		end
+		tool.Parent = nil
+		stolen = tool
+		model:SetAttribute("CarryingFood", handle:GetAttribute("FoodId") or tool.Name)
+		return true
+	end
+
 	-- AI loop: the only code that moves this creature. One pass per TICK:
 	--   wander → chase (noticed) → windup (in range and sight) → strike or miss
 	--   → recover → chase / search / wander
 	--   search: a lost target's last-seen spot, then wander
 	--   stagger: a bat hit (cancels a wind-up)
+	--   flee: a thief (ghost) that stole food flies off, then wanders, noticing
+	--   nobody until it is defeated
 	-- Timed states compare os.clock() instead of yielding, so a stagger, a
 	-- defeat or a destroyed model is seen on the next tick.
 	task.spawn(function()
@@ -927,6 +964,22 @@ function EnemyAI.spawn(creatureName, startPosition, Config, levelOrKind, opts)
 			end
 			local turn = math.floor((now - ctrl.lookingSince) / LOOK_STEP) % #LOOK_OFFSETS
 			moveTo(ctrl.lookCenter + LOOK_OFFSETS[turn + 1])
+		end
+
+		-- Fly straight away from the robbed player, staying inside the area
+		local function flee(now, from)
+			local goal = torso.Position + flatDirection(from, torso.Position) * FLEE_DISTANCE
+			local low, high = behaviour.areaMin, behaviour.areaMax
+			ctrl.target, ctrl.aggro, ctrl.lastSeen, ctrl.lookingSince, ctrl.goal = nil, nil, nil, nil, nil
+			setState("flee", now)
+			setSpeed(kind.speeds.chase)
+			moveTo(
+				Vector3.new(
+					math.min(math.max(goal.X, low.X), high.X),
+					goal.Y,
+					math.min(math.max(goal.Z, low.Z), high.Z)
+				)
+			)
 		end
 
 		-- A target who died, lost their character or left the area isn't searched for
@@ -1019,16 +1072,27 @@ function EnemyAI.spawn(creatureName, startPosition, Config, levelOrKind, opts)
 			readHits(now)
 
 			if ctrl.state == "windup" and now - ctrl.stateAt >= kind.windup then
-				if landsOn(ctrl.attackTarget) then
-					strike(ctrl.attackTarget)
+				local victim = ctrl.attackTarget
+				local landed = landsOn(victim)
+				if landed then
+					strike(victim)
 					model:SetAttribute("AttackState", "strike")
 				else
 					model:SetAttribute("AttackState", "miss")
 				end
-				setState("recover", now)
+				if landed and steal(victim) then
+					flee(now, victim.Character:FindFirstChild("HumanoidRootPart").Position)
+				else
+					setState("recover", now)
+				end
 			elseif ctrl.state == "recover" and now - ctrl.stateAt >= kind.recover then
 				model:SetAttribute("AttackState", nil)
 				setState("chase", now)
+			elseif ctrl.state == "flee" then
+				model:SetAttribute("AttackState", nil) -- the strike showed for a tick
+				if now - ctrl.stateAt >= FLEE_TIME then
+					setState("wander", now)
+				end
 			elseif ctrl.state == "stagger" and now - ctrl.stateAt >= Config.CREATURE_STAGGER then
 				setState(ctrl.recoverAfterStagger and "recover" or "chase", now)
 				ctrl.recoverAfterStagger = false
