@@ -2,6 +2,8 @@
 -- Shared helpers for NPC controllers (EnemyAI creatures, HunterAI guards).
 -- Stateless — safe to require from any module.
 
+local ToolUtil = require(script.Parent.ToolUtil)
+
 local NpcUtil = {}
 
 -- Parts tagged with this are safe spots: no creature attacks near them. The
@@ -35,6 +37,12 @@ function NpcUtil.inSafeSpot(config, position)
 		end
 	end
 	return false
+end
+
+-- True when creatures may notice, target or hit this player here: not in a
+-- safe spot and not reading (ToolUtil reading grace).
+function NpcUtil.canBeAttacked(config, player, position)
+	return not NpcUtil.inSafeSpot(config, position) and not ToolUtil.inReadingGrace(player)
 end
 
 -- True when nothing blocks the straight line from fromPos to toPart.

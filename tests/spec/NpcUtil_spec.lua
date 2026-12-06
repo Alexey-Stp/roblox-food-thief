@@ -91,6 +91,28 @@ describe("NpcUtil", function()
 		end)
 	end)
 
+	describe("canBeAttacked", function()
+		before_each(function()
+			resetServices()
+			resetWorkspace()
+		end)
+
+		it("is false inside a safe spot and during a reading grace", function()
+			local Config, NpcUtil = loadConfig(), loadNpcUtil()
+			local ToolUtil = require("src.server.modules.ToolUtil")
+			local player = Instance.new("Player")
+			local spot = Instance.new("Part")
+			spot.Position = Vector3.new(0, 0, 0)
+			spot.Parent = workspace
+			game:GetService("CollectionService"):AddTag(spot, NpcUtil.SAFE_TAG)
+
+			assert.is_true(NpcUtil.canBeAttacked(Config, player, Vector3.new(50, 0, 0)))
+			assert.is_false(NpcUtil.canBeAttacked(Config, player, Vector3.new(5, 0, 0)))
+			ToolUtil.startReadingGrace(Config, player, 2)
+			assert.is_false(NpcUtil.canBeAttacked(Config, player, Vector3.new(50, 0, 0)))
+		end)
+	end)
+
 	describe("respawnOnDeath", function()
 		it("stops the NPC, removes its body and respawns it once", function()
 			local NpcUtil = loadNpcUtil()

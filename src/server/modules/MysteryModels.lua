@@ -13,6 +13,7 @@ local CollectionService = game:GetService("CollectionService")
 
 local Shared = game:GetService("ReplicatedStorage"):WaitForChild("Shared")
 local BuildUtil = require(Shared:WaitForChild("BuildUtil"))
+local NpcUtil = require(script.Parent.NpcUtil)
 
 local MysteryModels = {}
 
@@ -257,6 +258,8 @@ function MysteryModels.buildMessenger(parent, clue, spot)
 	local body = build(model, makeFrame(spot))
 	local prompt = addPrompt(body, "MysteryTalk", "Talk", clue.messenger)
 	CollectionService:AddTag(model, MysteryModels.MESSENGER_TAG)
+	-- No creature attacks near a messenger (NpcUtil safe spot)
+	CollectionService:AddTag(body, NpcUtil.SAFE_TAG)
 	return model, prompt
 end
 

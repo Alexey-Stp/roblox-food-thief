@@ -194,6 +194,17 @@ describe("ChristmasMystery", function()
             assert.equals("ChristmasMystery", env.refs.model.Name)
         end)
 
+        it("makes each messenger's body a safe spot", function()
+            local env = setup()
+            local safe = game:GetService("CollectionService"):GetTagged("CreatureSafe")
+            assert.equals(#CLUE_IDS, #safe)
+            for _, id in ipairs(CLUE_IDS) do
+                local body = env.refs.prompts[id].Parent
+                assert.equals("Body", body.Name)
+                assert.is_true(contains(safe, body), id)
+            end
+        end)
+
         it("makes messengers untargetable", function()
             local env = setup()
             for _, id in ipairs(CLUE_IDS) do
@@ -354,6 +365,15 @@ describe("ChristmasMystery", function()
             talk(env, bob, "owl")
             assert.equals(env.M.greetings.other[1], last(env, "ShowDialogue").lines[1])
             assert.equals(1, bob._friendChecks)
+        end)
+
+        it("gives the listener a reading grace while a messenger speaks", function()
+            local env = setup()
+            local bob = join(209, "Bob")
+            talk(env, bob, "dog")
+            local lines = #last(env, "ShowDialogue").lines
+            local expected = math.max(env.Config.READING_GRACE_MIN, math.min(env.Config.READING_GRACE_MAX, lines * 2.5))
+            assert.equals(fakeClock + expected, bob:GetAttribute("ReadingUntil"))
         end)
 
         it("saves the clue and pays once", function()

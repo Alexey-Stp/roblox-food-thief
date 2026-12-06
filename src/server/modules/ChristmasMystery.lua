@@ -61,6 +61,10 @@ local function notify(player, text)
 end
 
 local function fireClient(eventName, player, payload)
+	if eventName == "ShowDialogue" then
+		-- Creatures and guards leave a listener alone for a moment
+		ToolUtil.startReadingGrace(Config, player, #payload.lines)
+	end
 	local event = RemoteEvents and RemoteEvents[eventName]
 	if event then
 		event:FireClient(player, payload)

@@ -25,6 +25,7 @@ local CollectionService = game:GetService("CollectionService")
 local Shared = game:GetService("ReplicatedStorage"):WaitForChild("Shared")
 local BuildUtil = require(Shared:WaitForChild("BuildUtil"))
 local ToolUtil = require(script.Parent.ToolUtil)
+local NpcUtil = require(script.Parent.NpcUtil)
 
 local QuestSystem = {}
 
@@ -47,6 +48,13 @@ local function notify(player, text)
 end
 
 local function fireClient(eventName, player, ...)
+	-- Creatures and guards leave a reader alone for a moment
+	if eventName == "ShowDialogue" then
+		local payload = ...
+		ToolUtil.startReadingGrace(Config, player, #payload.lines)
+	elseif eventName == "ShowLetter" then
+		ToolUtil.startReadingGrace(Config, player, nil)
+	end
 	local event = RemoteEvents and RemoteEvents[eventName]
 	if event then
 		event:FireClient(player, ...)
@@ -299,6 +307,8 @@ function QuestSystem.attachLetter(letterId, part)
 	part:SetAttribute("LetterId", letterId)
 	part:SetAttribute("LetterNumber", info.number)
 	CollectionService:AddTag(part, QuestSystem.LETTER_TAG)
+	-- Nobody is attacked while reading a letter
+	CollectionService:AddTag(part, NpcUtil.SAFE_TAG)
 
 	local prompt = Instance.new("ProximityPrompt")
 	prompt.Name = "LetterPrompt"

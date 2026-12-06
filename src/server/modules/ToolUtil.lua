@@ -303,6 +303,44 @@ function ToolUtil.questEvent(remoteEvents, player, kind, id)
 end
 
 -- -------------------------------------------------------------------------
+-- Reading grace: while a dialogue or letter is open, creatures and guards
+-- leave the player alone (NpcUtil.canBeAttacked, HunterAI). The server sets
+-- a fixed time, so a client can't keep itself immune.
+-- -------------------------------------------------------------------------
+
+-- Starts a grace of READING_GRACE_PER_LINE seconds per line, between
+-- READING_GRACE_MIN and READING_GRACE_MAX (lineCount nil = a letter = the
+-- maximum). At most one grace per READING_GRACE_COOLDOWN seconds per player.
+-- Returns true when granted.
+function ToolUtil.startReadingGrace(config, player, lineCount)
+	local now = os.clock()
+	local last = player:GetAttribute("ReadingGraceAt")
+	if last and now - last < config.READING_GRACE_COOLDOWN then
+		return false
+	end
+	local seconds = config.READING_GRACE_MAX
+	if lineCount then
+		seconds = math.max(
+			config.READING_GRACE_MIN,
+			math.min(config.READING_GRACE_MAX, lineCount * config.READING_GRACE_PER_LINE)
+		)
+	end
+	player:SetAttribute("ReadingGraceAt", now)
+	player:SetAttribute("ReadingUntil", now + seconds)
+	return true
+end
+
+function ToolUtil.inReadingGrace(player)
+	local untilTime = player:GetAttribute("ReadingUntil")
+	return untilTime ~= nil and os.clock() < untilTime
+end
+
+-- Ends the grace at once (the player attacked an NPC)
+function ToolUtil.endReadingGrace(player)
+	player:SetAttribute("ReadingUntil", nil)
+end
+
+-- -------------------------------------------------------------------------
 -- Server-initiated teleports
 -- -------------------------------------------------------------------------
 

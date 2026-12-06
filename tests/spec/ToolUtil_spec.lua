@@ -209,6 +209,60 @@ describe("ToolUtil", function()
 		end)
 	end)
 
+	describe("reading grace", function()
+		local realClock = os.clock
+		local clock = { now = 0 }
+		before_each(function()
+			os.clock = function()
+				return clock.now
+			end
+		end)
+		after_each(function()
+			os.clock = realClock
+		end)
+
+		it("lasts 2.5 s per line, at least 4 and at most 12", function()
+			local Config, ToolUtil = loadConfig(), loadToolUtil()
+			clock.now = 100
+			local p = Instance.new("Player")
+			assert.is_true(ToolUtil.startReadingGrace(Config, p, 1)) -- 4 s (min)
+			assert.equals(104, p:GetAttribute("ReadingUntil"))
+			local q = Instance.new("Player")
+			ToolUtil.startReadingGrace(Config, q, 3) -- 7.5 s
+			assert.equals(107.5, q:GetAttribute("ReadingUntil"))
+			local r = Instance.new("Player")
+			ToolUtil.startReadingGrace(Config, r, nil) -- a letter: the maximum
+			assert.equals(112, r:GetAttribute("ReadingUntil"))
+		end)
+
+		it("refuses a second grace within READING_GRACE_COOLDOWN (20 s) and allows it after", function()
+			local Config, ToolUtil = loadConfig(), loadToolUtil()
+			local p = Instance.new("Player")
+			clock.now = 0.5 -- os.clock starts near 0: the first grace must still be granted
+			assert.is_true(ToolUtil.startReadingGrace(Config, p, 2))
+			clock.now = 10
+			assert.is_false(ToolUtil.startReadingGrace(Config, p, 2))
+			clock.now = 21
+			assert.is_true(ToolUtil.startReadingGrace(Config, p, 2))
+		end)
+
+		it("is in force until ReadingUntil, and ends early with endReadingGrace", function()
+			local Config, ToolUtil = loadConfig(), loadToolUtil()
+			local p = Instance.new("Player")
+			assert.is_false(ToolUtil.inReadingGrace(p))
+			clock.now = 0
+			ToolUtil.startReadingGrace(Config, p, 2)
+			clock.now = 4.9
+			assert.is_true(ToolUtil.inReadingGrace(p))
+			clock.now = 5.1
+			assert.is_false(ToolUtil.inReadingGrace(p))
+			clock.now = 30
+			ToolUtil.startReadingGrace(Config, p, 2)
+			ToolUtil.endReadingGrace(p)
+			assert.is_false(ToolUtil.inReadingGrace(p))
+		end)
+	end)
+
 	describe("notify", function()
 		it("sends the text to that one player through the Notify event", function()
 			local ToolUtil = loadToolUtil()

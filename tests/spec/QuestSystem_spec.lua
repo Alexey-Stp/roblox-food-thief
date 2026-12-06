@@ -25,6 +25,7 @@ local function setup(quests)
     local QuestSystem = fresh("src.server.modules.QuestSystem")
 
     local env = {
+        ToolUtil = require("src.server.modules.ToolUtil"),
         Config = Config,
         StoryContent = StoryContent,
         RemoteEvents = RemoteEvents,
@@ -458,6 +459,14 @@ describe("QuestSystem", function()
             return env.dialogues[#env.dialogues]
         end
 
+        it("gives the player a reading grace while the Keeper speaks", function()
+            local env = setup()
+            local player = join(702, { story = { "first_steal", "first_sell", "ride_elevator" } })
+            assert.is_false(env.ToolUtil.inReadingGrace(player))
+            env.QuestSystem.talkToKeeper(player)
+            assert.is_true(env.ToolUtil.inReadingGrace(player))
+        end)
+
         it("completes the talk step and sends the player to the beacons", function()
             local env = setup()
             local player = join(701, { story = { "first_steal", "first_sell", "ride_elevator" } })
@@ -546,6 +555,29 @@ describe("QuestSystem", function()
             assert.not_nil(scroll)
             assert.equals("letter_2", scroll:GetAttribute("LetterId"))
             assert.not_nil(scroll:FindFirstChild("LetterPrompt"))
+        end)
+
+        it("makes every letter a safe spot", function()
+            local env = setup()
+            local part = cardPart()
+            env.QuestSystem.registerLetters({ xmas_card = part, elevator_station = Vector3.new(5, 4, 285) })
+            local safe = game:GetService("CollectionService"):GetTagged("CreatureSafe")
+            assert.equals(2, #safe)
+            assert.is_true(safe[1] == part or safe[2] == part)
+        end)
+
+        it("gives the reader the longest reading grace when a letter opens", function()
+            local env = setup()
+            local part = cardPart()
+            env.QuestSystem.registerLetters({ xmas_card = part })
+            local player = join(503, { story = { "first_steal", "first_sell" } })
+            local realClock = os.clock
+            os.clock = function()
+                return 500
+            end
+            part:FindFirstChild("LetterPrompt").Triggered:_fire(player)
+            os.clock = realClock
+            assert.equals(500 + env.Config.READING_GRACE_MAX, player:GetAttribute("ReadingUntil"))
         end)
 
         it("skips anchors that are not built yet", function()
