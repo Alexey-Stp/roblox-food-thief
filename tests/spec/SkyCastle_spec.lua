@@ -36,6 +36,19 @@ local function build()
 	function gs.addMoney(player, amount)
 		env.money[player] = (env.money[player] or 0) + amount
 	end
+	-- Saved cooldowns: GameSystems_spec covers the saving; here we see the key and length
+	env.cooldowns, env.notReady = {}, {}
+	function gs.tryStartCooldown(player, key, seconds)
+		env.cooldowns[player] = env.cooldowns[player] or {}
+		if env.cooldowns[player][key] then
+			return false, seconds
+		end
+		env.cooldowns[player][key] = seconds
+		return true
+	end
+	function gs.isDataReady(player)
+		return not env.notReady[player]
+	end
 	RemoteEvents.QuestEvent.Fire = function(_self, player, kind, id)
 		table.insert(env.quests, { player = player, kind = kind, id = id })
 	end
@@ -155,6 +168,38 @@ describe("SkyCastle", function()
 	-- -----------------------------------------------------------------------
 	-- Structure
 	-- -----------------------------------------------------------------------
+	describe("Magic Carpet Chest", function()
+		local function chestPrompt(env)
+			return descendantsNamed(env.model, "ChestPrompt")[1]
+		end
+
+		it("pays once, then keeps a saved per-player cooldown", function()
+			local env = build()
+			local player = makePlayer()
+			chestPrompt(env).Triggered:_fire(player)
+			assert.equals(env.Config.SKY_CASTLE_CHEST_REWARD, env.money[player])
+			local saved = env.cooldowns[player]
+			assert.is_table(saved, "the cooldown goes through GameSystems.tryStartCooldown")
+			local key, seconds = next(saved)
+			assert.is_string(key)
+			assert.equals(env.Config.SKY_CASTLE_CHEST_COOLDOWN, seconds)
+
+			chestPrompt(env).Triggered:_fire(player)
+			assert.equals(env.Config.SKY_CASTLE_CHEST_REWARD, env.money[player], "paid twice")
+			assert.is_true(hasNote(env, "Chest ready in"))
+		end)
+
+		it("waits for the player's saved data before paying", function()
+			local env = build()
+			local player = makePlayer()
+			env.notReady[player] = true
+			chestPrompt(env).Triggered:_fire(player)
+			assert.is_nil(env.money[player])
+			assert.is_nil(env.cooldowns[player])
+			assert.is_true(hasNote(env, "One moment"))
+		end)
+	end)
+
 	describe("structure", function()
 		it("lets the bat break only the storeroom crates", function()
 			local env = build()

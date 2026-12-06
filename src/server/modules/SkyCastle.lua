@@ -62,6 +62,7 @@ local WHITE = Color3.fromRGB(255, 255, 255)
 
 local PAD_COOLDOWN = 2 -- seconds between portal uses per player
 local HINT_COOLDOWN = 3 -- seconds between "locked" toasts per player
+local CHEST_COOLDOWN_KEY = "carpet_chest" -- GameSystems saved cooldown (never rename)
 local padCooldowns = {} -- [UserId] = os.clock()
 local hintCooldowns = {} -- [UserId] = os.clock()
 
@@ -441,20 +442,17 @@ local function buildChest(parent, position)
 		ObjectText = "Magic Carpet Chest",
 		MaxActivationDistance = 8,
 	})
-	local chestCooldowns = {}
-	Players.PlayerRemoving:Connect(function(player)
-		chestCooldowns[player.UserId] = nil
-	end)
-
 	pp.Triggered:Connect(function(player)
-		local now = os.clock()
-		local last = chestCooldowns[player.UserId]
-		local cooldown = Config.SKY_CASTLE_CHEST_COOLDOWN
-		if last and now - last < cooldown then
-			notify(player, "Chest ready in " .. math.ceil(cooldown - (now - last)) .. "s")
+		-- A reward cooldown is saved with the player, so rejoining doesn't reset it
+		if not GameSystems.isDataReady(player) then
+			notify(player, "One moment… try again in a second!")
 			return
 		end
-		chestCooldowns[player.UserId] = now
+		local ready, left = GameSystems.tryStartCooldown(player, CHEST_COOLDOWN_KEY, Config.SKY_CASTLE_CHEST_COOLDOWN)
+		if not ready then
+			notify(player, "Chest ready in " .. math.ceil(left) .. "s")
+			return
+		end
 
 		GameSystems.addMoney(player, Config.SKY_CASTLE_CHEST_REWARD)
 		-- Independent of the night carpet; works during daytime. One per player.
