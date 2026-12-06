@@ -312,6 +312,33 @@ describe("GameSystems", function()
             return game:GetService("DataStoreService")._stores["PlayerData_v3"]._data
         end
 
+        describe("payReward", function()
+            local function value(player, name)
+                return player:FindFirstChild("leaderstats"):FindFirstChild(name).Value
+            end
+
+            it("adds a reward's money and score", function()
+                local GS = loadGameSystems(loadConfig())
+                local player = makeLivePlayer(905)
+                game:GetService("Players")._onPlayerAdded(player)
+                local money, score = value(player, "Money"), value(player, "Score")
+                GS.payReward(player, { money = 30, score = 20 })
+                assert.equals(money + 30, value(player, "Money"))
+                assert.equals(score + 20, value(player, "Score"))
+            end)
+
+            it("accepts a missing reward or missing parts of one", function()
+                local GS = loadGameSystems(loadConfig())
+                local player = makeLivePlayer(906)
+                game:GetService("Players")._onPlayerAdded(player)
+                local money, score = value(player, "Money"), value(player, "Score")
+                GS.payReward(player, nil)
+                GS.payReward(player, { score = 5 })
+                assert.equals(money, value(player, "Money"))
+                assert.equals(score + 5, value(player, "Score"))
+            end)
+        end)
+
         describe("cooldowns", function()
             local realTime = os.time
             local now

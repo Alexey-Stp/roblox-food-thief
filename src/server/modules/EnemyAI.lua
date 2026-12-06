@@ -616,7 +616,7 @@ local function makeBehaviour(Config, startPosition, kind, mode, opts)
 		local avoid = opts.avoid or {}
 		local function inAvoid(position)
 			for _, box in ipairs(avoid) do
-				if NpcUtil.insideBox(position, box.min, box.max) then
+				if ToolUtil.insideBox(position, box.min, box.max) then
 					return true
 				end
 			end
@@ -630,7 +630,7 @@ local function makeBehaviour(Config, startPosition, kind, mode, opts)
 			areaMin = bounds.min,
 			areaMax = bounds.max,
 			inArea = function(position)
-				return NpcUtil.insideBox(position, bounds.min, bounds.max) and not inAvoid(position)
+				return ToolUtil.insideBox(position, bounds.min, bounds.max) and not inAvoid(position)
 			end,
 			pickGoal = function()
 				return pickFrom(function()

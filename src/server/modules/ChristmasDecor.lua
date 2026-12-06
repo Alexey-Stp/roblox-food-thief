@@ -299,14 +299,12 @@ local function buildPresent(parent, position, def, index)
 		Parent = parent,
 	})
 
-	local prompt = Instance.new("ProximityPrompt")
-	prompt.ActionText = "Open present"
-	prompt.ObjectText = "Christmas Present"
-	prompt.KeyboardKeyCode = Enum.KeyCode.E
-	prompt.HoldDuration = 0.5
-	prompt.RequiresLineOfSight = false
-	prompt.MaxActivationDistance = 8
-	prompt.Parent = box
+	local prompt = BuildUtil.makePrompt(box, {
+		ActionText = "Open present",
+		ObjectText = "Christmas Present",
+		HoldDuration = 0.5,
+		MaxActivationDistance = 8,
+	})
 	prompt.Triggered:Connect(function(player)
 		openPresent(player, center)
 	end)

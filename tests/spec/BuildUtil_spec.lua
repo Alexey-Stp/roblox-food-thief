@@ -37,6 +37,33 @@ describe("BuildUtil", function()
 		end)
 	end)
 
+	describe("makePrompt", function()
+		it("makes an E prompt that works without line of sight, then applies the props", function()
+			local BuildUtil = loadBuildUtil()
+			local part = Instance.new("Part")
+			local prompt = BuildUtil.makePrompt(part, {
+				Name = "TalkPrompt",
+				ActionText = "Talk",
+				ObjectText = "Keeper",
+				MaxActivationDistance = 12,
+			})
+			assert.equals("ProximityPrompt", prompt.ClassName)
+			assert.equals(part, prompt.Parent)
+			assert.equals("TalkPrompt", prompt.Name)
+			assert.equals("Talk", prompt.ActionText)
+			assert.equals("Keeper", prompt.ObjectText)
+			assert.equals(Enum.KeyCode.E, prompt.KeyboardKeyCode)
+			assert.is_false(prompt.RequiresLineOfSight)
+			assert.equals(12, prompt.MaxActivationDistance)
+		end)
+
+		it("lets the props override the defaults", function()
+			local BuildUtil = loadBuildUtil()
+			local prompt = BuildUtil.makePrompt(Instance.new("Part"), { RequiresLineOfSight = true })
+			assert.is_true(prompt.RequiresLineOfSight)
+		end)
+	end)
+
 	describe("buildPixelArt", function()
 		local RED = Color3.new(1, 0, 0)
 		local BLUE = Color3.new(0, 0, 1)

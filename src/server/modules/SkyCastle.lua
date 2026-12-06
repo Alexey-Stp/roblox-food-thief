@@ -124,28 +124,9 @@ end
 
 -- A "this is locked" toast, at most every HINT_COOLDOWN seconds per player
 local function hint(player, text)
-	local now = os.clock()
-	local last = hintCooldowns[player.UserId]
-	if last and now - last < HINT_COOLDOWN then
-		return
+	if not ToolUtil.onCooldown(hintCooldowns, player.UserId, HINT_COOLDOWN) then
+		notify(player, text)
 	end
-	hintCooldowns[player.UserId] = now
-	notify(player, text)
-end
-
-local function prompt(parent, name, actionText, objectText, props)
-	local pp = Instance.new("ProximityPrompt")
-	pp.Name = name
-	pp.ActionText = actionText
-	pp.ObjectText = objectText
-	pp.KeyboardKeyCode = Enum.KeyCode.E
-	pp.RequiresLineOfSight = false
-	pp.MaxActivationDistance = 8
-	for k, v in pairs(props or {}) do
-		pp[k] = v
-	end
-	pp.Parent = parent
-	return pp
 end
 
 -- -------------------------------------------------------------------------
@@ -405,8 +386,12 @@ local function buildHealingFood(parent, def)
 		Enum.Material.Neon
 	)
 
-	local pp =
-		prompt(foodPart, "EatPrompt", "Eat", def.name .. " (+" .. def.heal .. " HP)", { MaxActivationDistance = 7 })
+	local pp = BuildUtil.makePrompt(foodPart, {
+		Name = "EatPrompt",
+		ActionText = "Eat",
+		ObjectText = def.name .. " (+" .. def.heal .. " HP)",
+		MaxActivationDistance = 7,
+	})
 
 	-- Two players can trigger in the same frame: only the first one eats
 	local eaten = false
@@ -450,7 +435,12 @@ local function buildChest(parent, position)
 		box(parent, "ChestLid", Vector3.new(3.1, 0.5, 2.1), position + Vector3.new(0, 1.5, 0), GOLD, Enum.Material.Wood)
 	lid.CanCollide = false
 
-	local pp = prompt(body, "ChestPrompt", "Open", "Magic Carpet Chest")
+	local pp = BuildUtil.makePrompt(body, {
+		Name = "ChestPrompt",
+		ActionText = "Open",
+		ObjectText = "Magic Carpet Chest",
+		MaxActivationDistance = 8,
+	})
 	local chestCooldowns = {}
 	Players.PlayerRemoving:Connect(function(player)
 		chestCooldowns[player.UserId] = nil
@@ -532,7 +522,12 @@ local function buildKeeper(parent, feet)
 	label.Text = "🏰 Castle Keeper"
 	label.Parent = tag
 
-	local talk = prompt(head, "TalkPrompt", "Talk", "Castle Keeper", { MaxActivationDistance = 10 })
+	local talk = BuildUtil.makePrompt(head, {
+		Name = "TalkPrompt",
+		ActionText = "Talk",
+		ObjectText = "Castle Keeper",
+		MaxActivationDistance = 10,
+	})
 	return model, talk
 end
 
@@ -620,7 +615,13 @@ end
 local function buildMagicDoor(parent, opts)
 	local door =
 		box(parent, opts.name, opts.size, opts.position, opts.color or WOOD, opts.material or Enum.Material.Wood)
-	local pp = prompt(door, "DoorPrompt", opts.actionText, opts.objectText, { HoldDuration = 0.3 })
+	local pp = BuildUtil.makePrompt(door, {
+		Name = "DoorPrompt",
+		ActionText = opts.actionText,
+		ObjectText = opts.objectText,
+		HoldDuration = 0.3,
+		MaxActivationDistance = 8,
+	})
 	pp.Triggered:Connect(function(player)
 		if opts.flag and not GameSystems.hasStoryFlag(player, opts.flag) then
 			hint(player, opts.lockedText)
@@ -648,12 +649,9 @@ local function buildPortal(parent, name, position, label, destination, gateFlag,
 			hint(player, lockedText)
 			return
 		end
-		local now = os.clock()
-		local last = padCooldowns[player.UserId]
-		if last and now - last < PAD_COOLDOWN then
+		if ToolUtil.onCooldown(padCooldowns, player.UserId, PAD_COOLDOWN) then
 			return
 		end
-		padCooldowns[player.UserId] = now
 		ToolUtil.teleport(player, CFrame.new(destination))
 	end)
 	return pad
@@ -1032,13 +1030,13 @@ local function buildBeacon(parent, tower, position)
 	light.Enabled = false
 	light.Parent = coals
 
-	local pp = prompt(
-		bowl,
-		"BeaconPrompt",
-		"Light the beacon",
-		tower.label .. " Beacon",
-		{ HoldDuration = 0.5, MaxActivationDistance = 10 }
-	)
+	local pp = BuildUtil.makePrompt(bowl, {
+		Name = "BeaconPrompt",
+		ActionText = "Light the beacon",
+		ObjectText = tower.label .. " Beacon",
+		HoldDuration = 0.5,
+		MaxActivationDistance = 10,
+	})
 	local litUntil = 0
 	pp.Triggered:Connect(function(player)
 		ToolUtil.questEvent(RemoteEvents, player, "beacon", tower.id)
@@ -1175,7 +1173,10 @@ local function buildStoreroom(parent)
 	keyGlow.Range = 8
 	keyGlow.Parent = pedestal
 
-	local keyPrompt = prompt(pedestal, "KeyPrompt", "Take the key", "Library Key", {
+	local keyPrompt = BuildUtil.makePrompt(pedestal, {
+		Name = "KeyPrompt",
+		ActionText = "Take the key",
+		ObjectText = "Library Key",
 		RequiresLineOfSight = true,
 		MaxActivationDistance = 6,
 	})

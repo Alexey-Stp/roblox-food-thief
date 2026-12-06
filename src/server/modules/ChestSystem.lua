@@ -318,8 +318,7 @@ local function handleShot(player, toolName, aimDir)
 	-- Try to damage a player
 	local targetPlayer = Players:GetPlayerFromCharacter(hitChar)
 	if targetPlayer then
-		local safe = ToolUtil.inSafeZone(Config, result.Position) or ToolUtil.inSafeZone(Config, hrp.Position)
-		if targetPlayer ~= player and Config.PVP_ENABLED and not safe then
+		if targetPlayer ~= player and ToolUtil.pvpAllowed(Config, hrp, hitChar, result.Position) then
 			local humanoid = hitChar:FindFirstChildOfClass("Humanoid")
 			if humanoid and humanoid.Health > 0 then
 				humanoid:TakeDamage(damage)

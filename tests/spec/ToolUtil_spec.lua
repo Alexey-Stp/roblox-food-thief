@@ -274,6 +274,159 @@ describe("ToolUtil", function()
 		end)
 	end)
 
+	describe("fireClient", function()
+		local function events(sent)
+			local re = {}
+			for _, name in ipairs({ "ShowDialogue", "ShowLetter", "QuestUpdate" }) do
+				re[name] = {
+					FireClient = function(_self, player, payload)
+						table.insert(sent, { name = name, player = player, payload = payload })
+					end,
+				}
+			end
+			return re
+		end
+
+		it("starts the reading grace before a dialogue reaches the player", function()
+			local Config, ToolUtil = loadConfig(), loadToolUtil()
+			local sent, player = {}, makePlayer()
+			local payload = { lines = { "a", "b" } }
+			ToolUtil.fireClient(Config, events(sent), "ShowDialogue", player, payload)
+			assert.equals(1, #sent)
+			assert.equals(player, sent[1].player)
+			assert.equals(payload, sent[1].payload)
+			assert.is_true(ToolUtil.inReadingGrace(player))
+		end)
+
+		it("starts the reading grace for a letter too", function()
+			local Config, ToolUtil = loadConfig(), loadToolUtil()
+			local sent, player = {}, makePlayer()
+			ToolUtil.fireClient(Config, events(sent), "ShowLetter", player, "letter_1")
+			assert.equals("letter_1", sent[1].payload)
+			assert.is_true(ToolUtil.inReadingGrace(player))
+		end)
+
+		it("sends any other event without a grace", function()
+			local Config, ToolUtil = loadConfig(), loadToolUtil()
+			local sent, player = {}, makePlayer()
+			ToolUtil.fireClient(Config, events(sent), "QuestUpdate", player, { step = nil })
+			assert.equals("QuestUpdate", sent[1].name)
+			assert.is_false(ToolUtil.inReadingGrace(player))
+		end)
+
+		it("does nothing when the event doesn't exist", function()
+			local Config, ToolUtil = loadConfig(), loadToolUtil()
+			assert.has_no.errors(function()
+				ToolUtil.fireClient(Config, nil, "QuestUpdate", makePlayer(), {})
+			end)
+		end)
+	end)
+
+	describe("onCooldown", function()
+		local realClock = os.clock
+		local clock = { now = 0 }
+		before_each(function()
+			os.clock = function()
+				return clock.now
+			end
+		end)
+		after_each(function()
+			os.clock = realClock
+		end)
+
+		it("never blocks the first use, even when os.clock is near 0", function()
+			local ToolUtil = loadToolUtil()
+			clock.now = 0.5
+			assert.is_false(ToolUtil.onCooldown({}, 1, 10))
+		end)
+
+		it("blocks repeats inside the window and says how long is left", function()
+			local ToolUtil = loadToolUtil()
+			local stamps = {}
+			clock.now = 100
+			assert.is_false(ToolUtil.onCooldown(stamps, 1, 10))
+			clock.now = 104
+			local waiting, left = ToolUtil.onCooldown(stamps, 1, 10)
+			assert.is_true(waiting)
+			assert.equals(6, left)
+			assert.is_false(ToolUtil.onCooldown(stamps, 2, 10), "other keys are separate")
+			clock.now = 111
+			assert.is_false(ToolUtil.onCooldown(stamps, 1, 10))
+		end)
+
+		it("doesn't restart the window while blocked", function()
+			local ToolUtil = loadToolUtil()
+			local stamps = {}
+			clock.now = 100
+			ToolUtil.onCooldown(stamps, 1, 10)
+			clock.now = 109
+			assert.is_true(ToolUtil.onCooldown(stamps, 1, 10))
+			clock.now = 110.5
+			assert.is_false(ToolUtil.onCooldown(stamps, 1, 10))
+		end)
+	end)
+
+	describe("insideBox", function()
+		it("includes the faces and excludes anything outside on any axis", function()
+			local ToolUtil = loadToolUtil()
+			local lo, hi = Vector3.new(0, 0, 0), Vector3.new(10, 5, 10)
+			assert.is_true(ToolUtil.insideBox(Vector3.new(5, 2, 5), lo, hi))
+			assert.is_true(ToolUtil.insideBox(Vector3.new(10, 5, 0), lo, hi))
+			assert.is_false(ToolUtil.insideBox(Vector3.new(11, 2, 5), lo, hi))
+			assert.is_false(ToolUtil.insideBox(Vector3.new(5, -1, 5), lo, hi))
+			assert.is_false(ToolUtil.insideBox(Vector3.new(5, 2, 10.5), lo, hi))
+		end)
+	end)
+
+	describe("pvpAllowed", function()
+		local function character(position)
+			local model = Instance.new("Model")
+			local root = Instance.new("Part")
+			root.Name = "HumanoidRootPart"
+			root.Position = position
+			root.Parent = model
+			return model, root
+		end
+		local INSIDE = Vector3.new(0, 310, 200)
+		local OUTSIDE = Vector3.new(0, 5, 0)
+
+		it("allows a hit between two players outside the Sky Castle", function()
+			local Config, ToolUtil = loadConfig(), loadToolUtil()
+			Config.PVP_ENABLED = true
+			local _, attacker = character(OUTSIDE)
+			local victim = character(OUTSIDE)
+			assert.is_true(ToolUtil.pvpAllowed(Config, attacker, victim, OUTSIDE))
+		end)
+
+		it("never allows a hit when PvP is off", function()
+			local Config, ToolUtil = loadConfig(), loadToolUtil()
+			Config.PVP_ENABLED = false
+			local _, attacker = character(OUTSIDE)
+			assert.is_false(ToolUtil.pvpAllowed(Config, attacker, character(OUTSIDE), OUTSIDE))
+		end)
+
+		it("protects a victim inside even when the part that was hit is outside", function()
+			local Config, ToolUtil = loadConfig(), loadToolUtil()
+			Config.PVP_ENABLED = true
+			local _, attacker = character(OUTSIDE)
+			assert.is_false(ToolUtil.pvpAllowed(Config, attacker, character(INSIDE), OUTSIDE))
+		end)
+
+		it("stops an attacker inside from hitting someone outside", function()
+			local Config, ToolUtil = loadConfig(), loadToolUtil()
+			Config.PVP_ENABLED = true
+			local _, attacker = character(INSIDE)
+			assert.is_false(ToolUtil.pvpAllowed(Config, attacker, character(OUTSIDE), OUTSIDE))
+		end)
+
+		it("protects a victim whose root can't be found", function()
+			local Config, ToolUtil = loadConfig(), loadToolUtil()
+			Config.PVP_ENABLED = true
+			local _, attacker = character(OUTSIDE)
+			assert.is_false(ToolUtil.pvpAllowed(Config, attacker, Instance.new("Model"), OUTSIDE))
+		end)
+	end)
+
 	describe("notify", function()
 		it("sends the text to that one player through the Notify event", function()
 			local ToolUtil = loadToolUtil()

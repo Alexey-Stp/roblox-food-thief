@@ -47,32 +47,6 @@ local function notify(player, text)
 	ToolUtil.notify(RemoteEvents, player, text)
 end
 
-local function fireClient(eventName, player, ...)
-	-- Creatures and guards leave a reader alone for a moment
-	if eventName == "ShowDialogue" then
-		local payload = ...
-		ToolUtil.startReadingGrace(Config, player, #payload.lines)
-	elseif eventName == "ShowLetter" then
-		ToolUtil.startReadingGrace(Config, player, nil)
-	end
-	local event = RemoteEvents and RemoteEvents[eventName]
-	if event then
-		event:FireClient(player, ...)
-	end
-end
-
-local function payReward(player, reward)
-	if not reward then
-		return
-	end
-	if reward.money and reward.money > 0 then
-		GameSystems.addMoney(player, reward.money)
-	end
-	if reward.score and reward.score > 0 then
-		GameSystems.addScore(player, reward.score)
-	end
-end
-
 -- Flag prefix for the saved progress of a unique-counted step
 -- Whether a quest event (kind, id) counts for a step's trigger
 local function matches(trigger, kind, id)
@@ -148,7 +122,7 @@ function QuestSystem.sendUpdate(player, completedTitle)
 			goal = step.trigger.count or 1,
 		}
 	end
-	fireClient("QuestUpdate", player, payload)
+	ToolUtil.fireClient(Config, RemoteEvents, "QuestUpdate", player, payload)
 end
 
 -- Shows a StoryContent.DIALOGUE entry on one player's screen.
@@ -158,10 +132,16 @@ function QuestSystem.showDialogue(player, key, oneOff)
 	local dialogue = StoryContent.DIALOGUE[key]
 	if dialogue then
 		if oneOff then
-			-- fireClient's own grace request is then refused by the fresh cooldown
+			-- ToolUtil.fireClient's own grace request is then refused by the fresh cooldown
 			ToolUtil.startReadingGrace(Config, player, #dialogue.lines, true)
 		end
-		fireClient("ShowDialogue", player, { speaker = dialogue.speaker, lines = dialogue.lines })
+		ToolUtil.fireClient(
+			Config,
+			RemoteEvents,
+			"ShowDialogue",
+			player,
+			{ speaker = dialogue.speaker, lines = dialogue.lines }
+		)
 	end
 end
 
@@ -198,7 +178,7 @@ local function completeStep(player, step)
 	if not GameSystems.addStoryFlag(player, step.id) then
 		return
 	end
-	payReward(player, step.reward)
+	GameSystems.payReward(player, step.reward)
 	local money = step.reward and step.reward.money
 	notify(player, "✅ Quest complete: " .. step.title .. (money and (" (+$" .. money .. ")") or ""))
 	if step.completeDialogue then
@@ -296,15 +276,15 @@ function QuestSystem.readLetter(player, letterId, position)
 		return
 	end
 	if GameSystems.recordLetterFound(player, letterId) then
-		payReward(player, StoryContent.LETTER_REWARD)
+		GameSystems.payReward(player, StoryContent.LETTER_REWARD)
 		local letters = lettersPayload(player)
 		notify(player, ("✉ You found Pip's letter #%d! (%d/%d)"):format(info.number, letters.found, letters.total))
 		if position then
-			fireClient("FoodStolen", player, position) -- sparkle burst
+			ToolUtil.fireClient(Config, RemoteEvents, "FoodStolen", player, position) -- sparkle burst
 		end
 		QuestSystem.handleEvent(player, "letter", letterId)
 	end
-	fireClient("ShowLetter", player, letterId)
+	ToolUtil.fireClient(Config, RemoteEvents, "ShowLetter", player, letterId)
 	QuestSystem.sendUpdate(player)
 end
 
@@ -321,15 +301,13 @@ function QuestSystem.attachLetter(letterId, part)
 	-- Nobody is attacked while reading a letter
 	CollectionService:AddTag(part, NpcUtil.SAFE_TAG)
 
-	local prompt = Instance.new("ProximityPrompt")
-	prompt.Name = "LetterPrompt"
-	prompt.ActionText = "Read letter"
-	prompt.ObjectText = "Letter #" .. info.number .. " for " .. StoryContent.CHILD_NAME
-	prompt.KeyboardKeyCode = Enum.KeyCode.E
-	prompt.HoldDuration = 0.3
-	prompt.RequiresLineOfSight = false
-	prompt.MaxActivationDistance = 10
-	prompt.Parent = part
+	local prompt = BuildUtil.makePrompt(part, {
+		Name = "LetterPrompt",
+		ActionText = "Read letter",
+		ObjectText = "Letter #" .. info.number .. " for " .. StoryContent.CHILD_NAME,
+		HoldDuration = 0.3,
+		MaxActivationDistance = 10,
+	})
 	prompt.Triggered:Connect(function(player)
 		QuestSystem.readLetter(player, letterId, part.Position)
 	end)

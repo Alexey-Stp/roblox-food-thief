@@ -61,6 +61,7 @@ local function playerInLineOfFire(position)
 	local humanoid = Instance.new("Humanoid")
 	humanoid.Parent = character
 	local body = Instance.new("Part")
+	body.Name = "HumanoidRootPart" -- real characters always have one; pvpAllowed checks it
 	body.Position = position
 	body.Parent = character
 	character.Parent = workspace

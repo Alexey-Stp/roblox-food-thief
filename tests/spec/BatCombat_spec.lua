@@ -348,6 +348,48 @@ describe("BatCombat", function()
 
 			assert.equals(100, victimHumanoid.Health)
 		end)
+
+		it("protects a player inside the Sky Castle even when only a limb outside is in reach", function()
+			local BatCombat = loadBatCombat()
+			local Config = loadConfig()
+			local Players = game:GetService("Players")
+			local remoteEvents = makeRemoteEvents()
+
+			-- Attacker just below the castle; the victim's root is inside it (min Y 280)
+			local attacker = makeAttacker(Vector3.new(0, 274, 200))
+			local victim, character, victimHumanoid = makeVictim("EdgeGuest", Vector3.new(0, 283, 200))
+			local arm = Instance.new("Part")
+			arm.Name = "LeftFoot"
+			arm.Position = Vector3.new(0, 279, 200) -- outside the castle box, in bat range
+			rawset(arm, "_parent", character)
+			table.insert(character._children, arm)
+
+			Players._playerList = { attacker, victim }
+			Players._charMap[victim.Character] = victim
+
+			initBatCombat(BatCombat, remoteEvents, Config)
+			swing(remoteEvents, attacker)
+
+			assert.equals(100, victimHumanoid.Health)
+		end)
+
+		it("stops an attacker inside the Sky Castle from hitting a player outside it", function()
+			local BatCombat = loadBatCombat()
+			local Config = loadConfig()
+			local Players = game:GetService("Players")
+			local remoteEvents = makeRemoteEvents()
+
+			local attacker = makeAttacker(Vector3.new(0, 281, 200))
+			local victim, _, victimHumanoid = makeVictim("Below", Vector3.new(0, 274, 200))
+
+			Players._playerList = { attacker, victim }
+			Players._charMap[victim.Character] = victim
+
+			initBatCombat(BatCombat, remoteEvents, Config)
+			swing(remoteEvents, attacker)
+
+			assert.equals(100, victimHumanoid.Health)
+		end)
 	end)
 
 	-- -----------------------------------------------------------------------

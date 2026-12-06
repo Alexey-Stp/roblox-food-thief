@@ -438,6 +438,19 @@ function GameSystems.addScore(player, amount)
 	addToStat(player, "Score", amount)
 end
 
+-- Pays a { money?, score? } reward (quests, letters, mystery). nil is a no-op.
+function GameSystems.payReward(player, reward)
+	if not reward then
+		return
+	end
+	if reward.money and reward.money > 0 then
+		GameSystems.addMoney(player, reward.money)
+	end
+	if reward.score and reward.score > 0 then
+		GameSystems.addScore(player, reward.score)
+	end
+end
+
 -- Atomically checks and deducts Money. Returns true when the purchase succeeded.
 function GameSystems.trySpend(player, amount)
 	local m = getStat(player, "Money")

@@ -233,16 +233,13 @@ local function makeFrame(spot)
 end
 
 local function addPrompt(parent, name, actionText, objectText)
-	local prompt = Instance.new("ProximityPrompt")
-	prompt.Name = name
-	prompt.ActionText = actionText
-	prompt.ObjectText = objectText
-	prompt.KeyboardKeyCode = Enum.KeyCode.E
-	prompt.HoldDuration = 0
-	prompt.RequiresLineOfSight = false
-	prompt.MaxActivationDistance = 10
-	prompt.Parent = parent
-	return prompt
+	return BuildUtil.makePrompt(parent, {
+		Name = name,
+		ActionText = actionText,
+		ObjectText = objectText,
+		HoldDuration = 0,
+		MaxActivationDistance = 10,
+	})
 end
 
 -- Builds one messenger animal (clue.shape) at spot = { pos, face }.

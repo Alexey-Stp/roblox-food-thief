@@ -46,6 +46,20 @@ function BuildUtil.makeDecor(part)
 end
 
 -- Full-face text label on one face of a part.
+-- Adds a ProximityPrompt to parent: key E and no line-of-sight check by
+-- default, then props (Name, ActionText, ObjectText, MaxActivationDistance, …)
+-- applied on top. Returns the prompt.
+function BuildUtil.makePrompt(parent, props)
+	local prompt = Instance.new("ProximityPrompt")
+	prompt.KeyboardKeyCode = Enum.KeyCode.E
+	prompt.RequiresLineOfSight = false
+	for key, value in pairs(props or {}) do
+		prompt[key] = value
+	end
+	prompt.Parent = parent
+	return prompt
+end
+
 function BuildUtil.addLabel(part, face, text, textColor, font)
 	local gui = Instance.new("SurfaceGui")
 	gui.Face = face

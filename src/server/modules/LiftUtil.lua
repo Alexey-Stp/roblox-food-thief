@@ -404,15 +404,14 @@ function LiftUtil.build(parent, opts)
 		})
 		BuildUtil.addLabel(buttonPart, side.face, stop.label, Color3.fromRGB(60, 30, 0))
 
-		local prompt = Instance.new("ProximityPrompt")
-		prompt.Name = "GoPrompt"
-		prompt.ActionText = "Go to " .. stop.label
-		prompt.ObjectText = title
-		prompt.Exclusivity = Enum.ProximityPromptExclusivity.AlwaysShow
-		prompt.RequiresLineOfSight = false
-		prompt.MaxActivationDistance = size
-		prompt.HoldDuration = 0
-		prompt.Parent = buttonPart
+		local prompt = BuildUtil.makePrompt(buttonPart, {
+			Name = "GoPrompt",
+			ActionText = "Go to " .. stop.label,
+			ObjectText = title,
+			Exclusivity = Enum.ProximityPromptExclusivity.AlwaysShow,
+			MaxActivationDistance = size,
+			HoldDuration = 0,
+		})
 		prompt.Triggered:Connect(function()
 			lift.moveTo(index)
 		end)
@@ -431,13 +430,12 @@ function LiftUtil.build(parent, opts)
 			Material = Enum.Material.Neon,
 			Parent = model,
 		})
-		local prompt = Instance.new("ProximityPrompt")
-		prompt.Name = "CallPrompt"
-		prompt.ActionText = "Call " .. title
-		prompt.ObjectText = stop.label
-		prompt.RequiresLineOfSight = false
-		prompt.MaxActivationDistance = 10
-		prompt.Parent = callPart
+		local prompt = BuildUtil.makePrompt(callPart, {
+			Name = "CallPrompt",
+			ActionText = "Call " .. title,
+			ObjectText = stop.label,
+			MaxActivationDistance = 10,
+		})
 		prompt.Triggered:Connect(function()
 			lift.call(index)
 		end)

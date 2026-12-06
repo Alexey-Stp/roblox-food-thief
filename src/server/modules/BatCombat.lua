@@ -177,9 +177,12 @@ function BatCombat.init(remoteEvents, config)
 			local otherChar = part.Parent
 			if otherChar then
 				local other = Players:GetPlayerFromCharacter(otherChar)
-				-- No PvP in the Sky Castle: neither player may be inside it
-				local safe = ToolUtil.inSafeZone(Config, part.Position) or ToolUtil.inSafeZone(Config, myHRP.Position)
-				if other and other ~= player and not hitPlayers[other] and not safe then
+				if
+					other
+					and other ~= player
+					and not hitPlayers[other]
+					and ToolUtil.pvpAllowed(Config, myHRP, otherChar, part.Position)
+				then
 					local humanoid = otherChar:FindFirstChildOfClass("Humanoid")
 					if humanoid and humanoid.Health > 0 then
 						hitPlayers[other] = true

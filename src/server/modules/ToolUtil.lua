@@ -319,6 +319,36 @@ function ToolUtil.notify(remoteEvents, player, text)
 	end
 end
 
+-- Fires a server → client event at one player. ShowDialogue and ShowLetter
+-- start the reading grace first, so creatures and guards leave every reader
+-- alone without each sender remembering to. remoteEvents may be nil in specs.
+function ToolUtil.fireClient(config, remoteEvents, eventName, player, ...)
+	if eventName == "ShowDialogue" then
+		local payload = ...
+		ToolUtil.startReadingGrace(config, player, #payload.lines)
+	elseif eventName == "ShowLetter" then
+		ToolUtil.startReadingGrace(config, player, nil)
+	end
+	local event = remoteEvents and remoteEvents[eventName]
+	if event then
+		event:FireClient(player, ...)
+	end
+end
+
+-- Nil-safe os.clock debounce for repeating interactions. stamps is the
+-- caller's table and key is usually player.UserId. While the window runs it
+-- returns true and the seconds left; otherwise it records now and returns
+-- false. The first use is never blocked, even when os.clock is near 0.
+function ToolUtil.onCooldown(stamps, key, seconds)
+	local now = os.clock()
+	local last = stamps[key]
+	if last and now - last < seconds then
+		return true, seconds - (now - last)
+	end
+	stamps[key] = now
+	return false
+end
+
 -- Reports quest progress (QuestSystem listens on the QuestEvent bus).
 -- kind / id name what happened, e.g. ("sell"), ("visit", "sky_castle"),
 -- ("defeated", "wolf"). remoteEvents may be nil or hand-built in specs.
@@ -387,6 +417,16 @@ function ToolUtil.teleport(player, cframe)
 	return true
 end
 
+-- True when position lies inside the axis-aligned box boxMin..boxMax (faces included)
+function ToolUtil.insideBox(position, boxMin, boxMax)
+	return position.X >= boxMin.X
+		and position.X <= boxMax.X
+		and position.Y >= boxMin.Y
+		and position.Y <= boxMax.Y
+		and position.Z >= boxMin.Z
+		and position.Z <= boxMax.Z
+end
+
 -- True when position is inside Config.SKY_CASTLE_BOUNDS, where players can't
 -- hurt each other (bat and guns still hit NPCs and crates there).
 function ToolUtil.inSafeZone(config, position)
@@ -394,12 +434,26 @@ function ToolUtil.inSafeZone(config, position)
 	if not zone or not position then
 		return false
 	end
-	return position.X >= zone.min.X
-		and position.X <= zone.max.X
-		and position.Y >= zone.min.Y
-		and position.Y <= zone.max.Y
-		and position.Z >= zone.min.Z
-		and position.Z <= zone.max.Z
+	return ToolUtil.insideBox(position, zone.min, zone.max)
+end
+
+-- Whether a player weapon may hurt another player: PvP must be on, and
+-- neither player may be in the Sky Castle. The victim's root is checked as
+-- well as the point that was hit, because a limb can stick out of the zone;
+-- a victim without a root is treated as protected.
+function ToolUtil.pvpAllowed(config, attackerRoot, victimCharacter, hitPosition)
+	if not config.PVP_ENABLED then
+		return false
+	end
+	local victimRoot = victimCharacter and victimCharacter:FindFirstChild("HumanoidRootPart")
+	if not victimRoot then
+		return false
+	end
+	return not (
+		ToolUtil.inSafeZone(config, attackerRoot.Position)
+		or ToolUtil.inSafeZone(config, victimRoot.Position)
+		or ToolUtil.inSafeZone(config, hitPosition)
+	)
 end
 
 -- Gives server physics ownership of an unanchored assembly so clients

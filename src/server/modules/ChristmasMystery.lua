@@ -60,41 +60,10 @@ local function notify(player, text)
 	ToolUtil.notify(RemoteEvents, player, text)
 end
 
-local function fireClient(eventName, player, payload)
-	if eventName == "ShowDialogue" then
-		-- Creatures and guards leave a listener alone for a moment
-		ToolUtil.startReadingGrace(Config, player, #payload.lines)
-	end
-	local event = RemoteEvents and RemoteEvents[eventName]
-	if event then
-		event:FireClient(player, payload)
-	end
-end
-
-local function payReward(player, reward)
-	if reward.money and reward.money > 0 then
-		GameSystems.addMoney(player, reward.money)
-	end
-	if reward.score and reward.score > 0 then
-		GameSystems.addScore(player, reward.score)
-	end
-end
-
 local function append(list, items)
 	for _, item in ipairs(items) do
 		table.insert(list, item)
 	end
-end
-
--- Nil-safe per-player debounce: true when the player must wait
-local function onCooldown(stamps, player)
-	local now = os.clock()
-	local last = stamps[player.UserId]
-	if last and now - last < Config.MYSTERY_TALK_COOLDOWN then
-		return true
-	end
-	stamps[player.UserId] = now
-	return false
 end
 
 -- { [clueId] = true } for every clue the player has found
@@ -178,7 +147,7 @@ function ChristmasMystery.sendUpdate(player)
 			table.insert(ids, clue.id)
 		end
 	end
-	fireClient("MysteryUpdate", player, {
+	ToolUtil.fireClient(Config, RemoteEvents, "MysteryUpdate", player, {
 		active = themeOn(),
 		found = ids,
 		total = #MYSTERY.clues,
@@ -235,7 +204,7 @@ function ChristmasMystery.talk(player, clueId)
 		notify(player, MYSTERY.loading)
 		return
 	end
-	if onCooldown(lastTalk, player) then
+	if ToolUtil.onCooldown(lastTalk, player.UserId, Config.MYSTERY_TALK_COOLDOWN) then
 		return
 	end
 
@@ -263,7 +232,7 @@ function ChristmasMystery.talk(player, clueId)
 		append(lines, clue.lines)
 		-- The flag goes in before the reward, so a clue never pays twice
 		if GameSystems.addStoryFlag(player, MysteryRules.clueFlag(clueId)) then
-			payReward(player, Config.MYSTERY_CLUE_REWARD)
+			GameSystems.payReward(player, Config.MYSTERY_CLUE_REWARD)
 		end
 		found[clueId] = true
 		table.insert(lines, reminder(found, index))
@@ -276,7 +245,13 @@ function ChristmasMystery.talk(player, clueId)
 	if clue.night and isNight() then
 		table.insert(lines, 1, clue.night)
 	end
-	fireClient("ShowDialogue", player, { speaker = clue.messenger, icon = clue.icon, lines = lines })
+	ToolUtil.fireClient(
+		Config,
+		RemoteEvents,
+		"ShowDialogue",
+		player,
+		{ speaker = clue.messenger, icon = clue.icon, lines = lines }
+	)
 end
 
 -- -------------------------------------------------------------------------
@@ -344,7 +319,7 @@ function ChristmasMystery.openPresent(player)
 		notify(player, MYSTERY.loading)
 		return
 	end
-	if onCooldown(lastOpen, player) then
+	if ToolUtil.onCooldown(lastOpen, player.UserId, Config.MYSTERY_TALK_COOLDOWN) then
 		return
 	end
 	local found = MysteryRules.foundCount(MYSTERY.clues, foundSet(player))
@@ -363,15 +338,21 @@ function ChristmasMystery.openPresent(player)
 		GameSystems.addStoryFlag(player, MysteryRules.KEEPSAKE_FLAG)
 		-- Leaderstats are public, so the child's reward is the same as everyone's:
 		-- her special present is the finale on her own screen
-		payReward(player, Config.MYSTERY_FINALE_REWARD)
+		GameSystems.payReward(player, Config.MYSTERY_FINALE_REWARD)
 		giveGiftFood(player)
 		ChristmasMystery.applyKeepsake(player)
 		ChristmasMystery.sendUpdate(player)
 	end
 
 	-- Every time: replaying the reveal is free
-	fireClient("PlayFinale", player, { variant = kind, position = refs and refs.presentPart.Position })
-	fireClient("ShowDialogue", player, {
+	ToolUtil.fireClient(
+		Config,
+		RemoteEvents,
+		"PlayFinale",
+		player,
+		{ variant = kind, position = refs and refs.presentPart.Position }
+	)
+	ToolUtil.fireClient(Config, RemoteEvents, "ShowDialogue", player, {
 		speaker = MYSTERY.finale.speaker,
 		icon = MYSTERY.finale.icon,
 		lines = finaleLines(player, kind),
