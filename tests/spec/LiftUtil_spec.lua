@@ -379,7 +379,7 @@ describe("LiftUtil", function()
             lift.moveTo(2)
 
             assert.not_nil(rider:GetAttribute("LastServerTeleport"))
-            assert.not_nil(hrp.CFrame)
+            assert.not_nil(rawget(hrp, "CFrame"), "moved back onto the cab")
         end)
 
         it("does not teleport a rider who walked away from the shaft", function()

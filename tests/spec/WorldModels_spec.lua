@@ -110,21 +110,47 @@ end)
 -- skin file with a script in it is a free model that wasn't cleaned.
 local ASSET_DIRS = { "src/assets", "src/materials" }
 
+-- Every .rbxmx under dir. LuaJIT's pipe:close() reports no exit status, so
+-- the command prints find's own as its last line: a folder find can't read
+-- fails the scan instead of quietly finding nothing. A readable folder with no
+-- files is a valid, empty scan.
+local function scanAssets(dir)
+    local pipe = assert(io.popen('find "' .. dir .. '" -name "*.rbxmx" 2>/dev/null; echo "find-exit:$?"'))
+    local files, status = {}, nil
+    for line in pipe:lines() do
+        local code = line:match("^find%-exit:(%d+)$")
+        if code then
+            status = tonumber(code)
+        else
+            table.insert(files, line)
+        end
+    end
+    pipe:close()
+    assert(status == 0, ("could not scan %s (find exit %s)"):format(dir, tostring(status)))
+    return files
+end
+
 local function listAssets()
     local files = {}
     for _, dir in ipairs(ASSET_DIRS) do
-        local pipe = io.popen('find "' .. dir .. '" -name "*.rbxmx" 2>/dev/null')
-        if pipe then
-            for path in pipe:lines() do
-                table.insert(files, path)
-            end
-            pipe:close()
+        for _, path in ipairs(scanAssets(dir)) do
+            table.insert(files, path)
         end
     end
     return files
 end
 
 describe("cosmetic asset files", function()
+    it("a folder the scan can't read fails it", function()
+        assert.has_error(function()
+            scanAssets("src/no-such-folder")
+        end)
+    end)
+
+    it("a readable folder with no asset files is a valid, empty scan", function()
+        assert.are.same({}, scanAssets("tests/mock"))
+    end)
+
     it("the script finder sees every kind of script", function()
         local sample = '<Item class="ModuleScript" referent="RBX1"><Properties>'
             .. '<string name="Name">Weld</string><ProtectedString name="Source"></ProtectedString>'

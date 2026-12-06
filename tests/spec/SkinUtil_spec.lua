@@ -185,6 +185,28 @@ describe("SkinUtil.apply", function()
         assert.near(-0.5, bottom.Z, 1e-6)
     end)
 
+    it("measures a tilted skin along world Y, not along its pivot", function()
+        local SkinUtil = loadSkinUtil()
+        -- A 2 x 6 x 1 board lying on its back: its long side runs along world
+        -- Z, so it stands 1 stud tall although its own Y size is 6
+        local skin = Instance.new("Model")
+        skin.Name = "wolf"
+        local board = makePart("Board", Vector3.new(2, 6, 1), Vector3.new(0, 10, 0), skin)
+        local lying = CFrame.new(board.Position)
+        lying.UpVector = Vector3.new(0, 0, 1)
+        lying.LookVector = Vector3.new(0, 1, 0)
+        board.CFrame = lying
+        storeSkins(skin)
+        local model, torso = makeCreature()
+
+        assert.is_true(SkinUtil.apply(loadConfig(), model, torso, "wolf"))
+
+        local worn = model:FindFirstChild("Skin")
+        assert.equals(4, worn:GetScale(), "1 stud tall, fitted to the 4-stud blocks")
+        -- now 4 studs tall (half height 2), so its centre sits 2 above the feet
+        assert.near(2, worn:FindFirstChild("Board").Position.Y, 1e-6)
+    end)
+
     it("multiplies the fit by the kind's scale tweak", function()
         local SkinUtil = loadSkinUtil()
         local Config = loadConfig()

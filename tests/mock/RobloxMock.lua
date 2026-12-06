@@ -93,9 +93,15 @@ end
 CFrame = {}
 CFrame.__index = CFrame
 
--- A mock CFrame keeps only its Position; rotation is not modelled.
+-- A mock CFrame keeps its Position and its axes (identity unless a spec sets
+-- RightVector / UpVector / LookVector); rotation maths is not modelled.
 local function makeCFrame(position)
-    return setmetatable({ Position = position or Vector3.new(0, 0, 0) }, CFrame)
+    return setmetatable({
+        Position = position or Vector3.new(0, 0, 0),
+        RightVector = Vector3.new(1, 0, 0),
+        UpVector = Vector3.new(0, 1, 0),
+        LookVector = Vector3.new(0, 0, -1),
+    }, CFrame)
 end
 
 function CFrame.new(x, y, z)
@@ -380,6 +386,11 @@ function Instance.new(className)
         end,
         __index = function(t, k)
             if k == "Parent" then return rawget(t, "_parent") end
+            -- A part whose CFrame was never set sits unrotated at its Position.
+            -- Specs that check whether code wrote a CFrame use rawget(part, "CFrame").
+            if k == "CFrame" and rawget(t, "CFrame") == nil then
+                return CFrame.new(rawget(t, "Position"))
+            end
             return rawget(t, k)
         end,
     }

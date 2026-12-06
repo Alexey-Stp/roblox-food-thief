@@ -47,28 +47,53 @@ local function partsOf(root)
 	return parts
 end
 
-local function bottomCentre(model)
-	local box, size = model:GetBoundingBox()
-	return box.Position - Vector3.new(0, size.Y / 2, 0), size
+-- The world-axis box round the parts (lowest and highest corner), measured
+-- along world X/Y/Z whichever way the model's pivot or its parts are turned.
+-- A model's own bounding box follows its pivot, so a free model saved tilted
+-- would report the wrong height and the wrong feet.
+local function worldBounds(parts)
+	local lo, hi
+	for _, part in ipairs(parts) do
+		local cf, half = part.CFrame, part.Size * 0.5
+		local r, u, l = cf.RightVector, cf.UpVector, cf.LookVector
+		local reach = Vector3.new(
+			math.abs(r.X) * half.X + math.abs(u.X) * half.Y + math.abs(l.X) * half.Z,
+			math.abs(r.Y) * half.X + math.abs(u.Y) * half.Y + math.abs(l.Y) * half.Z,
+			math.abs(r.Z) * half.X + math.abs(u.Z) * half.Y + math.abs(l.Z) * half.Z
+		)
+		local a, b = part.Position - reach, part.Position + reach
+		if lo then
+			lo = Vector3.new(math.min(lo.X, a.X), math.min(lo.Y, a.Y), math.min(lo.Z, a.Z))
+			hi = Vector3.new(math.max(hi.X, b.X), math.max(hi.Y, b.Y), math.max(hi.Z, b.Z))
+		else
+			lo, hi = a, b
+		end
+	end
+	return lo, hi
 end
 
--- Sizes the skin to the block model's height (times tweak.scale), stands it
--- on the blocks' bottom centre (raised by tweak.lift) and turns it tweak.yaw
--- degrees about that point. False when the skin has no height to fit.
-local function fit(skin, blocksBottom, blocksSize, tweak)
-	local skinHeight = skin:GetExtentsSize().Y
+-- Centre of the bottom face of a worldBounds box: where the feet go
+local function bottomOf(lo, hi)
+	return Vector3.new((lo.X + hi.X) / 2, lo.Y, (lo.Z + hi.Z) / 2)
+end
+
+-- Sizes the skin to the blocks' height (times tweak.scale), stands it on the
+-- blocks' bottom centre (raised by tweak.lift) and turns it tweak.yaw degrees
+-- about that point. False when the skin has no height to fit.
+local function fit(skin, skinParts, blocksLo, blocksHi, tweak)
+	local lo, hi = worldBounds(skinParts)
+	local skinHeight = hi.Y - lo.Y
 	if not (skinHeight > 0) then
 		return false
 	end
-	local factor = blocksSize.Y / skinHeight * (tweak.scale or 1)
+	local factor = (blocksHi.Y - blocksLo.Y) / skinHeight * (tweak.scale or 1)
 	if not (factor > 0 and factor < math.huge) then
 		return false
 	end
 	skin:ScaleTo(skin:GetScale() * factor)
 
-	local target = blocksBottom + Vector3.new(0, tweak.lift or 0, 0)
-	local skinBottom = bottomCentre(skin)
-	skin:PivotTo(skin:GetPivot() + (target - skinBottom))
+	local target = bottomOf(blocksLo, blocksHi) + Vector3.new(0, tweak.lift or 0, 0)
+	skin:PivotTo(skin:GetPivot() + (target - bottomOf(worldBounds(skinParts))))
 
 	local yaw = tweak.yaw or 0
 	if yaw ~= 0 then
@@ -96,9 +121,9 @@ function SkinUtil.apply(Config, model, torso, kindName)
 	strip(skin)
 	local skinParts = partsOf(skin)
 	local blocks = partsOf(model)
-	local blocksBottom, blocksSize = bottomCentre(model)
 	local tweak = Config.CREATURE_SKINS and Config.CREATURE_SKINS[kindName] or {}
-	if #skinParts == 0 or not fit(skin, blocksBottom, blocksSize, tweak) then
+	local blocksLo, blocksHi = worldBounds(blocks)
+	if #skinParts == 0 or not blocksLo or not fit(skin, skinParts, blocksLo, blocksHi, tweak) then
 		skin:Destroy()
 		return false
 	end

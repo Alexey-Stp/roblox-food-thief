@@ -14,25 +14,25 @@ Work on a new branch (we're on `main`). Following the repo convention, save this
 
 ## 1. Movement caps: speed 32, jump 80 (user's choice)
 
-**Config** ([Config.lua:71-81](src/server/modules/Config.lua#L71-L81)):
+**Config** ([Config.lua:71-81](../../../src/server/modules/Config.lua#L71-L81)):
 - `MAX_WALK_SPEED = 32` (twice the default 16). Players outrun wolves (16) and bears (24) but not occultists (36), so floor 3 stays the hardest.
 - `MAX_JUMP_POWER = 80`, a jump of about 16 studs (height = JP² / (2 × 196.2)). That is less than `FLOOR_HEIGHT` 25, so floors still need the stairs or lifts.
 - Smaller steps: `SPEED_BOOST = 2` (8 purchases), `JUMP_BOOST = 5` (6 purchases). *My call:* costs stay at 100 / 150.
 
-**Saved values above the new cap** ([GameSystems.lua:255-263](src/server/modules/GameSystems.lua#L255-L263) `loadMovementValue`): today a value above the cap resets to the default. Players who paid their way to 500 would lose everything. *My call:* clamp to the new cap instead (keep the non-number → default branch, and add a NaN guard). Update the comment there.
+**Saved values above the new cap** ([GameSystems.lua:255-263](../../../src/server/modules/GameSystems.lua#L255-L263) `loadMovementValue`): today a value above the cap resets to the default. Players who paid their way to 500 would lose everything. *My call:* clamp to the new cap instead (keep the non-number → default branch, and add a NaN guard). Update the comment there.
 
-**Jump always takes effect:** in `applySettings` ([GameSystems.lua:241](src/server/modules/GameSystems.lua#L241)), set `humanoid.UseJumpPower = true`. Otherwise a place whose StarterPlayer uses JumpHeight silently ignores both the JumpPower upgrades and the stun's `JumpPower = 0`.
+**Jump always takes effect:** in `applySettings` ([GameSystems.lua:241](../../../src/server/modules/GameSystems.lua#L241)), set `humanoid.UseJumpPower = true`. Otherwise a place whose StarterPlayer uses JumpHeight silently ignores both the JumpPower upgrades and the stun's `JumpPower = 0`.
 
 **Tests:**
-- [GameSystems_spec.lua:447](tests/spec/GameSystems_spec.lua#L447): out-of-range saves now load at the cap. Add a case where a saved 500 / 500 loads as 32 / 80, and assert `UseJumpPower` after apply.
-- [Config_spec.lua:196](tests/spec/Config_spec.lua#L196): add an invariant that the max jump height stays below `FLOOR_HEIGHT`.
+- [GameSystems_spec.lua:447](../../../tests/spec/GameSystems_spec.lua#L447): out-of-range saves now load at the cap. Add a case where a saved 500 / 500 loads as 32 / 80, and assert `UseJumpPower` after apply.
+- [Config_spec.lua:196](../../../tests/spec/Config_spec.lua#L196): add an invariant that the max jump height stays below `FLOOR_HEIGHT`.
 - `BaseBuilder_spec` already works from the constants.
 - README line 82 needs no number change. Check that nothing else in the README says 500.
 
 ## 2. Creature skins (user's choice: skins they pick)
 
 **Where skins live:**
-- New Rojo mapping `ServerStorage.CreatureSkins` ← `src/assets/CreatureSkins/` in [default.project.json](default.project.json). The folder is kept in git with a placeholder; confirm Rojo ignores it.
+- New Rojo mapping `ServerStorage.CreatureSkins` ← `src/assets/CreatureSkins/` in [default.project.json](../../../default.project.json). The folder is kept in git with a placeholder; confirm Rojo ignores it.
 - One `.rbxmx` model per kind, named after the kind: `wolf`, `bear`, `occultist`, `knight`, `ghost`, `bat`.
 - ServerStorage keeps the originals hidden. The server clones a skin into the creature, which replicates to clients.
 
@@ -47,15 +47,15 @@ Work on a new branch (we're on `main`). Following the repo convention, save this
 4. Set every skin BasePart to `Anchored = false`, `CanCollide = false`, `CanQuery = false`, `CanTouch = false`, `Massless = true`, and weld it to `torso` with a WeldConstraint. Parent the skin to the model as `Skin`.
 5. Set the block parts to `Transparency = 1`, but keep them. They stay the hitboxes for `BatCombat`'s `GetPartBoundsInRadius` and guns, the `Head` anchor for CreatureFX's "!", and the flier's `AlignPosition` root. `EyeGlow` stays.
 
-**Wiring:** in `EnemyAI.spawn` ([EnemyAI.lua:719-720](src/server/modules/EnemyAI.lua#L719-L720)), call `SkinUtil.apply(Config, model, torso, kindName)` right after `build(...)`. Respawns go through `spawn`, so they get re-skinned.
+**Wiring:** in `EnemyAI.spawn` ([EnemyAI.lua:719-720](../../../src/server/modules/EnemyAI.lua#L719-L720)), call `SkinUtil.apply(Config, model, torso, kindName)` right after `build(...)`. Respawns go through `spawn`, so they get re-skinned.
 
 **What already works with no change:**
 - The strike flash is a `Highlight` on the model, so it covers the skin.
 - Health bars and the theft/defeat logic don't look at visuals.
 
-**Safety scan:** extend [WorldModels_spec.lua](tests/spec/WorldModels_spec.lua) to read `src/assets/**.rbxmx` (and `src/materials`). These files must contain **no scripts at all**: skins and textures are cosmetic, while free models often hide loaders.
+**Safety scan:** extend [WorldModels_spec.lua](../../../tests/spec/WorldModels_spec.lua) to read `src/assets/**.rbxmx` (and `src/materials`). These files must contain **no scripts at all**: skins and textures are cosmetic, while free models often hide loaders.
 
-**Mock:** add `ScaleTo`, `GetScale`, `GetExtentsSize`, `GetBoundingBox`, `GetPivot` and `PivotTo` to Model in [RobloxMock.lua](tests/mock/RobloxMock.lua). Add ServerStorage children if they're missing.
+**Mock:** add `ScaleTo`, `GetScale`, `GetExtentsSize`, `GetBoundingBox`, `GetPivot` and `PivotTo` to Model in [RobloxMock.lua](../../../tests/mock/RobloxMock.lua). Add ServerStorage children if they're missing.
 
 **New `SkinUtil_spec`:**
 - With no skin, apply returns false and nothing changes.
@@ -71,7 +71,7 @@ Work on a new branch (we're on `main`). Following the repo convention, save this
 
 ## 3. Textures: 2022 materials and named slots (user's choice)
 
-**Turn on 2022 materials and map the slots:** in [default.project.json](default.project.json) add:
+**Turn on 2022 materials and map the slots:** in [default.project.json](../../../default.project.json) add:
 ```
 "MaterialService": { "$className": "MaterialService", "$path": "src/materials",
                      "$properties": { "Use2022Materials": true } }
@@ -93,11 +93,11 @@ Work on a new branch (we're on `main`). Following the repo convention, save this
 | `castlePlatform` | `buildPlatform` | Pebble |
 | `castleRoof` | roof and merlons | RoofShingles / Slate |
 
-**The helper:** add `BuildUtil.applySurface(part, surface)` in [BuildUtil.lua](src/shared/BuildUtil.lua). It sets `Material`, `Color` and `MaterialVariant`. A variant name with no matching `MaterialVariant` falls back to the built-in material, so empty slots look fine. Builders call it, or pass `surface =` to `makePart`, in place of their hard-coded material and colour for those parts. Parts outside the table (furniture, neon, glass, decor) don't change.
+**The helper:** add `BuildUtil.applySurface(part, surface)` in [BuildUtil.lua](../../../src/shared/BuildUtil.lua). It sets `Material`, `Color` and `MaterialVariant`. A variant name with no matching `MaterialVariant` falls back to the built-in material, so empty slots look fine. Builders call it, or pass `surface =` to `makePart`, in place of their hard-coded material and colour for those parts. Parts outside the table (furniture, neon, glass, decor) don't change.
 
 **Tests:**
-- [RestaurantBuilder_spec.lua:182](tests/spec/RestaurantBuilder_spec.lua#L182) and [:405](tests/spec/RestaurantBuilder_spec.lua#L405) currently assert Concrete and Cobblestone. Change them to assert the material of the matching `Config.SURFACES` slot.
-- [ChristmasDecor_spec.lua:194](tests/spec/ChristmasDecor_spec.lua#L194): also assert that the variant was cleared or set to the snow slot.
+- [RestaurantBuilder_spec.lua:182](../../../tests/spec/RestaurantBuilder_spec.lua#L182) and [:405](../../../tests/spec/RestaurantBuilder_spec.lua#L405) currently assert Concrete and Cobblestone. Change them to assert the material of the matching `Config.SURFACES` slot.
+- [ChristmasDecor_spec.lua:194](../../../tests/spec/ChristmasDecor_spec.lua#L194): also assert that the variant was cleared or set to the snow slot.
 - `BuildUtil_spec`: `applySurface` sets all three fields.
 - `Config_spec`: every surface has a material, a colour and a unique variant name.
 
