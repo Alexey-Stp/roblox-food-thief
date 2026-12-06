@@ -7,7 +7,13 @@
 --
 -- The language buttons always show their own names, and the "Язык / Language"
 -- line is in both languages, so a player can find their way back from either.
+-- The ⚙ itself shows the current language (⚙ EN / ⚙ RU) so it is easy to spot.
+--
+-- Roblox's own menu (Esc → Settings) switches the language too, once Russian
+-- is turned on in Creator Hub → Localization: RobloxLanguage sends each pick
+-- there through the same SetLanguage remote.
 
+local LocalizationService = game:GetService("LocalizationService")
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local TweenService = game:GetService("TweenService")
@@ -18,6 +24,7 @@ local Shared = ReplicatedStorage:WaitForChild("Shared")
 local Locale = require(Shared:WaitForChild("Locale"))
 local LocaleStamp = require(Shared:WaitForChild("LocaleStamp"))
 local SetLanguage = Shared:WaitForChild("Events"):WaitForChild("SetLanguage")
+local RobloxLanguage = require(script.Parent:WaitForChild("RobloxLanguage"))
 
 local PARCHMENT = Color3.fromRGB(250, 238, 205)
 local BROWN = Color3.fromRGB(150, 105, 60)
@@ -52,10 +59,10 @@ screenGui.IgnoreGuiInset = false
 screenGui.DisplayOrder = 11 -- above the letters window (10)
 screenGui.Parent = localPlayer:WaitForChild("PlayerGui")
 
--- ⚙ next to the clock panel (8..178)
+-- ⚙ and the current language, next to the clock panel (8..178)
 local gear = button(screenGui, Color3.fromRGB(30, 80, 160))
 gear.Name = "SettingsButton"
-gear.Size = UDim2.new(0, 32, 0, 32)
+gear.Size = UDim2.new(0, 64, 0, 32)
 gear.Position = UDim2.new(0, 186, 0, 8)
 gear.BackgroundTransparency = 0.3
 gear.TextSize = 20
@@ -124,6 +131,7 @@ LocaleStamp.stamp(close, "ui.close")
 
 local function refreshLanguage()
 	local current = Locale.of(localPlayer)
+	gear.Text = "⚙ " .. string.upper(current)
 	for lang, b in pairs(languageButtons) do
 		local selected = lang == current
 		b.BackgroundColor3 = selected and BERRY or OFF
@@ -149,3 +157,14 @@ end)
 
 Locale.onChange(localPlayer, refreshLanguage)
 refreshLanguage()
+
+-- Roblox's own language menu switches the game too. Getting the Translator
+-- yields (and can fail), so the panel above is built first.
+task.spawn(function()
+	local ok, translator = pcall(LocalizationService.GetTranslatorForPlayerAsync, LocalizationService, localPlayer)
+	if ok and translator then
+		RobloxLanguage.follow(translator, function(lang)
+			SetLanguage:FireServer(lang)
+		end)
+	end
+end)
