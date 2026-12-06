@@ -10,20 +10,29 @@
 -- The child's name comes from CHILD_FORMS below, declined by case; never
 -- write it out by hand. StoryContent_spec checks that every English text field
 -- has a Russian one here and that nothing unknown is added.
+-- Letters, quests and dialogue are read by every player, so they never give
+-- the reader a gender ("Небесный лифт найден", not "Ты нашла"); a spec checks.
+
+local StoryContent = require(script.Parent.StoryContent)
 
 local Ru = {}
 
--- Агата in each case: именительный, родительный, дательный, винительный,
--- творительный, предложный, and in capitals
-local CHILD = {
-	nom = "Агата",
-	gen = "Агаты",
-	dat = "Агате",
-	acc = "Агату",
-	ins = "Агатой",
-	pre = "Агате",
-	caps = "АГАТА",
+-- The child's name in Russian for each StoryContent.CHILD_NAME, in every case:
+-- именительный, родительный, дательный, винительный, творительный, предложный,
+-- and in capitals. Renaming the child means adding a row here (a spec checks);
+-- until then the name shows as it is in English.
+local CHILD_FORMS_BY_NAME = {
+	Agata = {
+		nom = "Агата",
+		gen = "Агаты",
+		dat = "Агате",
+		acc = "Агату",
+		ins = "Агатой",
+		pre = "Агате",
+		caps = "АГАТА",
+	},
 }
+local CHILD = CHILD_FORMS_BY_NAME[StoryContent.CHILD_NAME] or StoryContent.CHILD_FORMS
 Ru.CHILD_FORMS = CHILD
 
 -- The castle character who writes the letters (masculine: дракончик)
@@ -226,7 +235,7 @@ Ru.LETTERS = {
 	},
 	letter_2 = {
 		title = "Поехали вверх!",
-		body = "Ты нашла Небесный лифт, "
+		body = "Небесный лифт найден, "
 			.. CHILD.nom
 			.. "! Правда, вид потрясающий? Помаши за меня птицам.\n\n"
 			.. "Когда доберёшься до замка, найди самое тёплое местечко в Большом зале. "
@@ -258,7 +267,7 @@ Ru.LETTERS = {
 	},
 	letter_6 = {
 		title = "Тайная библиотека",
-		body = "Ты нашла мою тайную читальню! Здесь я читаю истории о смелой девочке по имени "
+		body = "Вот она, моя тайная читальня! Здесь я читаю истории о смелой девочке по имени "
 			.. CHILD.nom
 			.. ". (Ладно, некоторые из них я написал сам.)\n\n"
 			.. "А теперь спустись до самой земли и следуй за водой.\n\n"
@@ -271,7 +280,7 @@ Ru.LETTERS = {
 			.. "! Осталось всего одно письмо, и оно в сокровищнице замка.\n\n"
 			.. "Но сокровищница запечатана, и открыть её можно, только победив Теневого рыцаря. "
 			.. "Он ещё не прибыл в замок. Он ворчун, потому что его никогда не зовут на праздники, "
-			.. "вот он и не торопится. Когда он появится, будь смелой, позови друзей и помни: "
+			.. "вот он и не торопится. Когда он появится, не бойся, позови друзей и помни: "
 			.. "когда пол светится красным, отпрыгивай!\n\n"
 			.. 'Загадка:\n"Рыцарь явится — победи, дверь в сокровищницу отвори: '
 			.. 'там письмо ещё одно для тебя припасено."',
@@ -281,9 +290,9 @@ Ru.LETTERS = {
 		title = "Все письма найдены!",
 		body = "У тебя получилось, "
 			.. CHILD.nom
-			.. "! Ты нашла все-все письма!\n\n"
-			.. "Открою секрет: всё это время я летал за тобой. Слышала, как хлопают маленькие крылышки?\n\n"
-			.. "И однажды, совсем скоро, если захочешь, я буду летать рядом с тобой, куда бы ты ни пошла.\n\n"
+			.. "! Все-все письма теперь у тебя!\n\n"
+			.. "Открою секрет: всё это время я летал за тобой. Ты слышишь, как хлопают маленькие крылышки?\n\n"
+			.. "И однажды, совсем скоро, если захочешь, я буду летать рядом с тобой, куда бы ни лежал твой путь.\n\n"
 			.. "С Рождеством, и спасибо, что дружишь со мной.",
 	},
 }

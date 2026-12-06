@@ -484,6 +484,61 @@ describe("StoryContent", function()
             end
         end)
 
+        it("declines the current CHILD_NAME in Russian", function()
+            local S = load()
+            local forms = ru().CHILD_FORMS
+            assert.is_not.equals(S.CHILD_NAME, forms.nom, "add the Russian forms of " .. S.CHILD_NAME .. " to StoryContentRu")
+            for _, case in ipairs({ "nom", "gen", "dat", "acc", "ins", "pre", "caps" }) do
+                assert.is_true(type(forms[case]) == "string" and #forms[case] > 0, case)
+            end
+        end)
+
+        it("follows CHILD_NAME: a name with no Russian forms shows as it is", function()
+            local S = load()
+            S.CHILD_NAME = "Mia"
+            S.CHILD_FORMS = { nom = "Mia", gen = "Mia", dat = "Mia", acc = "Mia", ins = "Mia", pre = "Mia", caps = "MIA" }
+            package.loaded["src.shared.StoryContentRu"] = nil
+            local Ru = require("src.shared.StoryContentRu")
+            package.loaded["src.shared.StoryContent"] = nil
+            package.loaded["src.shared.StoryContentRu"] = nil
+            assert.equals("Mia", Ru.CHILD_FORMS.nom)
+            assert.is_nil(string.find(Ru.LETTERS.letter_2.body, "Агат", 1, true))
+        end)
+
+        -- Letters, quests and dialogue are read by every player: past-tense
+        -- verbs and adjectives about the reader must not have a gender. A word
+        -- ending in -ла / -лась is a feminine past tense unless it is listed
+        -- here (nouns, or a verb whose subject is not the reader)
+        local NOT_ABOUT_THE_READER = { ["стола"] = true, ["зала"] = true, ["задула"] = true }
+        local FEMININE_ADJECTIVES = { ["смелой"] = true, ["готова"] = true, ["рада"] = true, ["сама"] = true }
+
+        it("never gives the reader a gender in letters, quests and dialogue", function()
+            local R = ru()
+            local found = {}
+            local function scan(node, path)
+                if type(node) == "string" then
+                    -- The girl in Pip's stories is Agata herself, as in English
+                    node = node:gsub("о смелой девочке", "")
+                    for word in (node:lower() .. " "):gmatch("([^%s%p]+)") do
+                        local feminineVerb = (word:sub(-4) == "ла" or word:sub(-8) == "лась")
+                            and not NOT_ABOUT_THE_READER[word]
+                        if feminineVerb or FEMININE_ADJECTIVES[word] then
+                            table.insert(found, path .. ": " .. word)
+                        end
+                    end
+                elseif type(node) == "table" then
+                    for key, value in pairs(node) do
+                        scan(value, path .. "." .. tostring(type(value) == "table" and value.id or key))
+                    end
+                end
+            end
+            scan(R.LETTERS, "LETTERS")
+            scan(R.QUESTS, "QUESTS")
+            scan(R.DIALOGUE, "DIALOGUE")
+            table.sort(found)
+            assert.same({}, found)
+        end)
+
         it("addresses the first letter to the child", function()
             local R = ru()
             local named = false
