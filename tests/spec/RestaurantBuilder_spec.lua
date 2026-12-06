@@ -385,6 +385,17 @@ describe("RestaurantBuilder", function()
 	-- -----------------------------------------------------------------------
 	describe("exterior environment", function()
 
+		-- The old outdoor staircase on the east wall climbed away from the
+		-- hotel into mid-air and ended against floor 2's wall, which has no
+		-- door; the indoor stairs and lifts connect the floors
+		it("build() makes no outdoor staircase", function()
+			local RB = loadBuilder()
+			RB.build(loadConfig())
+			for _, prefix in ipairs({ "ExtStep_", "ExtStairLanding", "ExtRail" }) do
+				assert.equals(0, #findByNamePrefix(prefix), prefix)
+			end
+		end)
+
 		it("build() creates an entrance path", function()
 			local RB = loadBuilder()
 			local Config = loadConfig()
