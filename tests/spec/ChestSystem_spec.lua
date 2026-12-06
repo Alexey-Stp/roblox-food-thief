@@ -75,7 +75,31 @@ local function shoot(RemoteEvents, player, toolName)
 	ev._fire(ev, player, toolName, Vector3.new(0, 0, -1))
 end
 
+-- A creature in the line of fire; returns its model and Humanoid
+local function creatureInLineOfFire()
+	local model = Instance.new("Model")
+	model.Name = "Growler"
+	model:SetAttribute("IsCreature", true)
+	local humanoid = Instance.new("Humanoid")
+	humanoid.Parent = model
+	local body = Instance.new("Part")
+	body.Parent = model
+	model.Parent = workspace
+	workspace._raycastResult = { Instance = body }
+	return model, humanoid
+end
+
 describe("ChestSystem weapon shots", function()
+	it("a gun hit on a creature counts but never staggers", function()
+		local RemoteEvents = loadChestSystem()
+		local shooter = makeShooter("Pistol", true)
+		local model, humanoid = creatureInLineOfFire()
+		shoot(RemoteEvents, shooter, "Pistol")
+		assert.is_true(humanoid.Health < 100)
+		assert.equals(shooter, model:FindFirstChild("Hitter").Value)
+		assert.is_false(model:GetAttribute("LastHitStagger"))
+	end)
+
 	it("a tagged Pistol damages a guard in the line of fire", function()
 		local RemoteEvents = loadChestSystem()
 		local humanoid = guardInLineOfFire()

@@ -113,6 +113,155 @@ describe("NpcUtil", function()
 		end)
 	end)
 
+	describe("damageNpc", function()
+		local realClock = os.clock
+		local clock = { now = 0 }
+		local nextUserId = 900
+		before_each(function()
+			resetServices()
+			resetWorkspace()
+			os.clock = function()
+				return clock.now
+			end
+		end)
+		after_each(function()
+			os.clock = realClock
+		end)
+
+		-- An NPC model with a Humanoid (100 HP); its area box when given
+		local function npcAt(areaMin, areaMax)
+			local model = Instance.new("Model")
+			local humanoid = Instance.new("Humanoid")
+			humanoid.Parent = model
+			model.Parent = workspace
+			if areaMin then
+				model:SetAttribute("AreaMin", areaMin)
+				model:SetAttribute("AreaMax", areaMax)
+			end
+			return model, humanoid
+		end
+
+		-- A player in the game whose character stands at pos
+		local function attackerAt(pos)
+			nextUserId = nextUserId + 1
+			local player = Instance.new("Player")
+			player.UserId = nextUserId
+			local character = Instance.new("Model")
+			local hrp = Instance.new("Part")
+			hrp.Name = "HumanoidRootPart"
+			hrp.Position = pos
+			hrp.Parent = character
+			player.Character = character
+			table.insert(game:GetService("Players")._playerList, player)
+			return player
+		end
+
+		local AREA_MIN, AREA_MAX = Vector3.new(-10, -10, -10), Vector3.new(10, 10, 10)
+
+		it("always deals the damage, whether or not the hit counts", function()
+			local Config, NpcUtil = loadConfig(), loadNpcUtil()
+			local npc, humanoid = npcAt(AREA_MIN, AREA_MAX)
+			NpcUtil.damageNpc(Config, npc, attackerAt(Vector3.new(500, 0, 0)), 20, false)
+			assert.equals(80, humanoid.Health)
+		end)
+
+		it("counts a hit from inside the area: tags the hitter and stamps LastHit*", function()
+			local Config, NpcUtil = loadConfig(), loadNpcUtil()
+			clock.now = 50
+			local p = attackerAt(Vector3.new(5, 0, 0))
+			local npc = npcAt(AREA_MIN, AREA_MAX)
+			assert.is_true(NpcUtil.damageNpc(Config, npc, p, 20, true))
+			local tag = npc:FindFirstChild("Hitter")
+			assert.equals("ObjectValue", tag.ClassName)
+			assert.equals(p, tag.Value)
+			assert.equals(50, tag:GetAttribute("At"))
+			assert.equals(p.UserId, npc:GetAttribute("LastHitBy"))
+			assert.equals(50, npc:GetAttribute("LastHitAt"))
+			assert.is_true(npc:GetAttribute("LastHitStagger"))
+		end)
+
+		it("refreshes one tag when the same player hits again", function()
+			local Config, NpcUtil = loadConfig(), loadNpcUtil()
+			local p = attackerAt(Vector3.new(5, 0, 0))
+			local npc = npcAt(AREA_MIN, AREA_MAX)
+			clock.now = 1
+			NpcUtil.damageNpc(Config, npc, p, 20, false)
+			clock.now = 3
+			NpcUtil.damageNpc(Config, npc, p, 20, false)
+			local tags = 0
+			for _, c in ipairs(npc:GetChildren()) do
+				if c.Name == "Hitter" then
+					tags = tags + 1
+					assert.equals(3, c:GetAttribute("At"))
+				end
+			end
+			assert.equals(1, tags)
+			assert.is_false(npc:GetAttribute("LastHitStagger"))
+		end)
+
+		it("does not count a hit from outside AreaMin/AreaMax", function()
+			local Config, NpcUtil = loadConfig(), loadNpcUtil()
+			local npc = npcAt(AREA_MIN, AREA_MAX)
+			assert.is_false(NpcUtil.damageNpc(Config, npc, attackerAt(Vector3.new(50, 0, 0)), 20, true))
+			assert.is_nil(npc:FindFirstChild("Hitter"))
+			assert.is_nil(npc:GetAttribute("LastHitBy"))
+			assert.is_nil(npc:GetAttribute("LastHitStagger"))
+		end)
+
+		it("does not count a hit from inside a safe spot", function()
+			local Config, NpcUtil = loadConfig(), loadNpcUtil()
+			local spot = Instance.new("Part")
+			spot.Position = Vector3.new(5, 0, 0)
+			spot.Parent = workspace
+			game:GetService("CollectionService"):AddTag(spot, NpcUtil.SAFE_TAG)
+			local npc = npcAt(AREA_MIN, AREA_MAX)
+			assert.is_false(NpcUtil.damageNpc(Config, npc, attackerAt(Vector3.new(5, 0, 0)), 20, true))
+			assert.is_nil(npc:FindFirstChild("Hitter"))
+		end)
+
+		it("counts every hit on a model without area attributes (a guard)", function()
+			local Config, NpcUtil = loadConfig(), loadNpcUtil()
+			local npc = npcAt()
+			assert.is_true(NpcUtil.damageNpc(Config, npc, attackerAt(Vector3.new(500, 0, 0)), 20, false))
+		end)
+
+		it("ends the attacker's reading grace on a counted hit", function()
+			local Config, NpcUtil = loadConfig(), loadNpcUtil()
+			local ToolUtil = require("src.server.modules.ToolUtil")
+			local p = attackerAt(Vector3.new(5, 0, 0))
+			ToolUtil.startReadingGrace(Config, p, 2)
+			NpcUtil.damageNpc(Config, npcAt(AREA_MIN, AREA_MAX), p, 20, false)
+			assert.is_false(ToolUtil.inReadingGrace(p))
+		end)
+
+		it("recentHitters lists only hitters within the window", function()
+			local Config, NpcUtil = loadConfig(), loadNpcUtil()
+			local npc = npcAt(AREA_MIN, AREA_MAX)
+			local old, recent = attackerAt(Vector3.new(1, 0, 0)), attackerAt(Vector3.new(2, 0, 0))
+			clock.now = 0
+			NpcUtil.damageNpc(Config, npc, old, 10, false)
+			clock.now = 8
+			NpcUtil.damageNpc(Config, npc, recent, 10, false)
+			clock.now = 12
+			assert.same({ recent }, NpcUtil.recentHitters(npc, 10))
+		end)
+
+		it("recentHitters skips a hitter who left the game", function()
+			local Config, NpcUtil = loadConfig(), loadNpcUtil()
+			local npc = npcAt(AREA_MIN, AREA_MAX)
+			local stays, leaves = attackerAt(Vector3.new(1, 0, 0)), attackerAt(Vector3.new(2, 0, 0))
+			NpcUtil.damageNpc(Config, npc, stays, 10, false)
+			NpcUtil.damageNpc(Config, npc, leaves, 10, false)
+			local list = game:GetService("Players")._playerList
+			for i, p in ipairs(list) do
+				if p == leaves then
+					table.remove(list, i)
+				end
+			end
+			assert.same({ stays }, NpcUtil.recentHitters(npc, 10))
+		end)
+	end)
+
 	describe("respawnOnDeath", function()
 		it("stops the NPC, removes its body and respawns it once", function()
 			local NpcUtil = loadNpcUtil()

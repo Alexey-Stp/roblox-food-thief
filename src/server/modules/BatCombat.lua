@@ -15,6 +15,7 @@ local Players = game:GetService("Players")
 local StarterPack = game:GetService("StarterPack")
 
 local ToolUtil = require(script.Parent.ToolUtil)
+local NpcUtil = require(script.Parent.NpcUtil)
 
 local BatCombat = {}
 
@@ -203,7 +204,8 @@ function BatCombat.init(remoteEvents, config)
 					local npcHumanoid = model:FindFirstChildOfClass("Humanoid")
 					if npcHumanoid and npcHumanoid.Health > 0 then
 						hitModels[model] = true
-						npcHumanoid:TakeDamage(Config.BAT_DAMAGE)
+						-- A bat hit staggers a creature (cancels its wind-up)
+						NpcUtil.damageNpc(Config, model, player, Config.BAT_DAMAGE, true)
 						RemoteEvents.BatHit:FireClient(player)
 						hitConfirmed = true
 					end

@@ -54,6 +54,90 @@ function NpcUtil.hasLineOfSight(fromPos, toPart, ignoreList)
 	return workspace:Raycast(fromPos, toPart.Position - fromPos, params) == nil
 end
 
+-- -------------------------------------------------------------------------
+-- Damage: every hit on an NPC (bat, guns) goes through damageNpc
+-- -------------------------------------------------------------------------
+
+local function insideBox(position, boxMin, boxMax)
+	return position.X >= boxMin.X
+		and position.X <= boxMax.X
+		and position.Y >= boxMin.Y
+		and position.Y <= boxMax.Y
+		and position.Z >= boxMin.Z
+		and position.Z <= boxMax.Z
+end
+
+-- A hit counts only when the NPC could fight back: the attacker stands inside
+-- its area (the model's AreaMin/AreaMax box; models without one, like guards,
+-- accept every position) and outside every safe spot.
+local function hitCounts(config, model, attacker)
+	local character = attacker and attacker.Character
+	local root = character and character:FindFirstChild("HumanoidRootPart")
+	if not root then
+		return false
+	end
+	local areaMin, areaMax = model:GetAttribute("AreaMin"), model:GetAttribute("AreaMax")
+	if areaMin and areaMax and not insideBox(root.Position, areaMin, areaMax) then
+		return false
+	end
+	return not NpcUtil.inSafeSpot(config, root.Position)
+end
+
+-- Deals amount damage to the model's Humanoid. A hit that counts also tags
+-- the attacker as a helper (a "Hitter" ObjectValue with an At time, refreshed
+-- on repeat hits), tells the NPC's controller who hit it (LastHitBy UserId,
+-- LastHitAt, LastHitStagger: true for a bat hit) and ends the attacker's
+-- reading grace. Returns true when the hit counted.
+function NpcUtil.damageNpc(config, model, attacker, amount, stagger)
+	local humanoid = model:FindFirstChildOfClass("Humanoid")
+	if humanoid then
+		humanoid:TakeDamage(amount)
+	end
+	if not hitCounts(config, model, attacker) then
+		return false
+	end
+
+	local now = os.clock()
+	local tag = nil
+	for _, child in ipairs(model:GetChildren()) do
+		if child.Name == "Hitter" and child.Value == attacker then
+			tag = child
+			break
+		end
+	end
+	if not tag then
+		tag = Instance.new("ObjectValue")
+		tag.Name = "Hitter"
+		tag.Value = attacker
+		tag.Parent = model
+	end
+	tag:SetAttribute("At", now)
+
+	model:SetAttribute("LastHitBy", attacker.UserId)
+	model:SetAttribute("LastHitAt", now)
+	model:SetAttribute("LastHitStagger", stagger == true)
+	ToolUtil.endReadingGrace(attacker)
+	return true
+end
+
+-- Players who landed a counted hit within the last window seconds and are
+-- still in the game (the helpers a defeat pays).
+function NpcUtil.recentHitters(model, window)
+	local Players = game:GetService("Players")
+	local now = os.clock()
+	local result = {}
+	for _, child in ipairs(model:GetChildren()) do
+		if child.Name == "Hitter" then
+			local player = child.Value
+			local at = child:GetAttribute("At")
+			if player and at and now - at <= window and Players:GetPlayerByUserId(player.UserId) == player then
+				table.insert(result, player)
+			end
+		end
+	end
+	return result
+end
+
 -- Standard defeat sequence: on the first Died event stop() ends the NPC's
 -- controller loop, the body is removed after BODY_REMOVE_DELAY seconds and
 -- respawn() runs after respawnTime seconds.

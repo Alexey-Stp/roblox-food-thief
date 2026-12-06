@@ -87,12 +87,11 @@ local function makeAttacker(position)
 		return self._children
 	end
 
-	local player = {
-		Name = "Attacker",
-		UserId = 1,
-		Character = character,
-		Backpack = backpack,
-	}
+	local player = Instance.new("Player")
+	player.Name = "Attacker"
+	player.UserId = 1
+	player.Character = character
+	player.Backpack = backpack
 	return player, character, hrp
 end
 
@@ -375,6 +374,27 @@ describe("BatCombat", function()
 			local guardHumanoid = guardModel:FindFirstChildOfClass("Humanoid")
 			assert.not_nil(guardHumanoid)
 			assert.equals(100 - Config.BAT_DAMAGE, guardHumanoid.Health)
+		end)
+
+		it("damages a creature through damageNpc, with a stagger", function()
+			local BatCombat = loadBatCombat()
+			local Config = loadConfig()
+			local Players = game:GetService("Players")
+			local remoteEvents = makeRemoteEvents()
+
+			local attacker = makeAttacker(Vector3.new(0, 0, 0))
+			Players._playerList = { attacker }
+
+			local creature, _, humanoid = makeGuardNPC(Vector3.new(5, 0, 0))
+			creature.Name = "Growler"
+			creature:SetAttribute("IsCreature", true)
+
+			initBatCombat(BatCombat, remoteEvents, Config)
+			swing(remoteEvents, attacker)
+
+			assert.equals(100 - Config.BAT_DAMAGE, humanoid.Health)
+			assert.equals(attacker, creature:FindFirstChild("Hitter").Value)
+			assert.is_true(creature:GetAttribute("LastHitStagger"))
 		end)
 
 		it("does not damage a Guard_ NPC that is out of BAT_RANGE", function()

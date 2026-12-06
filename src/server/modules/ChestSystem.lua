@@ -13,6 +13,7 @@ local Players = game:GetService("Players")
 local TweenService = game:GetService("TweenService")
 
 local ToolUtil = require(script.Parent.ToolUtil)
+local NpcUtil = require(script.Parent.NpcUtil)
 
 local ChestSystem = {}
 
@@ -332,7 +333,8 @@ local function handleShot(player, toolName, aimDir)
 	if hitChar.Name:sub(1, 6) == "Guard_" or hitChar:GetAttribute("IsCreature") == true then
 		local humanoid = hitChar:FindFirstChildOfClass("Humanoid")
 		if humanoid and humanoid.Health > 0 then
-			humanoid:TakeDamage(damage)
+			-- Guns never stagger: ranged play can't lock a creature in place
+			NpcUtil.damageNpc(Config, hitChar, player, damage, false)
 		end
 	end
 end
