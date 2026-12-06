@@ -278,6 +278,33 @@ function ToolUtil.spawnFoodPickup(opts)
 	return part
 end
 
+-- Turns a carried food tool into a pickup at position, keeping its price data
+-- (DropFood, creature hits). Destroys the tool on success; returns false and
+-- leaves the tool alone if it has no Handle or its food type is unknown.
+function ToolUtil.dropFoodTool(config, remoteEvents, tool, position)
+	local handle = tool:FindFirstChild("Handle")
+	local data = ToolUtil.readFoodData(tool)
+	local foodType = data and ToolUtil.findFoodType(config.FOOD_TYPES, data.id)
+	if not handle or not foodType then
+		return false
+	end
+
+	ToolUtil.spawnFoodPickup({
+		foodType = foodType,
+		position = position,
+		size = handle.Size,
+		name = foodType.name .. "_Dropped",
+		actionText = "Pick Up",
+		objectText = foodType.name,
+		toolOpts = { currentPrice = data.price, storedAtLevel = data.stored, multiplied = data.multiplied },
+		lifetime = config.DROPPED_FOOD_LIFETIME,
+		maxCarried = config.MAX_FOOD_CARRIED,
+		remoteEvents = remoteEvents,
+	})
+	tool:Destroy()
+	return true
+end
+
 -- -------------------------------------------------------------------------
 -- Player feedback
 -- -------------------------------------------------------------------------

@@ -15,33 +15,6 @@ local Config = nil
 local RemoteEvents = nil
 
 local GIVE_RANGE = 12
-local DROPPED_FOOD_LIFETIME = 60
-
--- -------------------------------------------------------------------------
--- Helper: recreate a food tool on the ground as a pickup (keeps its price data)
--- -------------------------------------------------------------------------
-local function spawnDroppedFood(foodTool, dropPos)
-	local handle = foodTool:FindFirstChild("Handle")
-	local data = ToolUtil.readFoodData(foodTool)
-	local foodType = data and ToolUtil.findFoodType(Config.FOOD_TYPES, data.id)
-	if not handle or not foodType then
-		return false
-	end
-
-	ToolUtil.spawnFoodPickup({
-		foodType = foodType,
-		position = dropPos,
-		size = handle.Size,
-		name = foodType.name .. "_Dropped",
-		actionText = "Pick Up",
-		objectText = foodType.name,
-		toolOpts = { currentPrice = data.price, storedAtLevel = data.stored, multiplied = data.multiplied },
-		lifetime = DROPPED_FOOD_LIFETIME,
-		maxCarried = Config.MAX_FOOD_CARRIED,
-		remoteEvents = RemoteEvents,
-	})
-	return true
-end
 
 -- -------------------------------------------------------------------------
 -- Public API
@@ -98,9 +71,7 @@ function FoodInventory.init(remoteEvents, config)
 			return
 		end
 
-		if spawnDroppedFood(foodTool, hrp.Position + Vector3.new(0, -2, 0)) then
-			foodTool:Destroy()
-		end
+		ToolUtil.dropFoodTool(Config, RemoteEvents, foodTool, hrp.Position + Vector3.new(0, -2, 0))
 	end)
 end
 

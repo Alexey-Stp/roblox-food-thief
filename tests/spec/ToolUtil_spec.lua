@@ -289,6 +289,49 @@ describe("ToolUtil", function()
 		end)
 	end)
 
+	describe("dropFoodTool", function()
+		-- The mock runs task.delay immediately; hold the despawn timer
+		local function drop(ToolUtil, Config, tool, position)
+			local realDelay = task.delay
+			task.delay = function() end
+			local ran, ok = pcall(ToolUtil.dropFoodTool, Config, nil, tool, position)
+			task.delay = realDelay
+			assert(ran, ok)
+			return ok
+		end
+
+		it("keeps the price data and removes the tool", function()
+			resetWorkspace()
+			local Config, ToolUtil = loadConfig(), loadToolUtil()
+			local foodType = Config.FOOD_TYPES[1]
+			local owner = makePlayer()
+			local tool = ToolUtil.makeFoodTool(foodType, { currentPrice = 99, storedAtLevel = 2, multiplied = true })
+			tool.Parent = owner.Backpack
+
+			assert.is_true(drop(ToolUtil, Config, tool, Vector3.new(1, 2, 3)))
+			assert.is_nil(tool.Parent)
+			local dropped = workspace:FindFirstChild(foodType.name .. "_Dropped")
+			assert.not_nil(dropped)
+
+			local picker = makePlayer()
+			dropped:FindFirstChildOfClass("ProximityPrompt").Triggered:_fire(picker)
+			local handle = picker.Backpack:GetChildren()[1]:FindFirstChild("Handle")
+			assert.equals(99, handle:GetAttribute("CurrentSellPrice"))
+			assert.equals(2, handle:GetAttribute("StoredAtLevel"))
+			assert.is_true(handle:GetAttribute("Multiplied"))
+		end)
+
+		it("refuses a tool of an unknown food type and keeps it", function()
+			resetWorkspace()
+			local Config, ToolUtil = loadConfig(), loadToolUtil()
+			local owner = makePlayer()
+			local tool = makeTaggedTool("Mystery Meat", "IsFood")
+			tool.Parent = owner.Backpack
+			assert.is_false(drop(ToolUtil, Config, tool, Vector3.new(0, 0, 0)))
+			assert.equals(owner.Backpack, tool.Parent)
+		end)
+	end)
+
 	describe("spawnFoodPickup", function()
 		local function findPrompt(part)
 			for _, c in ipairs(part._children) do
