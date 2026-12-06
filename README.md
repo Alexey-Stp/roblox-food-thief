@@ -139,16 +139,19 @@ src/
 │   ├── DayNightLighting.client.lua day/night colour blend
 │   ├── DayNightUI.client.lua       day/night indicator
 │   ├── ChristmasClient.client.lua  twinkling lights + falling snow (local only)
+│   ├── Music.client.lua            quiet Christmas music for this player while the theme is on
+│   ├── MusicPlayer.lua             the playlist: shuffled rounds, fades, skips a track that won't load
 │   ├── QuestUI.client.lua          quest tracker, Keeper dialogue, quest-complete banner
 │   ├── LetterUI.client.lua         Pip's letter popup, letters list (L key)
 │   ├── Localizer.client.lua        shows prompts, signs, tool names and NPC tags in the player's language
 │   ├── RobloxLanguage.lua          follows the language picked in Roblox's own menu
-│   └── SettingsUI.client.lua       ⚙ Settings button: English / Русский
+│   └── SettingsUI.client.lua       ⚙ Settings button: English / Русский, Music On / Off
 └── shared/
     ├── RemoteEvents.lua            centralised RemoteEvent definitions
     ├── BuildUtil.lua               part / label / block-art helpers (server + client)
     ├── Locale.lua                  translation helper: language choice, templates, plurals, story overlay
     ├── LocaleStamp.lua             stamps prompts, signs, tools and NPC tags with keys each client renders
+    ├── MusicTracks.lua             the Christmas playlist (Roblox-licensed APM tracks) and its volume
     ├── StringsEn.lua               every UI string in English
     ├── StringsRu.lua               the same strings in Russian (same keys, same order)
     ├── StoryContent.lua            all story text and block-art pictures — edit to change the story
@@ -243,7 +246,9 @@ The game is in English and Russian. Players switch with the ⚙ EN / ⚙ RU butt
 
 ## Seasonal Theme
 
-`Config.SEASONAL_THEME = "christmas"` turns on the Christmas decorations. Set it to `nil` after the holidays: the decorations, snow and presents disappear, and Gingerbread / Candy Cane already in players' saved inventories still load and sell.
+`Config.SEASONAL_THEME = "christmas"` turns on the Christmas decorations. Set it to `nil` after the holidays: the decorations, snow, presents and music disappear, and Gingerbread / Candy Cane already in players' saved inventories still load and sell.
+
+While the theme is on, each player hears quiet Christmas music: a shuffled playlist of eight APM Music tracks, which Roblox licenses for every game. Each track fades in, and a track that won't load is skipped. The ⚙ Settings panel has a **Music On / Off** switch; it affects only that player and lasts until they leave. To swap a track, find another in Studio (Toolbox → Audio → Music, or the Creator Store), put its asset id in [MusicTracks.lua](src/shared/MusicTracks.lua) and update the id list in `MusicTracks_spec`.
 
 ## Christmas Mystery
 
