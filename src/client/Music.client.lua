@@ -25,6 +25,7 @@ local music = MusicPlayer.new({
 	volume = MusicTracks.VOLUME,
 	fade = MusicTracks.FADE,
 	loadTimeout = MusicTracks.LOAD_TIMEOUT,
+	retryAfter = MusicTracks.RETRY_AFTER,
 	sound = sound,
 	delay = task.delay,
 	tween = function(target, volume, seconds)

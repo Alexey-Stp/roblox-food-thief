@@ -26,6 +26,7 @@ MusicTracks.CHRISTMAS = {
 MusicTracks.VOLUME = 0.3 -- under the sound effects
 MusicTracks.FADE = 2 -- seconds to fade a track in, or out when muted or stopped
 MusicTracks.LOAD_TIMEOUT = 10 -- seconds before a track that hasn't loaded is skipped
+MusicTracks.RETRY_AFTER = 60 -- seconds of quiet before a fresh round, after a whole round failed
 MusicTracks.THEME = "christmas" -- plays while workspace.SeasonalTheme is this
 -- Player attribute the ⚙ panel sets on the client (never replicated): true
 -- means the player turned the music off for this visit

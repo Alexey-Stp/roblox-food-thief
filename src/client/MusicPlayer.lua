@@ -2,13 +2,14 @@
 -- Plays a playlist on one Sound: a shuffled round of every track, never the
 -- same track twice in a row across rounds, each fading in from silence.
 -- A track that hasn't loaded after loadTimeout is skipped; after a whole
--- round of tracks fails in a row it stops trying until the next start().
+-- round of tracks fails in a row it goes quiet and tries a fresh round
+-- after retryAfter (a slow connection may have caught up by then).
 -- start() / stop() follow the seasonal theme; setEnabled() is the player's
 -- On / Off switch (fade out and pause, resume and fade in).
 --
 -- The Roblox pieces are passed in, so specs can drive it:
 --   MusicPlayer.new({
---     tracks = { { id, title } }, volume, fade, loadTimeout,
+--     tracks = { { id, title } }, volume, fade, loadTimeout, retryAfter,
 --     sound,                        -- a Sound with Looped = false
 --     delay = task.delay,
 --     tween = function(sound, volume, seconds) end,
@@ -83,8 +84,22 @@ function MusicPlayer:_next()
 		if self.failures >= #deps.tracks then
 			self.track = nil
 			sound:Stop()
+			self:_retryLater(generation)
 			return
 		end
+		self:_next()
+	end)
+end
+
+-- After a whole round failed: a slow connection looks the same as a dead
+-- playlist, so try a fresh round after retryAfter, unless anything (mute,
+-- the theme going off) happened since
+function MusicPlayer:_retryLater(generation)
+	self.deps.delay(self.deps.retryAfter, function()
+		if generation ~= self.generation or not (self.running and self.enabled) then
+			return
+		end
+		self.failures = 0
 		self:_next()
 	end)
 end

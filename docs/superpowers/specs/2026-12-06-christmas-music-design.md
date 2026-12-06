@@ -37,10 +37,10 @@ Nobody has listened to them yet: the mood is checked by title only. A track that
 ## Design
 
 - **`src/shared/MusicTracks.lua`** (data): the playlist above, the volume (0.3) and the fade time. It lives in Shared because Config isn't replicated to clients.
-- **`src/client/MusicPlayer.lua`** (client ModuleScript, the testable part, built like `EventState`/`RobloxLanguage` with injected dependencies): plays the playlist in a shuffled order that never repeats the last track across a reshuffle; fades in and out; skips a track that won't load; `setEnabled(on)` mutes and resumes.
+- **`src/client/MusicPlayer.lua`** (client ModuleScript, the testable part, built like `EventState`/`RobloxLanguage` with injected dependencies): plays the playlist in a shuffled order that never repeats the last track across a reshuffle; fades in and out; skips a track that won't load, and after a whole round fails waits a minute (`RETRY_AFTER`) and tries a fresh round, since a slow connection looks the same as a dead playlist; `setEnabled(on)` mutes and resumes.
 - **`src/client/Music.client.lua`**: starts the player on a Sound in SoundService while `workspace:GetAttribute("SeasonalTheme") == "christmas"` (the attribute ChristmasDecor already publishes) and stops it when the theme goes off.
 - **⚙ panel** (`SettingsUI`): a "Music: On / Off" row under the language buttons; the panel grows to fit. Its text is stamped with keys in StringsEn / StringsRu (`settings.music`, `settings.on`, `settings.off`), so the Localizer shows it in the player's language.
-- This branch sits on top of PR #25 (`fix/playtest-issues`), which also changes the ⚙ panel.
+- This branch was built on PR #25 (`fix/playtest-issues`), which also changes the ⚙ panel. #25 is now merged into main.
 
 ## Tests
 

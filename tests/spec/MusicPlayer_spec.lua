@@ -32,6 +32,7 @@ local function setup(randoms)
         volume = 0.3,
         fade = 2,
         loadTimeout = 10,
+        retryAfter = 60,
         sound = sound,
         delay = function(seconds, fn)
             table.insert(timers, { seconds = seconds, fn = fn })
@@ -141,12 +142,36 @@ describe("MusicPlayer", function()
     it("gives up after a whole round fails", function()
         local player, sound, timers = setup()
         player:start()
-        for _ = 1, 10 do
+        for _ = 1, 3 do
             runTimers(timers)
         end
         assert.equals(3, count(sound.calls, "Play"), "each track tried once")
-        assert.equals(0, #timers)
         assert.is_nil(player:current())
+        assert.equals(1, #timers, "only the slow retry is left")
+        assert.equals(60, timers[1].seconds)
+    end)
+
+    it("tries the playlist again a minute after giving up", function()
+        -- a slow connection looks like a dead playlist; it may load later
+        local player, sound, timers = setup()
+        player:start()
+        for _ = 1, 3 do
+            runTimers(timers)
+        end
+        runTimers(timers) -- the retry
+        assert.equals(4, count(sound.calls, "Play"))
+        assert.is_not_nil(player:current())
+    end)
+
+    it("doesn't retry after the player turned the music off", function()
+        local player, sound, timers = setup()
+        player:start()
+        for _ = 1, 3 do
+            runTimers(timers)
+        end
+        player:setEnabled(false)
+        runTimers(timers) -- the retry and the fade-out's pause
+        assert.equals(3, count(sound.calls, "Play"))
     end)
 
     it("fades out and pauses when disabled, resumes when enabled", function()

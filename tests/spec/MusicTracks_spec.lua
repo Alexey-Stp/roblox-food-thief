@@ -35,6 +35,7 @@ describe("MusicTracks", function()
         assert.is_true(M.VOLUME > 0 and M.VOLUME <= 0.5, "volume " .. tostring(M.VOLUME))
         assert.is_true(M.FADE > 0)
         assert.is_true(M.LOAD_TIMEOUT > 0)
+        assert.is_true(M.RETRY_AFTER > M.LOAD_TIMEOUT, "retry after " .. tostring(M.RETRY_AFTER))
         assert.equals("MusicMuted", M.MUTE_ATTRIBUTE)
     end)
 
