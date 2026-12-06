@@ -169,6 +169,19 @@ describe("StoryContent", function()
             assert.truthy(string.find(S.LETTERS[1].body, S.CHILD_NAME, 1, true))
         end)
 
+        it("doesn't promise a pet key the game doesn't have yet", function()
+            for _, letter in ipairs(load().LETTERS) do
+                assert.is_nil(string.find(letter.body, "press P", 1, true), letter.id)
+            end
+        end)
+
+        it("seals the treasure room letter behind the Shadow Knight", function()
+            local S = load()
+            local last = S.LETTERS[#S.LETTERS]
+            assert.equals("treasure_room", last.anchor)
+            assert.equals(S.FLAGS.BOSS_DEFEATED, last.requiresFlag)
+        end)
+
         it("leaves the letter reward to Config.LETTER_REWARD", function()
             assert.is_nil(load().LETTER_REWARD)
         end)

@@ -333,12 +333,15 @@ StoryContent.LETTERS = {
 	{
 		id = "letter_8",
 		anchor = "treasure_room",
+		-- The prompt reaches through the treasure room wall: read only after the knight
+		requiresFlag = FLAGS.BOSS_DEFEATED,
+		sealedText = "This letter is still sealed. It opens once the Shadow Knight is beaten!",
 		title = "You Found Them All!",
 		body = "You did it, "
 			.. NAME
 			.. "! You found every single letter!\n\n"
 			.. "I have a secret: I've been following you the whole time. Did you hear little flapping wings?\n\n"
-			.. "From now on, if you like, I'll fly with you everywhere you go. Just press P.\n\n"
+			.. "And one day soon, if you like, I'll fly right beside you wherever you go.\n\n"
 			.. "Merry Christmas, and thank you for being my friend.",
 	},
 }

@@ -276,6 +276,11 @@ function QuestSystem.readLetter(player, letterId, position)
 		notify(player, "✉ One moment… try again in a second!")
 		return
 	end
+	local letter = info.letter
+	if letter.requiresFlag and not GameSystems.hasStoryFlag(player, letter.requiresFlag) then
+		notify(player, "✉ " .. (letter.sealedText or "This letter is still sealed."))
+		return
+	end
 	if GameSystems.recordLetterFound(player, letterId) then
 		GameSystems.payReward(player, Config.LETTER_REWARD)
 		local letters = lettersPayload(player)

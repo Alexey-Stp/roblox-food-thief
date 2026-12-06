@@ -712,6 +712,26 @@ describe("QuestSystem", function()
             assert.is_true(hasNote(env, "One moment"))
         end)
 
+        it("keeps letter 8 sealed until the player has helped beat the Shadow Knight", function()
+            local env = setup()
+            local scroll = Instance.new("Part")
+            scroll.Position = Vector3.new(0, 330, 150)
+            scroll.Parent = workspace
+            env.QuestSystem.registerLetters({ treasure_room = scroll })
+            local player = join(520)
+            scroll:FindFirstChild("LetterPrompt").Triggered:_fire(player)
+
+            assert.equals(0, #env.letters, "read through the treasure room wall")
+            assert.equals(0, stat(player, "Money"))
+            assert.is_false(env.GameSystems.hasLetter(player, "letter_8"))
+            assert.is_true(hasNote(env, "sealed"))
+
+            env.GameSystems.addStoryFlag(player, env.StoryContent.FLAGS.BOSS_DEFEATED)
+            scroll:FindFirstChild("LetterPrompt").Triggered:_fire(player)
+            assert.same({ "letter_8" }, env.letters)
+            assert.is_true(env.GameSystems.hasLetter(player, "letter_8"))
+        end)
+
         it("tracks letters per player", function()
             local env = setup()
             local part = cardPart()

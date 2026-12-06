@@ -187,6 +187,7 @@ All story text lives in [src/shared/StoryContent.lua](src/shared/StoryContent.lu
 - Players can get ahead of the story: riding the Sky Elevator and finding the library key set story flags named in `StoryContent.FLAGS`, and a step's `doneIfFlag` completes it at once when it comes up. Beacons lit early count for "Light the Beacons" the same way.
 - The Castle Keeper's hint for a step is the dialogue `hint_<step id>`. Steps without one get `keeper_idle`.
 - Every letter has an `anchor`: the spot it lies at. `Main.server.lua` passes each built spot to `QuestSystem.registerLetters`.
+- A letter with `requiresFlag` can't be read until the player has that story flag (the treasure room letter waits for the Shadow Knight); its `sealedText` is the toast shown until then.
 - `StoryContent.CHILD_NAME` is the name the letters and the Christmas card are addressed to. The published place is public, so anyone who plays can read it.
 
 ## Seasonal Theme
