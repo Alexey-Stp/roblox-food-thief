@@ -47,7 +47,6 @@ local function notify(player, text)
 	ToolUtil.notify(RemoteEvents, player, text)
 end
 
--- Flag prefix for the saved progress of a unique-counted step
 -- Whether a quest event (kind, id) counts for a step's trigger
 local function matches(trigger, kind, id)
 	if trigger.kind ~= kind then
@@ -56,6 +55,7 @@ local function matches(trigger, kind, id)
 	return trigger.id == nil or trigger.id == id
 end
 
+-- Flag prefix for the saved progress of a unique-counted step
 local function uniquePrefix(step)
 	return step.id .. ":"
 end
@@ -355,9 +355,7 @@ end
 -- -------------------------------------------------------------------------
 
 local function isVeteran(player)
-	local ls = player:FindFirstChild("leaderstats")
-	local stolen = ls and ls:FindFirstChild("Food Stolen")
-	return stolen ~= nil and stolen.Value > 0
+	return GameSystems.getFoodStolen(player) > 0
 end
 
 -- Runs once the player's saved progress is loaded (or the load gave up).

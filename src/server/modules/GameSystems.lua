@@ -438,6 +438,12 @@ function GameSystems.addScore(player, amount)
 	addToStat(player, "Score", amount)
 end
 
+-- How many foods the player has ever stolen (their "Food Stolen" stat; 0 when unknown)
+function GameSystems.getFoodStolen(player)
+	local stat = getStat(player, "Food Stolen")
+	return stat and stat.Value or 0
+end
+
 -- Pays a { money?, score? } reward (quests, letters, mystery). nil is a no-op.
 function GameSystems.payReward(player, reward)
 	if not reward then

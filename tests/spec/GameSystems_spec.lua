@@ -312,6 +312,19 @@ describe("GameSystems", function()
             return game:GetService("DataStoreService")._stores["PlayerData_v3"]._data
         end
 
+        describe("getFoodStolen", function()
+            it("reports the saved count, follows new steals, and is 0 for an unknown player", function()
+                local GS = loadGameSystems(loadConfig())
+                game:GetService("DataStoreService")._stores["PlayerData_v3"]._data["907"] = { foodStolen = 12 }
+                local player = makeLivePlayer(907)
+                game:GetService("Players")._onPlayerAdded(player)
+                assert.equals(12, GS.getFoodStolen(player))
+                GS.onFoodStolen(player)
+                assert.equals(13, GS.getFoodStolen(player))
+                assert.equals(0, GS.getFoodStolen(Instance.new("Player")))
+            end)
+        end)
+
         describe("payReward", function()
             local function value(player, name)
                 return player:FindFirstChild("leaderstats"):FindFirstChild(name).Value
