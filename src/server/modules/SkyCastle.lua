@@ -76,11 +76,11 @@ local DIRS = {
 }
 
 local centre = nil -- platform centre (world)
-local G = nil -- platform top (world Y)
+local platformTop = nil -- world Y of the platform's top surface
 
--- World position from platform-relative coordinates
-local function rel(x, y, z)
-	return Vector3.new(centre.X + x, G + y, centre.Z + z)
+-- World position from platform-relative coordinates (x, z from the centre, y up from the top)
+local function onPlatform(x, y, z)
+	return Vector3.new(centre.X + x, platformTop + y, centre.Z + z)
 end
 
 local function absVec(v)
@@ -134,13 +134,18 @@ end
 -- Walls
 -- -------------------------------------------------------------------------
 
--- A wall along X (axis "x", at z = c) or along Z (axis "z", at x = c), from
--- a to b and y0 to y1 (platform-relative). openings = sorted list of
--- { from, to, top, sill } along the wall: doorways (no sill), or windows when
--- sill > 0 (those get a glass pane).
-local function buildWall(parent, axis, c, a, b, y0, y1, openings, thickness, name)
-	thickness = thickness or KEEP_WALL
-	name = name or "CastleWall"
+-- A wall, in platform-relative studs. wall = {
+--   axis = "x" (runs along X, at z = at) or "z" (runs along Z, at x = at),
+--   from, to = where it starts and ends along that axis,
+--   bottom, top = its height span,
+--   openings? = sorted list of { from, to, top, sill } along the wall:
+--               doorways (no sill), or windows when sill > 0 (glass pane),
+--   thickness? (default KEEP_WALL), name? (default "CastleWall") }
+local function buildWall(parent, wall)
+	local axis, c, a, b, y0, y1 = wall.axis, wall.at, wall.from, wall.to, wall.bottom, wall.top
+	local openings = wall.openings
+	local thickness = wall.thickness or KEEP_WALL
+	local name = wall.name or "CastleWall"
 	local function piece(from, to, bottom, top, color, material, extra)
 		if to - from < 0.05 or top - bottom < 0.05 then
 			return
@@ -149,10 +154,10 @@ local function buildWall(parent, axis, c, a, b, y0, y1, openings, thickness, nam
 		local size, pos
 		if axis == "x" then
 			size = Vector3.new(to - from, top - bottom, thickness)
-			pos = rel(mid, midY, c)
+			pos = onPlatform(mid, midY, c)
 		else
 			size = Vector3.new(thickness, top - bottom, to - from)
-			pos = rel(c, midY, mid)
+			pos = onPlatform(c, midY, mid)
 		end
 		box(parent, extra and "WindowGlass" or name, size, pos, color or STONE, material, extra)
 	end
@@ -173,14 +178,39 @@ local function buildWall(parent, axis, c, a, b, y0, y1, openings, thickness, nam
 	piece(cursor, b, y0, y1)
 end
 
--- Battlements: 2-stud merlons every 4 studs along a wall top (decor)
-local function merlons(parent, axis, c, a, b, y, thickness)
-	local count = math.floor((b - a) / 4)
+-- Battlements: 2-stud merlons every 4 studs along the top of a wall (decor).
+-- wall is a buildWall table (axis, at, from, to, top, thickness).
+local function merlons(parent, wall)
+	local axis, c, y, thickness = wall.axis, wall.at, wall.top, wall.thickness or KEEP_WALL
+	local count = math.floor((wall.to - wall.from) / 4)
 	for i = 0, count - 1 do
-		local m = a + 2 + i * 4
+		local m = wall.from + 2 + i * 4
 		local size = axis == "x" and Vector3.new(2, 2, thickness) or Vector3.new(thickness, 2, 2)
-		local pos = axis == "x" and rel(m, y + 1, c) or rel(c, y + 1, m)
+		local pos = axis == "x" and onPlatform(m, y + 1, c) or onPlatform(c, y + 1, m)
 		decor(parent, "Merlon", size, pos, STONE, Enum.Material.Slate)
+	end
+end
+
+-- Four walls round a rectangle centred on (x, z), their centre lines half
+-- studs out: the north/south walls (along X) run the full width, the east/west
+-- walls fit between them. ring = { x?, z? (default 0), half, bottom, top,
+-- thickness, name, openings? = { north = …, south = …, east = …, west = … }
+-- (buildWall openings for that side), battlements? }
+local function buildRing(parent, ring)
+	local x, z, half, t = ring.x or 0, ring.z or 0, ring.half, ring.thickness
+	local openings = ring.openings or {}
+	local walls = {
+		{ axis = "x", at = z + half, from = x - half - t / 2, to = x + half + t / 2, openings = openings.north },
+		{ axis = "x", at = z - half, from = x - half - t / 2, to = x + half + t / 2, openings = openings.south },
+		{ axis = "z", at = x + half, from = z - half + t / 2, to = z + half - t / 2, openings = openings.east },
+		{ axis = "z", at = x - half, from = z - half + t / 2, to = z + half - t / 2, openings = openings.west },
+	}
+	for _, wall in ipairs(walls) do
+		wall.bottom, wall.top, wall.thickness, wall.name = ring.bottom, ring.top, t, ring.name
+		buildWall(parent, wall)
+		if ring.battlements then
+			merlons(parent, wall)
+		end
 	end
 end
 
@@ -216,52 +246,77 @@ local function buildPlatform(parent)
 		})
 	end
 	-- Railing round the edge, open where the bridge meets it
-	buildWall(parent, "x", -79.5, -80, 80, 0, 3, nil, 1, "Railing")
-	buildWall(parent, "x", 79.5, -80, 80, 0, 3, { { -8, 8, 3 } }, 1, "Railing")
-	buildWall(parent, "z", -79.5, -79, 79, 0, 3, nil, 1, "Railing")
-	buildWall(parent, "z", 79.5, -79, 79, 0, 3, nil, 1, "Railing")
+	buildRing(parent, {
+		half = 79.5,
+		bottom = 0,
+		top = 3,
+		thickness = 1,
+		name = "Railing",
+		openings = { north = { { -8, 8, 3 } } },
+	})
 end
 
 local function buildCurtainWall(parent)
-	buildWall(parent, "x", -CURTAIN, -70, 70, 0, CURTAIN_H, nil, 4, "CurtainWall")
-	buildWall(parent, "x", CURTAIN, -70, 70, 0, CURTAIN_H, { { -8, 8, 14 } }, 4, "CurtainWall")
-	buildWall(parent, "z", -CURTAIN, -66, 66, 0, CURTAIN_H, nil, 4, "CurtainWall")
-	buildWall(parent, "z", CURTAIN, -66, 66, 0, CURTAIN_H, nil, 4, "CurtainWall")
-	merlons(parent, "x", -CURTAIN, -70, 70, CURTAIN_H, 4)
-	merlons(parent, "x", CURTAIN, -70, 70, CURTAIN_H, 4)
-	merlons(parent, "z", -CURTAIN, -66, 66, CURTAIN_H, 4)
-	merlons(parent, "z", CURTAIN, -66, 66, CURTAIN_H, 4)
+	buildRing(parent, {
+		half = CURTAIN,
+		bottom = 0,
+		top = CURTAIN_H,
+		thickness = 4,
+		name = "CurtainWall",
+		openings = { north = { { -8, 8, 14 } } },
+		battlements = true,
+	})
 
 	-- Gate turrets
 	for _, x in ipairs({ -12, 12 }) do
-		box(parent, "GateTurret", Vector3.new(8, 28, 8), rel(x, 14, CURTAIN), STONE)
+		box(parent, "GateTurret", Vector3.new(8, 28, 8), onPlatform(x, 14, CURTAIN), STONE)
 		box(
 			parent,
 			"GateTurretRoof",
 			Vector3.new(9, 1, 9),
-			rel(x, 28.5, CURTAIN),
+			onPlatform(x, 28.5, CURTAIN),
 			ROYAL_RED,
 			Enum.Material.SmoothPlastic
 		)
-		decor(parent, "GateLantern", Vector3.new(1, 1, 1), rel(x * 0.75, 12, CURTAIN + 2.6), GOLD, Enum.Material.Neon)
+		decor(
+			parent,
+			"GateLantern",
+			Vector3.new(1, 1, 1),
+			onPlatform(x * 0.75, 12, CURTAIN + 2.6),
+			GOLD,
+			Enum.Material.Neon
+		)
 	end
 
 	-- The banner over the gate, outside and inside
 	local name = StoryContent.CHILD_NAME
-	local outside =
-		decor(parent, "GateBanner", Vector3.new(22, 5, 0.4), rel(0, 17, CURTAIN + 2.3), ROYAL_RED, Enum.Material.Fabric)
+	local outside = decor(
+		parent,
+		"GateBanner",
+		Vector3.new(22, 5, 0.4),
+		onPlatform(0, 17, CURTAIN + 2.3),
+		ROYAL_RED,
+		Enum.Material.Fabric
+	)
 	BuildUtil.addLabel(outside, Enum.NormalId.Back, "✨ " .. string.upper(name) .. " ✨", GOLD, Enum.Font.FredokaOne)
 	local inside = decor(
 		parent,
 		"GateBannerInside",
 		Vector3.new(22, 5, 0.4),
-		rel(0, 17, CURTAIN - 2.3),
+		onPlatform(0, 17, CURTAIN - 2.3),
 		ROYAL_RED,
 		Enum.Material.Fabric
 	)
 	BuildUtil.addLabel(inside, Enum.NormalId.Front, "Welcome, " .. name .. "!", GOLD, Enum.Font.FredokaOne)
 	for _, y in ipairs({ 14.3, 19.7 }) do
-		decor(parent, "BannerTrim", Vector3.new(23, 0.4, 0.5), rel(0, y, CURTAIN + 2.3), GOLD, Enum.Material.Neon)
+		decor(
+			parent,
+			"BannerTrim",
+			Vector3.new(23, 0.4, 0.5),
+			onPlatform(0, y, CURTAIN + 2.3),
+			GOLD,
+			Enum.Material.Neon
+		)
 	end
 end
 
@@ -279,7 +334,7 @@ local function buildBridge(parent)
 		parent,
 		"SkyBridge",
 		Vector3.new(16, 2, length),
-		Vector3.new(elevator.X, G - 1, midZ),
+		Vector3.new(elevator.X, platformTop - 1, midZ),
 		WOOD,
 		Enum.Material.WoodPlanks
 	)
@@ -288,7 +343,7 @@ local function buildBridge(parent)
 			parent,
 			"BridgeRail",
 			Vector3.new(1, 3.5, length),
-			Vector3.new(elevator.X + side, G + 1.75, midZ),
+			Vector3.new(elevator.X + side, platformTop + 1.75, midZ),
 			WOOD,
 			Enum.Material.Wood
 		)
@@ -305,58 +360,135 @@ local function buildKeepShell(parent)
 	local lift = { 19, 29, 9 } -- the castle lift's doorway, every floor
 
 	-- North (front) wall
-	buildWall(parent, "x", north, KEEP.xMin, KEEP.xMax, 0, f2, {
-		{ -32, -24, 15, 6 },
-		{ -7, 7, 14 },
-		{ 19, 29, 10 },
+	buildWall(parent, {
+		axis = "x",
+		at = north,
+		from = KEEP.xMin,
+		to = KEEP.xMax,
+		bottom = 0,
+		top = f2,
+		openings = {
+			{ -32, -24, 15, 6 },
+			{ -7, 7, 14 },
+			{ 19, 29, 10 },
+		},
 	})
-	buildWall(parent, "x", north, KEEP.xMin, KEEP.xMax, f2, f3, {
-		{ -30, -22, 12, 4 },
-		{ -8, 0, 12, 4 },
-		lift,
+	buildWall(parent, {
+		axis = "x",
+		at = north,
+		from = KEEP.xMin,
+		to = KEEP.xMax,
+		bottom = f2,
+		top = f3,
+		openings = {
+			{ -30, -22, 12, 4 },
+			{ -8, 0, 12, 4 },
+			lift,
+		},
 	})
-	buildWall(parent, "x", north, KEEP.xMin, KEEP.xMax, f3, ROOF_Y, {
-		{ -22, -14, 10 },
-		{ -4, 4, 14, 4 },
-		lift,
+	buildWall(parent, {
+		axis = "x",
+		at = north,
+		from = KEEP.xMin,
+		to = KEEP.xMax,
+		bottom = f3,
+		top = ROOF_Y,
+		openings = {
+			{ -22, -14, 10 },
+			{ -4, 4, 14, 4 },
+			lift,
+		},
 	})
 	-- South wall
-	buildWall(parent, "x", south, KEEP.xMin, KEEP.xMax, 0, f2, { { 20, 28, 15, 6 } })
-	buildWall(parent, "x", south, KEEP.xMin, KEEP.xMax, f2, f3, { { -34, -26, 12, 4 }, { 30, 38, 12, 4 } })
-	buildWall(parent, "x", south, KEEP.xMin, KEEP.xMax, f3, ROOF_Y, { { -34, -26, 14, 4 }, { 26, 34, 14, 4 } })
+	buildWall(parent, {
+		axis = "x",
+		at = south,
+		from = KEEP.xMin,
+		to = KEEP.xMax,
+		bottom = 0,
+		top = f2,
+		openings = { { 20, 28, 15, 6 } },
+	})
+	buildWall(parent, {
+		axis = "x",
+		at = south,
+		from = KEEP.xMin,
+		to = KEEP.xMax,
+		bottom = f2,
+		top = f3,
+		openings = { { -34, -26, 12, 4 }, { 30, 38, 12, 4 } },
+	})
+	buildWall(parent, {
+		axis = "x",
+		at = south,
+		from = KEEP.xMin,
+		to = KEEP.xMax,
+		bottom = f3,
+		top = ROOF_Y,
+		openings = { { -34, -26, 14, 4 }, { 26, 34, 14, 4 } },
+	})
 	-- East and west walls (the gallery's east wall has pictures, no windows)
 	local sideWindows = { { -45, -37, 15, 6 }, { -20, -12, 15, 6 } }
 	local upperWindows = { { -45, -37, 14, 4 }, { -20, -12, 14, 4 } }
 	local inner = { KEEP.zMin + KEEP_WALL, KEEP.zMax - KEEP_WALL }
-	buildWall(parent, "z", east, inner[1], inner[2], 0, f2, sideWindows)
-	buildWall(parent, "z", east, inner[1], inner[2], f2, f3, nil)
-	buildWall(parent, "z", east, inner[1], inner[2], f3, ROOF_Y, upperWindows)
-	buildWall(parent, "z", west, inner[1], inner[2], 0, f2, sideWindows)
-	buildWall(parent, "z", west, inner[1], inner[2], f2, f3, { { -50, -44, 12, 4 }, { -8, -2, 12, 4 } })
-	buildWall(parent, "z", west, inner[1], inner[2], f3, ROOF_Y, upperWindows)
+	buildWall(
+		parent,
+		{ axis = "z", at = east, from = inner[1], to = inner[2], bottom = 0, top = f2, openings = sideWindows }
+	)
+	buildWall(parent, { axis = "z", at = east, from = inner[1], to = inner[2], bottom = f2, top = f3 })
+	buildWall(
+		parent,
+		{ axis = "z", at = east, from = inner[1], to = inner[2], bottom = f3, top = ROOF_Y, openings = upperWindows }
+	)
+	buildWall(
+		parent,
+		{ axis = "z", at = west, from = inner[1], to = inner[2], bottom = 0, top = f2, openings = sideWindows }
+	)
+	buildWall(parent, {
+		axis = "z",
+		at = west,
+		from = inner[1],
+		to = inner[2],
+		bottom = f2,
+		top = f3,
+		openings = { { -50, -44, 12, 4 }, { -8, -2, 12, 4 } },
+	})
+	buildWall(
+		parent,
+		{ axis = "z", at = west, from = inner[1], to = inner[2], bottom = f3, top = ROOF_Y, openings = upperWindows }
+	)
 
 	-- Floors and roof
 	local innerSize = Vector3.new(KEEP.xMax - KEEP.xMin - 2 * KEEP_WALL, 2, KEEP.zMax - KEEP.zMin - 2 * KEEP_WALL)
 	local midZ = (KEEP.zMin + KEEP.zMax) / 2
-	box(parent, "KeepFloor_F2", innerSize, rel(0, f2 - 1, midZ), WOOD, Enum.Material.WoodPlanks)
-	box(parent, "KeepFloor_F3", innerSize, rel(0, f3 - 1, midZ), DARK_STONE, Enum.Material.Marble)
+	box(parent, "KeepFloor_F2", innerSize, onPlatform(0, f2 - 1, midZ), WOOD, Enum.Material.WoodPlanks)
+	box(parent, "KeepFloor_F3", innerSize, onPlatform(0, f3 - 1, midZ), DARK_STONE, Enum.Material.Marble)
 	box(
 		parent,
 		"KeepRoof",
 		Vector3.new(KEEP.xMax - KEEP.xMin, 2, KEEP.zMax - KEEP.zMin),
-		rel(0, ROOF_Y - 1, midZ),
+		onPlatform(0, ROOF_Y - 1, midZ),
 		DARK_STONE
 	)
-	merlons(parent, "x", north, KEEP.xMin, KEEP.xMax, ROOF_Y, KEEP_WALL)
-	merlons(parent, "x", south, KEEP.xMin, KEEP.xMax, ROOF_Y, KEEP_WALL)
-	merlons(parent, "z", east, KEEP.zMin, KEEP.zMax, ROOF_Y, KEEP_WALL)
-	merlons(parent, "z", west, KEEP.zMin, KEEP.zMax, ROOF_Y, KEEP_WALL)
+	merlons(parent, { axis = "x", at = north, from = KEEP.xMin, to = KEEP.xMax, top = ROOF_Y, thickness = KEEP_WALL })
+	merlons(parent, { axis = "x", at = south, from = KEEP.xMin, to = KEEP.xMax, top = ROOF_Y, thickness = KEEP_WALL })
+	merlons(parent, { axis = "z", at = east, from = KEEP.zMin, to = KEEP.zMax, top = ROOF_Y, thickness = KEEP_WALL })
+	merlons(parent, { axis = "z", at = west, from = KEEP.zMin, to = KEEP.zMax, top = ROOF_Y, thickness = KEEP_WALL })
 	-- A flag on the roof
-	box(parent, "FlagPole", Vector3.new(0.6, 14, 0.6), rel(0, ROOF_Y + 7, midZ), WOOD, Enum.Material.Wood)
-	decor(parent, "Flag", Vector3.new(6, 4, 0.2), rel(3.3, ROOF_Y + 12, midZ), ROYAL_RED, Enum.Material.Fabric)
+	box(parent, "FlagPole", Vector3.new(0.6, 14, 0.6), onPlatform(0, ROOF_Y + 7, midZ), WOOD, Enum.Material.Wood)
+	decor(parent, "Flag", Vector3.new(6, 4, 0.2), onPlatform(3.3, ROOF_Y + 12, midZ), ROYAL_RED, Enum.Material.Fabric)
 
 	-- F2: library | gallery divider, with a doorway
-	buildWall(parent, "z", 0, inner[1], inner[2], f2, f3, { { -32, -22, 10 } }, 2)
+	buildWall(parent, {
+		axis = "z",
+		at = 0,
+		from = inner[1],
+		to = inner[2],
+		bottom = f2,
+		top = f3,
+		openings = { { -32, -22, 10 } },
+		thickness = 2,
+	})
 end
 
 -- -------------------------------------------------------------------------
@@ -531,16 +663,16 @@ end
 
 local function buildGreatHall(parent)
 	-- Red carpet from the door to the table
-	decor(parent, "HallCarpet", Vector3.new(6, 0.1, 50), rel(0, 0.05, -24), ROYAL_RED, Enum.Material.Fabric)
+	decor(parent, "HallCarpet", Vector3.new(6, 0.1, 50), onPlatform(0, 0.05, -24), ROYAL_RED, Enum.Material.Fabric)
 	-- Long table and benches
-	box(parent, "LongTable", Vector3.new(34, 0.6, 6), rel(-3, 3, -28), WOOD, Enum.Material.Wood)
+	box(parent, "LongTable", Vector3.new(34, 0.6, 6), onPlatform(-3, 3, -28), WOOD, Enum.Material.Wood)
 	for _, x in ipairs({ -18, 12 }) do
 		for _, z in ipairs({ -30.5, -25.5 }) do
-			box(parent, "TableLeg", Vector3.new(0.8, 2.7, 0.8), rel(x, 1.35, z), WOOD, Enum.Material.Wood)
+			box(parent, "TableLeg", Vector3.new(0.8, 2.7, 0.8), onPlatform(x, 1.35, z), WOOD, Enum.Material.Wood)
 		end
 	end
 	for _, z in ipairs({ -32.5, -23.5 }) do
-		box(parent, "Bench", Vector3.new(30, 1, 2), rel(-3, 1.5, z), WOOD, Enum.Material.Wood)
+		box(parent, "Bench", Vector3.new(30, 1, 2), onPlatform(-3, 1.5, z), WOOD, Enum.Material.Wood)
 	end
 	local heal = Config.SKY_CASTLE_FOOD_HEAL
 	local foods = {
@@ -549,31 +681,31 @@ local function buildGreatHall(parent)
 		{ name = "Cloud Cake", color = WHITE, heal = heal[3], x = 8 },
 	}
 	for _, food in ipairs(foods) do
-		food.pos = rel(food.x, 4.4, -28)
+		food.pos = onPlatform(food.x, 4.4, -28)
 		buildHealingFood(parent, food)
 	end
 
 	-- Fireplace on the south wall
 	local fz = KEEP.zMin + KEEP_WALL -- inner face of the south wall
-	box(parent, "Hearth", Vector3.new(14, 1, 5), rel(-20, 0.5, fz + 2.5), DARK_STONE, Enum.Material.Brick)
+	box(parent, "Hearth", Vector3.new(14, 1, 5), onPlatform(-20, 0.5, fz + 2.5), DARK_STONE, Enum.Material.Brick)
 	box(
 		parent,
 		"Firebox",
 		Vector3.new(10, 9, 1),
-		rel(-20, 5.5, fz + 0.5),
+		onPlatform(-20, 5.5, fz + 0.5),
 		Color3.fromRGB(30, 25, 25),
 		Enum.Material.Slate
 	)
 	for _, x in ipairs({ -26, -14 }) do
-		box(parent, "FireplaceColumn", Vector3.new(2, 10, 3), rel(x, 5, fz + 1.5), STONE, Enum.Material.Brick)
+		box(parent, "FireplaceColumn", Vector3.new(2, 10, 3), onPlatform(x, 5, fz + 1.5), STONE, Enum.Material.Brick)
 	end
-	box(parent, "Mantel", Vector3.new(16, 1, 4), rel(-20, 10.5, fz + 2), WOOD, Enum.Material.Wood)
-	box(parent, "Chimney", Vector3.new(12, 9, 2), rel(-20, 15.5, fz + 1), STONE, Enum.Material.Brick)
+	box(parent, "Mantel", Vector3.new(16, 1, 4), onPlatform(-20, 10.5, fz + 2), WOOD, Enum.Material.Wood)
+	box(parent, "Chimney", Vector3.new(12, 9, 2), onPlatform(-20, 15.5, fz + 1), STONE, Enum.Material.Brick)
 	local logs = decor(
 		parent,
 		"Hearthfire",
 		Vector3.new(6, 1, 2),
-		rel(-20, 1.5, fz + 2),
+		onPlatform(-20, 1.5, fz + 2),
 		Color3.fromRGB(255, 120, 30),
 		Enum.Material.Neon
 	)
@@ -590,17 +722,24 @@ local function buildGreatHall(parent)
 	-- Banners along the side walls
 	for _, x in ipairs({ KEEP.xMin + KEEP_WALL + 0.2, KEEP.xMax - KEEP_WALL - 0.2 }) do
 		for _, z in ipairs({ -50, -28 }) do
-			decor(parent, "HallBanner", Vector3.new(0.2, 9, 4), rel(x, 11, z), ROYAL_RED, Enum.Material.Fabric)
-			decor(parent, "HallBannerTrim", Vector3.new(0.3, 0.5, 4.2), rel(x, 15.2, z), GOLD, Enum.Material.Neon)
+			decor(parent, "HallBanner", Vector3.new(0.2, 9, 4), onPlatform(x, 11, z), ROYAL_RED, Enum.Material.Fabric)
+			decor(
+				parent,
+				"HallBannerTrim",
+				Vector3.new(0.3, 0.5, 4.2),
+				onPlatform(x, 15.2, z),
+				GOLD,
+				Enum.Material.Neon
+			)
 		end
 	end
 
-	buildChest(parent, rel(-36, 1.25, -50))
-	local _, talk = buildKeeper(parent, rel(-10, 0, -8))
+	buildChest(parent, onPlatform(-36, 1.25, -50))
+	local _, talk = buildKeeper(parent, onPlatform(-10, 0, -8))
 
 	return {
 		keeperPrompt = talk,
-		fireplace = rel(-24, 11.6, fz + 2), -- on the mantel
+		fireplace = onPlatform(-24, 11.6, fz + 2), -- on the mantel
 	}
 end
 
@@ -632,11 +771,14 @@ local function buildMagicDoor(parent, opts)
 	return pp
 end
 
--- A portal pad: stepping on it teleports to destination. With gateFlag, only
--- players who have that story flag; the rest get lockedText.
-local function buildPortal(parent, name, position, label, destination, gateFlag, lockedText)
-	local pad = box(parent, name, Vector3.new(8, 1, 8), position, Color3.fromRGB(170, 90, 255), Enum.Material.Neon)
-	BuildUtil.addLabel(pad, Enum.NormalId.Top, label, WHITE)
+-- A portal pad: stepping on it teleports to opts.destination. opts = { name,
+-- position, label, destination, gateFlag?, lockedText? }: with gateFlag, only
+-- players who have that story flag go through; the rest get lockedText.
+local function buildPortal(parent, opts)
+	local gateFlag, lockedText, destination = opts.gateFlag, opts.lockedText, opts.destination
+	local pad =
+		box(parent, opts.name, Vector3.new(8, 1, 8), opts.position, Color3.fromRGB(170, 90, 255), Enum.Material.Neon)
+	BuildUtil.addLabel(pad, Enum.NormalId.Top, opts.label, WHITE)
 	pad.Touched:Connect(function(hit)
 		local character = hit.Parent
 		local player = character and Players:GetPlayerFromCharacter(character)
@@ -724,28 +866,35 @@ local function buildLibraryAndGallery(parent)
 
 	-- Library (west half)
 	for _, x in ipairs({ -36, -24, -12 }) do
-		buildBookshelf(parent, rel(x, fy + 5.5, southInner + 1), X, 10, Vector3.new(0, 0, 1))
+		buildBookshelf(parent, onPlatform(x, fy + 5.5, southInner + 1), X, 10, Vector3.new(0, 0, 1))
 	end
 	for _, x in ipairs({ -37.5, -15 }) do
-		buildBookshelf(parent, rel(x, fy + 5.5, northInner - 1), X, 9, Vector3.new(0, 0, -1))
+		buildBookshelf(parent, onPlatform(x, fy + 5.5, northInner - 1), X, 9, Vector3.new(0, 0, -1))
 	end
-	box(parent, "ReadingTable", Vector3.new(8, 0.6, 5), rel(-22, fy + 2.8, -27), WOOD, Enum.Material.Wood)
-	box(parent, "ReadingTableBase", Vector3.new(1.5, 2.5, 1.5), rel(-22, fy + 1.25, -27), WOOD, Enum.Material.Wood)
+	box(parent, "ReadingTable", Vector3.new(8, 0.6, 5), onPlatform(-22, fy + 2.8, -27), WOOD, Enum.Material.Wood)
+	box(
+		parent,
+		"ReadingTableBase",
+		Vector3.new(1.5, 2.5, 1.5),
+		onPlatform(-22, fy + 1.25, -27),
+		WOOD,
+		Enum.Material.Wood
+	)
 	decor(
 		parent,
 		"Rug",
 		Vector3.new(16, 0.1, 12),
-		rel(-22, fy + 0.05, -27),
+		onPlatform(-22, fy + 0.05, -27),
 		Color3.fromRGB(120, 40, 90),
 		Enum.Material.Fabric
 	)
 
 	-- The glowing bookshelf on the west wall opens with the library key
-	local roomCentre = rel(-52.5, fy, -27)
+	local roomCentre = onPlatform(-52.5, fy, -27)
 	local bookshelfDoor = buildMagicDoor(parent, {
 		name = "SecretBookshelf",
 		size = Vector3.new(2, 11, 10),
-		position = rel(westInner + 1, fy + 5.5, -27),
+		position = onPlatform(westInner + 1, fy + 5.5, -27),
 		actionText = "Use the library key",
 		objectText = "Strange Bookshelf",
 		flag = StoryContent.FLAGS.LIBRARY_KEY,
@@ -758,7 +907,7 @@ local function buildLibraryAndGallery(parent)
 			parent,
 			"MagicBooks",
 			Vector3.new(0.3, 1.8, 9),
-			rel(westInner + 2.15, fy + 1.5 + row * 2.6, -27),
+			onPlatform(westInner + 2.15, fy + 1.5 + row * 2.6, -27),
 			Color3.fromRGB(190, 120, 255),
 			Enum.Material.Neon
 		)
@@ -770,23 +919,32 @@ local function buildLibraryAndGallery(parent)
 		parent,
 		"SecretRoomFloor",
 		Vector3.new(ax1 - ax0, 2, az1 - az0),
-		rel((ax0 + ax1) / 2, fy - 1, -27),
+		onPlatform((ax0 + ax1) / 2, fy - 1, -27),
 		WOOD,
 		Enum.Material.WoodPlanks
 	)
-	buildWall(parent, "z", ax0 + 0.5, az0, az1, fy, fy + 12, { { -31, -23, 9, 3 } }, 1)
-	buildWall(parent, "x", az0 + 0.5, ax0, ax1, fy, fy + 12, nil, 1)
-	buildWall(parent, "x", az1 - 0.5, ax0, ax1, fy, fy + 12, nil, 1)
+	buildWall(parent, {
+		axis = "z",
+		at = ax0 + 0.5,
+		from = az0,
+		to = az1,
+		bottom = fy,
+		top = fy + 12,
+		openings = { { -31, -23, 9, 3 } },
+		thickness = 1,
+	})
+	buildWall(parent, { axis = "x", at = az0 + 0.5, from = ax0, to = ax1, bottom = fy, top = fy + 12, thickness = 1 })
+	buildWall(parent, { axis = "x", at = az1 - 0.5, from = ax0, to = ax1, bottom = fy, top = fy + 12, thickness = 1 })
 	box(
 		parent,
 		"SecretRoomRoof",
 		Vector3.new(ax1 - ax0 + 1, 1, az1 - az0 + 1),
-		rel((ax0 + ax1) / 2, fy + 12.5, -27),
+		onPlatform((ax0 + ax1) / 2, fy + 12.5, -27),
 		ROYAL_RED,
 		Enum.Material.SmoothPlastic
 	)
 	for _, z in ipairs({ az0 + 3, az1 - 3 }) do
-		box(parent, "AnnexPillar", Vector3.new(2, fy - 2, 2), rel(ax0 + 3, (fy - 2) / 2, z), STONE)
+		box(parent, "AnnexPillar", Vector3.new(2, fy - 2, 2), onPlatform(ax0 + 3, (fy - 2) / 2, z), STONE)
 	end
 	decor(
 		parent,
@@ -821,17 +979,17 @@ local function buildLibraryAndGallery(parent)
 	local secretExit = buildMagicDoor(parent, {
 		name = "SecretRoomExit",
 		size = Vector3.new(0.6, 9, 5),
-		position = rel(KEEP.xMin - 0.3, fy + 4.5, -27),
+		position = onPlatform(KEEP.xMin - 0.3, fy + 4.5, -27),
 		actionText = "Go back",
 		objectText = "Library",
-		destination = rel(westInner + 6, fy + 3.5, -27),
+		destination = onPlatform(westInner + 6, fy + 3.5, -27),
 	})
 
 	-- Gallery (east half)
 	hangPicture(
 		parent,
 		"pip",
-		rel(eastInner, fy + 9, -40),
+		onPlatform(eastInner, fy + 9, -40),
 		Vector3.new(-1, 0, 0),
 		Vector3.new(0, 0, 1),
 		0.8,
@@ -840,7 +998,7 @@ local function buildLibraryAndGallery(parent)
 	hangPicture(
 		parent,
 		"heart",
-		rel(eastInner, fy + 9, -15),
+		onPlatform(eastInner, fy + 9, -15),
 		Vector3.new(-1, 0, 0),
 		Vector3.new(0, 0, 1),
 		1,
@@ -849,7 +1007,7 @@ local function buildLibraryAndGallery(parent)
 	hangPicture(
 		parent,
 		"rainbow",
-		rel(20, fy + 9, southInner),
+		onPlatform(20, fy + 9, southInner),
 		Vector3.new(0, 0, 1),
 		Vector3.new(1, 0, 0),
 		0.8,
@@ -858,13 +1016,13 @@ local function buildLibraryAndGallery(parent)
 	hangPicture(
 		parent,
 		"cat",
-		rel(1, fy + 8, -46),
+		onPlatform(1, fy + 8, -46),
 		Vector3.new(1, 0, 0),
 		Vector3.new(0, 0, -1),
 		0.9,
 		"Mittens, the castle cat"
 	)
-	box(parent, "GalleryBench", Vector3.new(10, 1.5, 2.5), rel(26, fy + 0.75, -27), WOOD, Enum.Material.Wood)
+	box(parent, "GalleryBench", Vector3.new(10, 1.5, 2.5), onPlatform(26, fy + 0.75, -27), WOOD, Enum.Material.Wood)
 
 	return {
 		bookshelfPrompt = bookshelfDoor,
@@ -880,20 +1038,48 @@ local function buildThroneRoom(parent)
 	local fy = SkyCastle.FLOOR_Y[3]
 	local southInner = KEEP.zMin + KEEP_WALL
 
-	decor(parent, "ThroneCarpet", Vector3.new(5, 0.1, 46), rel(0, fy + 0.05, -22), ROYAL_RED, Enum.Material.Fabric)
-	box(parent, "Dais", Vector3.new(20, 1, 10), rel(0, fy + 0.5, southInner + 6), GOLD, Enum.Material.Marble)
-	box(parent, "ThroneSeat", Vector3.new(4, 2, 3), rel(0, fy + 2, southInner + 4), ROYAL_RED, Enum.Material.Fabric)
-	box(parent, "ThroneBack", Vector3.new(4.5, 7, 0.8), rel(0, fy + 4.5, southInner + 2.2), GOLD, Enum.Material.Metal)
+	decor(
+		parent,
+		"ThroneCarpet",
+		Vector3.new(5, 0.1, 46),
+		onPlatform(0, fy + 0.05, -22),
+		ROYAL_RED,
+		Enum.Material.Fabric
+	)
+	box(parent, "Dais", Vector3.new(20, 1, 10), onPlatform(0, fy + 0.5, southInner + 6), GOLD, Enum.Material.Marble)
+	box(
+		parent,
+		"ThroneSeat",
+		Vector3.new(4, 2, 3),
+		onPlatform(0, fy + 2, southInner + 4),
+		ROYAL_RED,
+		Enum.Material.Fabric
+	)
+	box(
+		parent,
+		"ThroneBack",
+		Vector3.new(4.5, 7, 0.8),
+		onPlatform(0, fy + 4.5, southInner + 2.2),
+		GOLD,
+		Enum.Material.Metal
+	)
 	for _, x in ipairs({ -2.4, 2.4 }) do
-		box(parent, "ThroneArm", Vector3.new(0.8, 1.2, 3), rel(x, fy + 3.1, southInner + 4), GOLD, Enum.Material.Metal)
+		box(
+			parent,
+			"ThroneArm",
+			Vector3.new(0.8, 1.2, 3),
+			onPlatform(x, fy + 3.1, southInner + 4),
+			GOLD,
+			Enum.Material.Metal
+		)
 	end
 	for _, x in ipairs({ -30, -15, 15, 30 }) do
-		box(parent, "ThronePillar", Vector3.new(3, 18, 3), rel(x, fy + 9, -30), STONE, Enum.Material.Marble)
+		box(parent, "ThronePillar", Vector3.new(3, 18, 3), onPlatform(x, fy + 9, -30), STONE, Enum.Material.Marble)
 	end
 
 	-- Treasure room: annex outside the south wall, sealed until the Shadow Knight falls
 	local tx0, tx1, tz0, tz1 = 4, 24, -74, KEEP.zMin
-	local treasureCentre = rel((tx0 + tx1) / 2, fy, (tz0 + tz1) / 2)
+	local treasureCentre = onPlatform((tx0 + tx1) / 2, fy, (tz0 + tz1) / 2)
 	box(
 		parent,
 		"TreasureFloor",
@@ -902,9 +1088,15 @@ local function buildThroneRoom(parent)
 		GOLD,
 		Enum.Material.Marble
 	)
-	buildWall(parent, "x", tz0 + 0.5, tx0, tx1, fy, fy + 12, nil, 1)
-	buildWall(parent, "z", tx0 + 0.5, tz0 + 1, tz1, fy, fy + 12, nil, 1)
-	buildWall(parent, "z", tx1 - 0.5, tz0 + 1, tz1, fy, fy + 12, nil, 1)
+	buildWall(parent, { axis = "x", at = tz0 + 0.5, from = tx0, to = tx1, bottom = fy, top = fy + 12, thickness = 1 })
+	buildWall(
+		parent,
+		{ axis = "z", at = tx0 + 0.5, from = tz0 + 1, to = tz1, bottom = fy, top = fy + 12, thickness = 1 }
+	)
+	buildWall(
+		parent,
+		{ axis = "z", at = tx1 - 0.5, from = tz0 + 1, to = tz1, bottom = fy, top = fy + 12, thickness = 1 }
+	)
 	box(
 		parent,
 		"TreasureRoof",
@@ -940,7 +1132,7 @@ local function buildThroneRoom(parent)
 	local treasureDoor = buildMagicDoor(parent, {
 		name = "TreasureDoor",
 		size = Vector3.new(6, 9, 0.6),
-		position = rel(14, fy + 4.5, southInner + 0.3),
+		position = onPlatform(14, fy + 4.5, southInner + 0.3),
 		color = Color3.fromRGB(70, 40, 25),
 		actionText = "Open the treasure door",
 		objectText = "Treasure Room",
@@ -953,17 +1145,17 @@ local function buildThroneRoom(parent)
 		parent,
 		"TreasureDoorTrim",
 		Vector3.new(7, 0.5, 0.7),
-		rel(14, fy + 9.2, southInner + 0.3),
+		onPlatform(14, fy + 9.2, southInner + 0.3),
 		GOLD,
 		Enum.Material.Neon
 	)
 	local treasureExit = buildMagicDoor(parent, {
 		name = "TreasureExit",
 		size = Vector3.new(6, 9, 0.6),
-		position = rel(14, fy + 4.5, KEEP.zMin - 0.3),
+		position = onPlatform(14, fy + 4.5, KEEP.zMin - 0.3),
 		actionText = "Go back",
 		objectText = "Throne Room",
-		destination = rel(14, fy + 3.5, southInner + 6),
+		destination = onPlatform(14, fy + 3.5, southInner + 6),
 	})
 
 	-- Balcony over the courtyard
@@ -972,19 +1164,46 @@ local function buildThroneRoom(parent)
 		parent,
 		"Balcony",
 		Vector3.new(bx1 - bx0, 1, bz1 - bz0),
-		rel((bx0 + bx1) / 2, fy - 0.5, (bz0 + bz1) / 2),
+		onPlatform((bx0 + bx1) / 2, fy - 0.5, (bz0 + bz1) / 2),
 		STONE,
 		Enum.Material.Marble
 	)
-	buildWall(parent, "x", bz1 - 0.5, bx0, bx1, fy, fy + 3.5, nil, 1, "BalconyRail")
-	buildWall(parent, "z", bx0 + 0.5, bz0, bz1 - 1, fy, fy + 3.5, nil, 1, "BalconyRail")
-	buildWall(parent, "z", bx1 - 0.5, bz0, bz1 - 1, fy, fy + 3.5, nil, 1, "BalconyRail")
+	buildWall(parent, {
+		axis = "x",
+		at = bz1 - 0.5,
+		from = bx0,
+		to = bx1,
+		bottom = fy,
+		top = fy + 3.5,
+		thickness = 1,
+		name = "BalconyRail",
+	})
+	buildWall(parent, {
+		axis = "z",
+		at = bx0 + 0.5,
+		from = bz0,
+		to = bz1 - 1,
+		bottom = fy,
+		top = fy + 3.5,
+		thickness = 1,
+		name = "BalconyRail",
+	})
+	buildWall(parent, {
+		axis = "z",
+		at = bx1 - 0.5,
+		from = bz0,
+		to = bz1 - 1,
+		bottom = fy,
+		top = fy + 3.5,
+		thickness = 1,
+		name = "BalconyRail",
+	})
 
 	return {
 		treasurePrompt = treasureDoor,
 		treasureExitPrompt = treasureExit,
 		letter = treasureCentre + Vector3.new(0, 3.1, -3), -- on the pedestal
-		arenaCentre = rel(0, fy, -26),
+		arenaCentre = onPlatform(0, fy, -26),
 	}
 end
 
@@ -1060,33 +1279,36 @@ local function buildTower(parent, tower)
 	local side = DIRS[tower.door]
 	local top = TOWER_TOP
 	-- Hollow 14×14 tower (walls 2 thick); doorway 8 wide on the door side
-	local function openingFor(name, along)
-		if tower.door == name then
-			return { { along - 4, along + 4, 10 } }
-		end
-		return nil
-	end
-	buildWall(parent, "x", z + 6, x - 7, x + 7, 0, top - 1, openingFor("north", x), 2, "TowerWall")
-	buildWall(parent, "x", z - 6, x - 7, x + 7, 0, top - 1, openingFor("south", x), 2, "TowerWall")
-	buildWall(parent, "z", x + 6, z - 5, z + 5, 0, top - 1, openingFor("east", z), 2, "TowerWall")
-	buildWall(parent, "z", x - 6, z - 5, z + 5, 0, top - 1, openingFor("west", z), 2, "TowerWall")
+	local along = (tower.door == "north" or tower.door == "south") and x or z
+	buildRing(parent, {
+		x = x,
+		z = z,
+		half = 6,
+		bottom = 0,
+		top = top - 1,
+		thickness = 2,
+		name = "TowerWall",
+		openings = { [tower.door] = { { along - 4, along + 4, 10 } } },
+	})
 
 	-- Deck round the lift shaft, with a parapet and battlements
-	box(parent, "TowerDeck", Vector3.new(24, 1, 7), rel(x, top - 0.5, z + 8.5), STONE)
-	box(parent, "TowerDeck", Vector3.new(24, 1, 7), rel(x, top - 0.5, z - 8.5), STONE)
-	box(parent, "TowerDeck", Vector3.new(7, 1, 10), rel(x + 8.5, top - 0.5, z), STONE)
-	box(parent, "TowerDeck", Vector3.new(7, 1, 10), rel(x - 8.5, top - 0.5, z), STONE)
-	buildWall(parent, "x", z + 11.5, x - 12, x + 12, top, top + 2, nil, 1, "TowerParapet")
-	buildWall(parent, "x", z - 11.5, x - 12, x + 12, top, top + 2, nil, 1, "TowerParapet")
-	buildWall(parent, "z", x + 11.5, z - 11, z + 11, top, top + 2, nil, 1, "TowerParapet")
-	buildWall(parent, "z", x - 11.5, z - 11, z + 11, top, top + 2, nil, 1, "TowerParapet")
-	merlons(parent, "x", z + 11.5, x - 12, x + 12, top + 2, 1)
-	merlons(parent, "x", z - 11.5, x - 12, x + 12, top + 2, 1)
-	merlons(parent, "z", x + 11.5, z - 11, z + 11, top + 2, 1)
-	merlons(parent, "z", x - 11.5, z - 11, z + 11, top + 2, 1)
+	box(parent, "TowerDeck", Vector3.new(24, 1, 7), onPlatform(x, top - 0.5, z + 8.5), STONE)
+	box(parent, "TowerDeck", Vector3.new(24, 1, 7), onPlatform(x, top - 0.5, z - 8.5), STONE)
+	box(parent, "TowerDeck", Vector3.new(7, 1, 10), onPlatform(x + 8.5, top - 0.5, z), STONE)
+	box(parent, "TowerDeck", Vector3.new(7, 1, 10), onPlatform(x - 8.5, top - 0.5, z), STONE)
+	buildRing(parent, {
+		x = x,
+		z = z,
+		half = 11.5,
+		bottom = top,
+		top = top + 2,
+		thickness = 1,
+		name = "TowerParapet",
+		battlements = true,
+	})
 
 	-- Lift inside the tower (the tower walls are its shaft)
-	local centreAt = rel(x, 0, z)
+	local centreAt = onPlatform(x, 0, z)
 	box(
 		parent,
 		"LiftStep",
@@ -1098,7 +1320,7 @@ local function buildTower(parent, tower)
 		name = tower.id .. "_Lift",
 		title = tower.label .. " Lift",
 		position = centreAt,
-		stops = { { y = G + 1, label = "Ground" }, { y = G + top, label = "Beacon" } },
+		stops = { { y = platformTop + 1, label = "Ground" }, { y = platformTop + top, label = "Beacon" } },
 		doorSide = tower.door,
 		size = 8,
 		height = 8,
@@ -1107,11 +1329,11 @@ local function buildTower(parent, tower)
 		callOffset = 9,
 	})
 
-	local beaconPrompt = buildBeacon(parent, tower, rel(x, top, z) + side.dir * -9)
+	local beaconPrompt = buildBeacon(parent, tower, onPlatform(x, top, z) + side.dir * -9)
 	return {
 		lift = lift,
 		beaconPrompt = beaconPrompt,
-		deckSpot = rel(x, top + 1.2, z) + side.right * -9, -- a free spot on the deck
+		deckSpot = onPlatform(x, top + 1.2, z) + side.right * -9, -- a free spot on the deck
 	}
 end
 
@@ -1120,11 +1342,17 @@ end
 -- -------------------------------------------------------------------------
 local function buildStoreroom(parent)
 	local cx, cz = -58, -58
-	buildWall(parent, "x", cz + 5.5, cx - 6, cx + 6, 0, 9, { { cx - 3, cx + 3, 7 } }, 1, "StoreroomWall")
-	buildWall(parent, "x", cz - 5.5, cx - 6, cx + 6, 0, 9, nil, 1, "StoreroomWall")
-	buildWall(parent, "z", cx + 5.5, cz - 5, cz + 5, 0, 9, nil, 1, "StoreroomWall")
-	buildWall(parent, "z", cx - 5.5, cz - 5, cz + 5, 0, 9, nil, 1, "StoreroomWall")
-	box(parent, "StoreroomRoof", Vector3.new(13, 1, 13), rel(cx, 9.5, cz), WOOD, Enum.Material.WoodPlanks)
+	buildRing(parent, {
+		x = cx,
+		z = cz,
+		half = 5.5,
+		bottom = 0,
+		top = 9,
+		thickness = 1,
+		name = "StoreroomWall",
+		openings = { north = { { cx - 3, cx + 3, 7 } } },
+	})
+	box(parent, "StoreroomRoof", Vector3.new(13, 1, 13), onPlatform(cx, 9.5, cz), WOOD, Enum.Material.WoodPlanks)
 
 	-- Crates fill the doorway. They sit in a "Castle" model as "Wall" parts so
 	-- the bat can break them, and come back after CASTLE_BARRICADE_RESPAWN.
@@ -1132,10 +1360,10 @@ local function buildStoreroom(parent)
 	barricade.Name = "Castle"
 	barricade.Parent = parent
 	local crateSpots = {
-		rel(cx - 1.5, 1.75, cz + 5.5),
-		rel(cx + 1.5, 1.75, cz + 5.5),
-		rel(cx - 1.5, 5.25, cz + 5.5),
-		rel(cx + 1.5, 5.25, cz + 5.5),
+		onPlatform(cx - 1.5, 1.75, cz + 5.5),
+		onPlatform(cx + 1.5, 1.75, cz + 5.5),
+		onPlatform(cx - 1.5, 5.25, cz + 5.5),
+		onPlatform(cx + 1.5, 5.25, cz + 5.5),
 	}
 	local function makeCrate(position)
 		local crate = box(
@@ -1161,7 +1389,7 @@ local function buildStoreroom(parent)
 	end
 
 	-- The key, deep enough inside that it can't be reached past the crates
-	local keySpot = rel(cx, 0, cz - 3)
+	local keySpot = onPlatform(cx, 0, cz - 3)
 	local pedestal =
 		box(parent, "KeyPedestal", Vector3.new(2, 2, 2), keySpot + Vector3.new(0, 1, 0), WOOD, Enum.Material.Wood)
 	decor(parent, "KeyRing", Vector3.new(0.8, 0.8, 0.2), keySpot + Vector3.new(0, 2.6, 0), GOLD, Enum.Material.Neon)
@@ -1240,7 +1468,7 @@ local function buildSkyElevator(parent)
 		name = "SkyElevator",
 		title = "Sky Elevator",
 		position = e,
-		stops = { { y = groundStop, label = "Ground" }, { y = G, label = "Sky Castle" } },
+		stops = { { y = groundStop, label = "Ground" }, { y = platformTop, label = "Sky Castle" } },
 		doorSide = "south",
 		size = 12,
 		height = 10,
@@ -1256,15 +1484,14 @@ local function buildSkyElevator(parent)
 		end,
 	})
 
-	local skyPortal = buildPortal(
-		parent,
-		"SkyPortal",
-		Config.SKY_PORTAL_POS,
-		"✨ SKY PORTAL",
-		rel(-30, 4, 40),
-		StoryContent.FLAGS.RODE_SKY_ELEVATOR,
-		"✨ The Sky Portal wakes up after your first ride in the Sky Elevator!"
-	)
+	local skyPortal = buildPortal(parent, {
+		name = "SkyPortal",
+		position = Config.SKY_PORTAL_POS,
+		label = "✨ SKY PORTAL",
+		destination = onPlatform(-30, 4, 40),
+		gateFlag = StoryContent.FLAGS.RODE_SKY_ELEVATOR,
+		lockedText = "✨ The Sky Portal wakes up after your first ride in the Sky Elevator!",
+	})
 	return elevator, skyPortal, Vector3.new(e.X + 13, 3.3, e.Z - 14)
 end
 
@@ -1289,7 +1516,7 @@ end
 -- Castle creatures, and a safe circle at every arrival
 -- -------------------------------------------------------------------------
 local function boxBetween(x0, y0, z0, x1, y1, z1)
-	return { min = rel(x0, y0, z0), max = rel(x1, y1, z1) }
+	return { min = onPlatform(x0, y0, z0), max = onPlatform(x1, y1, z1) }
 end
 
 -- A tower's footprint, ground to the keep's second floor
@@ -1322,23 +1549,47 @@ local function creatureSpots(courtyard, floorBounds)
 	end
 
 	local fb = floorBounds[2]
-	local middleX = rel(0, 0, 0).X
+	local middleX = onPlatform(0, 0, 0).X
 	local library = { min = fb.min, max = Vector3.new(middleX, fb.max.Y, fb.max.Z) }
 	local gallery = { min = Vector3.new(middleX, fb.min.Y, fb.min.Z), max = fb.max }
 
 	local spots = {
 		-- A knight's feet are 5.25 studs below its torso: spawn it standing on the floor
-		{ kind = "knight", name = "Castle Knight", position = rel(35, 5.5, 35), bounds = courtyard, avoid = yardAvoid },
 		{
 			kind = "knight",
 			name = "Castle Knight",
-			position = rel(55, 5.5, -20),
+			position = onPlatform(35, 5.5, 35),
 			bounds = courtyard,
 			avoid = yardAvoid,
 		},
-		{ kind = "ghost", name = "Library Ghost", position = rel(-25, f2 + 3, -15), bounds = library, avoid = {} },
-		{ kind = "ghost", name = "Library Ghost", position = rel(-30, f2 + 3, -40), bounds = library, avoid = {} },
-		{ kind = "knight", name = "Gallery Knight", position = rel(25, f2 + 5.5, -35), bounds = gallery, avoid = {} },
+		{
+			kind = "knight",
+			name = "Castle Knight",
+			position = onPlatform(55, 5.5, -20),
+			bounds = courtyard,
+			avoid = yardAvoid,
+		},
+		{
+			kind = "ghost",
+			name = "Library Ghost",
+			position = onPlatform(-25, f2 + 3, -15),
+			bounds = library,
+			avoid = {},
+		},
+		{
+			kind = "ghost",
+			name = "Library Ghost",
+			position = onPlatform(-30, f2 + 3, -40),
+			bounds = library,
+			avoid = {},
+		},
+		{
+			kind = "knight",
+			name = "Gallery Knight",
+			position = onPlatform(25, f2 + 5.5, -35),
+			bounds = gallery,
+			avoid = {},
+		},
 	}
 	for _, tower in ipairs(TOWERS) do
 		-- On the courtyard side of the tower, 15 studs in from it
@@ -1350,7 +1601,7 @@ local function creatureSpots(courtyard, floorBounds)
 			table.insert(spots, {
 				kind = "bat",
 				name = "Tower Bat",
-				position = rel(tower.x - sx * 15 + dx, 10, tower.z - sz * 15),
+				position = onPlatform(tower.x - sx * 15 + dx, 10, tower.z - sz * 15),
 				bounds = area,
 				avoid = { towerBox(tower) },
 			})
@@ -1368,11 +1619,11 @@ end
 local function buildSafeSpots(parent, gate)
 	local spots = {
 		{ position = gate, radius = 20 },
-		{ position = rel(-30, 4, 40), radius = 12 }, -- Sky Portal landing
-		{ position = rel(24, SkyCastle.FLOOR_Y[2] + 1, KEEP.zMax - KEEP_WALL - 2), radius = 12 }, -- lift, Library
+		{ position = onPlatform(-30, 4, 40), radius = 12 }, -- Sky Portal landing
+		{ position = onPlatform(24, SkyCastle.FLOOR_Y[2] + 1, KEEP.zMax - KEEP_WALL - 2), radius = 12 }, -- lift, Library
 	}
 	for _, tower in ipairs(TOWERS) do
-		table.insert(spots, { position = rel(tower.x, 1, tower.z) + DIRS[tower.door].dir * 9, radius = 12 })
+		table.insert(spots, { position = onPlatform(tower.x, 1, tower.z) + DIRS[tower.door].dir * 9, radius = 12 })
 	end
 	for _, spot in ipairs(spots) do
 		local part = decor(parent, "CreatureSafe", Vector3.new(1, 1, 1), spot.position, nil, nil, { Transparency = 1 })
@@ -1388,8 +1639,8 @@ local function keepFloorBounds()
 	for i, y in ipairs(SkyCastle.FLOOR_Y) do
 		local top = SkyCastle.FLOOR_Y[i + 1] or ROOF_Y
 		bounds[i] = {
-			min = rel(KEEP.xMin + KEEP_WALL, y, KEEP.zMin + KEEP_WALL),
-			max = rel(KEEP.xMax - KEEP_WALL, top, KEEP.zMax - KEEP_WALL),
+			min = onPlatform(KEEP.xMin + KEEP_WALL, y, KEEP.zMin + KEEP_WALL),
+			max = onPlatform(KEEP.xMax - KEEP_WALL, top, KEEP.zMax - KEEP_WALL),
 		}
 	end
 	return bounds
@@ -1397,7 +1648,7 @@ end
 
 function SkyCastle.build()
 	centre = Config.SKY_CASTLE_CENTER
-	G = Config.SKY_CASTLE_Y + 2
+	platformTop = Config.SKY_CASTLE_Y + 2
 
 	local castle = Instance.new("Model")
 	castle.Name = "SkyCastle"
@@ -1412,15 +1663,15 @@ function SkyCastle.build()
 	local throne = buildThroneRoom(castle)
 
 	-- Glass lift on the keep's front wall, one stop per floor
-	box(castle, "LiftStep", Vector3.new(10, 0.5, 3), rel(24, 0.25, KEEP.zMax - KEEP_WALL / 2), STONE)
+	box(castle, "LiftStep", Vector3.new(10, 0.5, 3), onPlatform(24, 0.25, KEEP.zMax - KEEP_WALL / 2), STONE)
 	local castleLift = LiftUtil.build(castle, {
 		name = "CastleLift",
 		title = "Castle Lift",
-		position = rel(24, 0, KEEP.zMax + 6),
+		position = onPlatform(24, 0, KEEP.zMax + 6),
 		stops = {
-			{ y = G + 1, label = "Great Hall" },
-			{ y = G + SkyCastle.FLOOR_Y[2], label = "Library" },
-			{ y = G + SkyCastle.FLOOR_Y[3], label = "Throne Room" },
+			{ y = platformTop + 1, label = "Great Hall" },
+			{ y = platformTop + SkyCastle.FLOOR_Y[2], label = "Library" },
+			{ y = platformTop + SkyCastle.FLOOR_Y[3], label = "Throne Room" },
 		},
 		doorSide = "south",
 		size = 10,
@@ -1441,20 +1692,19 @@ function SkyCastle.build()
 
 	local keyPrompt, barricade = buildStoreroom(castle)
 	local elevator, skyPortal, stationLetter = buildSkyElevator(castle)
-	local homePortal = buildPortal(
-		castle,
-		"HomePortal",
-		rel(-30, 0.5, 50),
-		"⬇ HOME",
-		Vector3.new(Config.SKY_ELEVATOR_POS.X - 10, 4, Config.SKY_ELEVATOR_POS.Z - 14)
-	)
+	local homePortal = buildPortal(castle, {
+		name = "HomePortal",
+		position = onPlatform(-30, 0.5, 50),
+		label = "⬇ HOME",
+		destination = Vector3.new(Config.SKY_ELEVATOR_POS.X - 10, 4, Config.SKY_ELEVATOR_POS.Z - 14),
+	})
 
 	local floorBounds = keepFloorBounds()
 	local courtyard = {
-		min = rel(-CURTAIN + 2, 0, -CURTAIN + 2),
-		max = rel(CURTAIN - 2, SkyCastle.FLOOR_Y[2], CURTAIN - 2),
+		min = onPlatform(-CURTAIN + 2, 0, -CURTAIN + 2),
+		max = onPlatform(CURTAIN - 2, SkyCastle.FLOOR_Y[2], CURTAIN - 2),
 	}
-	local gate = rel(0, 0, CURTAIN)
+	local gate = onPlatform(0, 0, CURTAIN)
 	buildSafeSpots(castle, gate)
 
 	print("[SkyCastle] Sky Castle built at Y=" .. Config.SKY_CASTLE_Y)
@@ -1475,7 +1725,7 @@ function SkyCastle.build()
 			treasureExit = throne.treasureExitPrompt,
 		},
 		portals = { sky = skyPortal, home = homePortal },
-		floors = { G, G + SkyCastle.FLOOR_Y[2], G + SkyCastle.FLOOR_Y[3] },
+		floors = { platformTop, platformTop + SkyCastle.FLOOR_Y[2], platformTop + SkyCastle.FLOOR_Y[3] },
 		-- Walkable boxes (min/max corners) for things that roam the castle:
 		-- each keep floor inside its walls, and the yard inside the curtain wall
 		-- (which also holds the keep; test floorBounds first)
