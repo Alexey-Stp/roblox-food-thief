@@ -35,13 +35,14 @@ Each candidate was found by searching the Creator Store, previewed at hotbar siz
 - **Checks passed:** each id is an Image asset (type 1), free, by a creator the Creator Store shows as verified.
 - **Why the image id:** `TextureId` needs the image id, not the decal id.
 - **Guns:** picked for contrast, since black guns vanish on the dark slots.
+- **Public check:** each image's thumbnail must come back as a public `Image`. The first Bread pick (128224518628303) came back `PrivateImage` and might not load in this game, so it was replaced.
 
 | Item | Image id | Image name / creator |
 |---|---|---|
 | Pizza | 106703465051539 | Pizza_Icon / Drsubscribe |
 | Burger | 17342021333 | Burger icon / W3stTheDrag0n |
 | Cake | 76008770537472 | Cake / damianypapi1 |
-| Bread | 128224518628303 | Bread icon / ItsTabdashi |
+| Bread | 18379435844 | Bread Icon / PLKUPA2 |
 | Apple | 77922396709535 | Apple icon / ctccdhntytdg |
 | Donut | 17714361801 | Rosquinha / Vnni765 |
 | Sushi | 125600473647639 | 1000001245 / skylife04230 |

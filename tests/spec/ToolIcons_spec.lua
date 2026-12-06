@@ -15,6 +15,24 @@ local function loadToolUtil()
 end
 
 local ICON = "^rbxassetid://%d+$"
+
+local function countPlain(source, text)
+    local n, at = 0, 1
+    while true do
+        local s, e = source:find(text, at, true)
+        if not s then
+            return n
+        end
+        n, at = n + 1, e + 1
+    end
+end
+
+-- True when a source file gives a picture to every Tool it makes: at least
+-- one `.TextureId =` per `Instance.new("Tool")`. It can't see a Tool cloned
+-- from a template or one inside an .rbxmx model; neither exists today
+local function picturesEveryTool(source)
+    return countPlain(source, ".TextureId =") >= countPlain(source, 'Instance.new("Tool")')
+end
 local GEAR = { "Bat", "Pistol", "Rifle", "Carpet" }
 
 describe("Tool icons", function()
@@ -72,7 +90,7 @@ describe("Tool icons", function()
             file:close()
             if source:find('Instance.new("Tool")', 1, true) then
                 makers = makers + 1
-                if not source:find(".TextureId =", 1, true) then
+                if not picturesEveryTool(source) then
                     table.insert(missing, path)
                 end
             end
@@ -80,5 +98,18 @@ describe("Tool icons", function()
         pipe:close()
         assert.is_true(makers >= 4, "found only " .. makers .. " files that make tools")
         assert.same({}, missing)
+    end)
+
+    -- ChestSystem already makes two guns: a third one without a picture
+    -- must not hide behind the other two
+    it("counts the tools in a file, so a second tool without a picture is caught", function()
+        local two = table.concat({
+            'local a = Instance.new("Tool")',
+            'a.TextureId = "rbxassetid://1"',
+            'local b = Instance.new("Tool")',
+        }, "\n")
+        assert.is_false(picturesEveryTool(two))
+        local both = two .. '\nb.TextureId = "rbxassetid://2"'
+        assert.is_true(picturesEveryTool(both))
     end)
 end)

@@ -170,7 +170,7 @@ Config.FOOD_TYPES = {
 		name = "Bread",
 		color = BrickColor.new("Nougat"),
 		size = Vector3.new(2, 1, 1.5),
-		texture = "rbxassetid://128224518628303",
+		texture = "rbxassetid://18379435844",
 		sellPrice = 10,
 		rarity = "Common",
 	},
