@@ -7,17 +7,30 @@
 --   • strike / miss: the "!" goes away
 --   • nil: everything removed and the eyes restored
 --   • a small white spark whenever a creature's health drops (it was hit)
+-- By kind (the CreatureKind attribute): a ghost's "!" fades in, and a bat
+-- squeaks instead of growling. While a ghost carries stolen food (the
+-- CarryingFood attribute) a food icon bobs over its head.
 -- It never changes server state.
 
 local Debris = game:GetService("Debris")
+local RunService = game:GetService("RunService")
+local TweenService = game:GetService("TweenService")
 
-local GROWL_SOUND = "rbxassetid://5943191636" -- the game's hit sound, pitched down
+local GROWL_SOUND = "rbxassetid://5943191636" -- the game's hit sound: pitched down to growl, up to squeak
+local GROWL_SPEED = 0.5
+local SQUEAK_SPEED = 2.4
 local WINDUP_EYE_BRIGHTNESS = 8
 local STRIKE_FLASH = 0.15 -- seconds the strike Highlight shows
 local MARK_NAME = "AttackMark"
+local GHOST_FADE_IN = 0.35 -- seconds a ghost's "!" takes to appear
+local CARRY_NAME = "CarryMark"
+local CARRY_HEIGHT = 3.5 -- studs above the Head
+local BOB_HEIGHT = 0.3
+local BOB_SPEED = 4 -- radians per second
 
 local savedBrightness = {} -- creature model -> eye brightness before the wind-up
 local tracked = {} -- creature model -> true
+local carrying = {} -- ghost model -> its bobbing food BillboardGui
 
 local function eyeLight(model)
 	local head = model:FindFirstChild("Head")
@@ -32,7 +45,7 @@ local function clearMark(model)
 	end
 end
 
-local function showMark(head)
+local function showMark(head, fadeIn)
 	if head:FindFirstChild(MARK_NAME) then
 		return
 	end
@@ -51,6 +64,12 @@ local function showMark(head)
 	label.TextStrokeTransparency = 0
 	label.Parent = gui
 	gui.Parent = head
+	if fadeIn then
+		label.TextTransparency = 1
+		label.TextStrokeTransparency = 1
+		TweenService:Create(label, TweenInfo.new(GHOST_FADE_IN), { TextTransparency = 0, TextStrokeTransparency = 0 })
+			:Play()
+	end
 end
 
 local function windup(model)
@@ -58,7 +77,8 @@ local function windup(model)
 	if not head then
 		return
 	end
-	showMark(head)
+	local kind = model:GetAttribute("CreatureKind")
+	showMark(head, kind == "ghost")
 
 	local light = eyeLight(model)
 	if light and savedBrightness[model] == nil then
@@ -68,8 +88,8 @@ local function windup(model)
 
 	local growl = Instance.new("Sound")
 	growl.SoundId = GROWL_SOUND
-	growl.PlaybackSpeed = 0.5
-	growl.Volume = 0.8
+	growl.PlaybackSpeed = kind == "bat" and SQUEAK_SPEED or GROWL_SPEED
+	growl.Volume = kind == "bat" and 0.5 or 0.8
 	growl.Parent = head
 	growl:Play()
 	Debris:AddItem(growl, 3)
@@ -128,6 +148,44 @@ local function spark(model)
 	Debris:AddItem(attachment, 1)
 end
 
+-- A food icon over a ghost while it carries stolen food; RenderStepped bobs it
+local function onCarrying(model)
+	local food = model:GetAttribute("CarryingFood")
+	local gui = carrying[model]
+	if food and not gui then
+		local head = model:FindFirstChild("Head")
+		if not head then
+			return
+		end
+		gui = Instance.new("BillboardGui")
+		gui.Name = CARRY_NAME
+		gui.Size = UDim2.new(1.6, 0, 1.6, 0)
+		gui.StudsOffset = Vector3.new(0, CARRY_HEIGHT, 0)
+		gui.AlwaysOnTop = true
+		local label = Instance.new("TextLabel")
+		label.Size = UDim2.new(1, 0, 1, 0)
+		label.BackgroundTransparency = 1
+		label.Text = "🍕"
+		label.TextScaled = true
+		label.Parent = gui
+		gui.Parent = head
+		carrying[model] = gui
+	elseif not food and gui then
+		gui:Destroy()
+		carrying[model] = nil
+	end
+end
+
+RunService.RenderStepped:Connect(function()
+	if next(carrying) == nil then
+		return
+	end
+	local offset = Vector3.new(0, CARRY_HEIGHT + math.sin(os.clock() * BOB_SPEED) * BOB_HEIGHT, 0)
+	for _, gui in pairs(carrying) do
+		gui.StudsOffset = offset
+	end
+end)
+
 local function track(model)
 	if tracked[model] then
 		return
@@ -138,6 +196,10 @@ local function track(model)
 		onAttackState(model)
 	end)
 	onAttackState(model)
+	model:GetAttributeChangedSignal("CarryingFood"):Connect(function()
+		onCarrying(model)
+	end)
+	onCarrying(model)
 
 	task.spawn(function()
 		local humanoid = model:WaitForChild("Humanoid", 10)
@@ -157,6 +219,7 @@ local function track(model)
 		if parent == nil then
 			tracked[model] = nil
 			savedBrightness[model] = nil
+			carrying[model] = nil
 		end
 	end)
 end
