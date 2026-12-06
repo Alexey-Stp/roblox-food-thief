@@ -127,6 +127,30 @@ function ToolUtil.findFoodType(foodTypes, name)
 	return nil
 end
 
+-- Food types that may appear on tables and in air drops. Gift-only types
+-- (Christmas presents) are excluded but stay in Config.FOOD_TYPES so saved
+-- inventories still load after the season.
+function ToolUtil.spawnableFoodTypes(foodTypes)
+	local result = {}
+	for _, ft in ipairs(foodTypes or {}) do
+		if not ft.giftOnly then
+			table.insert(result, ft)
+		end
+	end
+	return result
+end
+
+-- The gift-only food types (handed out by Christmas presents).
+function ToolUtil.giftFoodTypes(foodTypes)
+	local result = {}
+	for _, ft in ipairs(foodTypes or {}) do
+		if ft.giftOnly then
+			table.insert(result, ft)
+		end
+	end
+	return result
+end
+
 function ToolUtil.addFoodDecals(part, foodType)
 	if foodType.texture then
 		local d = Instance.new("Decal")

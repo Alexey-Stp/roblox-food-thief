@@ -142,8 +142,13 @@ describe("Config", function()
     -- FOOD_TYPES
     -- -----------------------------------------------------------------------
     describe("FOOD_TYPES", function()
-        it("has exactly 7 entries", function()
-            assert.equals(7, #Config.FOOD_TYPES)
+        it("has 7 table foods and 2 gift-only Christmas treats", function()
+            local tableFoods, gifts = 0, 0
+            for _, ft in ipairs(Config.FOOD_TYPES) do
+                if ft.giftOnly then gifts = gifts + 1 else tableFoods = tableFoods + 1 end
+            end
+            assert.equals(7, tableFoods)
+            assert.equals(2, gifts)
         end)
 
         it("every entry has a non-empty name", function()
@@ -169,10 +174,19 @@ describe("Config", function()
             end
         end)
 
-        it("every entry has a non-empty texture string", function()
+        it("every table food has a non-empty texture string", function()
             for i, ft in ipairs(Config.FOOD_TYPES) do
+                if not ft.giftOnly then
                 assert.is_string(ft.texture, ("FOOD_TYPES[%d].texture should be a string"):format(i))
                 assert.is_true(#ft.texture > 0, ("FOOD_TYPES[%d].texture must not be empty"):format(i))
+                end
+            end
+        end)
+
+        it("every entry has a valid rarity", function()
+            local valid = { Common = true, Rare = true, Epic = true }
+            for i, ft in ipairs(Config.FOOD_TYPES) do
+                assert.is_true(valid[ft.rarity] == true, ("FOOD_TYPES[%d].rarity is invalid"):format(i))
             end
         end)
 

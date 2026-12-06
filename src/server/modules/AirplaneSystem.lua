@@ -23,7 +23,8 @@ local inFlight = false
 -- Drop one food item below the airplane
 -- -------------------------------------------------------------------------
 local function dropFood(planePos)
-	local ft = Config.FOOD_TYPES[math.random(1, #Config.FOOD_TYPES)]
+	local foods = ToolUtil.spawnableFoodTypes(Config.FOOD_TYPES)
+	local ft = foods[math.random(1, #foods)]
 
 	-- Air-drop food gives no stealth Score (it's freely available)
 	-- but can be sold / stored like any other food.

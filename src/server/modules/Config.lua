@@ -2,6 +2,7 @@
 -- Single source of truth for all game constants and data.
 -- To add a food type: add an entry to FOOD_TYPES (include sellPrice).
 -- To update textures: replace the rbxassetid:// values.
+-- To switch the Christmas decorations off: set SEASONAL_THEME = nil.
 
 local Config = {}
 
@@ -96,6 +97,9 @@ Config.DAY_LENGTH = 240 -- seconds for a full day/night cycle
 -- texture    : decal shown on the Top face
 -- sideTexture: decal shown on Front and Back faces (optional)
 -- sellPrice  : money awarded when player sells this food at the sell stand
+-- giftOnly   : true = never spawns on tables or in air drops (Christmas
+--              presents only). Gift foods stay listed after the season so
+--              saved inventories still load. Texture is optional for them.
 -- -------------------------------------------------------------------------
 Config.FOOD_TYPES = {
 	{
@@ -160,6 +164,22 @@ Config.FOOD_TYPES = {
 		sideTexture = nil,
 		sellPrice = 25,
 		rarity = "Rare",
+	},
+	{
+		name = "Gingerbread",
+		color = BrickColor.new("Brown"),
+		size = Vector3.new(1.6, 2.2, 0.4),
+		sellPrice = 22,
+		rarity = "Rare",
+		giftOnly = true,
+	},
+	{
+		name = "Candy Cane",
+		color = BrickColor.new("Really red"),
+		size = Vector3.new(0.4, 2.6, 0.4),
+		sellPrice = 14,
+		rarity = "Common",
+		giftOnly = true,
 	},
 }
 
@@ -243,5 +263,20 @@ Config.SKY_HOTEL_FOOD_RESPAWN = 15 -- seconds before a consumed food reappears
 Config.SKY_HOTEL_CHEST_COOLDOWN = 30 -- seconds between chest opens per player
 Config.SKY_HOTEL_CHEST_REWARD = 50 -- money awarded when opening the chest
 Config.SKY_PAD_GROUND_POS = Vector3.new(40, 1.5, 230) -- ground teleporter up to the Sky Hotel
+
+-- -------------------------------------------------------------------------
+-- Seasonal theme (ChristmasDecor + ChristmasClient)
+-- "christmas" = snow, trees with twinkling lights, presents, snowmen.
+-- nil = no seasonal decorations (gift foods stay in FOOD_TYPES).
+-- -------------------------------------------------------------------------
+Config.SEASONAL_THEME = "christmas"
+Config.XMAS_TREE_POS = Vector3.new(440, 0, 0) -- big tree, between the hotel and the base
+Config.XMAS_SMALL_TREE_POSITIONS = {
+	Vector3.new(0, 1, -40), -- hotel lobby (floor 1)
+	Vector3.new(20, 302, 215), -- Sky Castle courtyard
+}
+Config.XMAS_GIFT_COOLDOWN = 600 -- seconds between presents per player
+Config.XMAS_GIFT_MONEY = { 20, 60 } -- money range when a present holds cash
+Config.XMAS_GIFT_FOOD_CHANCE = 0.5 -- chance a present holds a gift food instead
 
 return Config

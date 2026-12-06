@@ -481,6 +481,17 @@ local function makeService(name)
             }
         end
 
+    elseif name == "ReplicatedStorage" then
+        -- ReplicatedStorage.Shared is the mock shared folder, so server modules can
+        -- require(ReplicatedStorage:WaitForChild("Shared"):WaitForChild("BuildUtil"))
+        function svc:FindFirstChild(n)
+            if n == "Shared" then return _G._mockSharedFolder end
+            return nil
+        end
+        function svc:WaitForChild(n)
+            return self:FindFirstChild(n)
+        end
+
     elseif name == "Debris" then
         function svc:AddItem(_inst, _lifetime) end
 
@@ -588,9 +599,19 @@ function workspace:Raycast(_origin, _direction, _params)
     return self._raycastResult
 end
 
+-- Workspace attributes (e.g. SeasonalTheme, read by client scripts)
+workspace._attributes = {}
+function workspace:SetAttribute(key, value)
+    self._attributes[key] = value
+end
+function workspace:GetAttribute(key)
+    return self._attributes[key]
+end
+
 function _G.resetWorkspace()
     workspace._children = {}
     workspace._raycastResult = nil
+    workspace._attributes = {}
 end
 
 -- ---------------------------------------------------------------------------
@@ -658,6 +679,12 @@ local function fileExists(path)
     local f = io.open(path, "r")
     if f then f:close() return true end
     return false
+end
+
+-- Shared:WaitForChild("X") — a created child (e.g. the Events folder) or a
+-- sibling-module reference resolved by the __index below
+function _sharedFolder:WaitForChild(name)
+    return self:FindFirstChild(name) or self[name]
 end
 
 setmetatable(_sharedFolder, {

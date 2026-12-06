@@ -172,6 +172,32 @@ describe("ToolUtil", function()
 		end)
 	end)
 
+	describe("spawnableFoodTypes / giftFoodTypes", function()
+		it("splits table foods from gift-only Christmas treats", function()
+			local Config = loadConfig()
+			local ToolUtil = loadToolUtil()
+			local spawnable = ToolUtil.spawnableFoodTypes(Config.FOOD_TYPES)
+			local gifts = ToolUtil.giftFoodTypes(Config.FOOD_TYPES)
+			assert.equals(#Config.FOOD_TYPES, #spawnable + #gifts)
+			assert.is_true(#gifts > 0)
+			for _, ft in ipairs(spawnable) do
+				assert.is_falsy(ft.giftOnly)
+			end
+			for _, ft in ipairs(gifts) do
+				assert.is_true(ft.giftOnly)
+			end
+		end)
+
+		it("gift foods still build valid food tools without a texture", function()
+			local Config = loadConfig()
+			local ToolUtil = loadToolUtil()
+			local gift = ToolUtil.giftFoodTypes(Config.FOOD_TYPES)[1]
+			local tool = ToolUtil.makeFoodTool(gift)
+			assert.is_true(ToolUtil.isFood(tool))
+			assert.is_nil(tool:FindFirstChild("Handle"):FindFirstChildOfClass("Decal"))
+		end)
+	end)
+
 	describe("readFoodData", function()
 		it("includes the base price", function()
 			local Config = loadConfig()

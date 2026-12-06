@@ -19,6 +19,7 @@ PvE heist game on Roblox. Players sneak into the Grand Hotel, steal food from 3 
 8. Watch the sky — **Airplanes** occasionally fly over and drop free food
 9. Step on the purple **Sky Hotel** teleporter (south of the hotel) to reach the castle in the sky: healing food, a bonus chest and breakable walls
 10. Scores, money, upgrades, fridge level and carried food persist between sessions via DataStore
+11. **Christmas** 🎄: snow everywhere, a giant twinkling tree between the hotel and the base, presents to open (press **E**), snowmen, candy canes and a card from Pip the little cloud dragon
 
 ## Key Controls
 
@@ -51,6 +52,7 @@ Use the lift platforms (press **E** on the lift) or the exterior staircase (east
 | Collect air-dropped food        | No score bonus; sells at base price |
 | Buy Speed Boost                 | −100 Money                        |
 | Buy Jump Boost                  | −150 Money                        |
+| Open a Christmas present        | $20–60 or a Gingerbread / Candy Cane (one per player every 10 min) |
 
 You can carry at most 25 food items. The shop won't charge you once you're at the speed / jump cap (`Config.MAX_WALK_SPEED` / `MAX_JUMP_POWER`). Food from the **Food Multiplier** can't be multiplied again.
 
@@ -92,6 +94,7 @@ src/
 │       ├── SkyHotel.lua            sky castle, healing food, teleporters
 │       ├── AmbientCreatures.lua    cosmetic dogs & cats
 │       ├── WorldPopulation.lua     places imported buildings, spawns outdoor enemies
+│       ├── ChristmasDecor.lua      seasonal tree, presents, snowmen, lights (Config.SEASONAL_THEME)
 │       └── ToolUtil.lua            food-tool factory, IsFood checks, teleports
 ├── client/
 │   ├── Effects.client.lua          hit flash, sparkle FX, bat hit sound
@@ -102,9 +105,12 @@ src/
 │   ├── AirplaneClient.client.lua   animates the fly-by airplane
 │   ├── AmbientBirds.client.lua     cosmetic birds
 │   ├── DayNightLighting.client.lua day/night colour blend
-│   └── DayNightUI.client.lua       day/night indicator
+│   ├── DayNightUI.client.lua       day/night indicator
+│   └── ChristmasClient.client.lua  twinkling lights + falling snow (local only)
 └── shared/
-    └── RemoteEvents.lua            centralised RemoteEvent definitions
+    ├── RemoteEvents.lua            centralised RemoteEvent definitions
+    ├── BuildUtil.lua               part / label / block-art helpers (server + client)
+    └── StoryContent.lua            all story text and block-art pictures — edit to change the story
 ```
 
 ## CI/CD
@@ -140,6 +146,10 @@ Required GitHub secrets for the publish pipeline:
 ```
 
 No other code changes required.
+
+## Seasonal Theme
+
+`Config.SEASONAL_THEME = "christmas"` turns on the Christmas decorations. Set it to `nil` after the holidays: the decorations, snow and presents disappear, and Gingerbread / Candy Cane already in players' saved inventories still load and sell.
 
 ## License
 

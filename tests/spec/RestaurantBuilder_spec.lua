@@ -492,6 +492,18 @@ describe("RestaurantBuilder", function()
 				end
 			end
 		end)
+
+		it("never puts gift-only Christmas treats on tables", function()
+			local RB = loadBuilder()
+			local Config = loadConfig()
+			local _, positions = RB.build(Config)
+
+			for f = 1, Config.FLOOR_COUNT do
+				for _, entry in ipairs(positions[f]) do
+					assert.is_falsy(entry.foodType.giftOnly, entry.foodType.name .. " is gift-only")
+				end
+			end
+		end)
 	end)
 
 	-- -----------------------------------------------------------------------

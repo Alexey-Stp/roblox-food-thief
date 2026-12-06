@@ -12,9 +12,12 @@ local function safeRequire(mod, name)
 	return result
 end
 
+local Shared = game:GetService("ReplicatedStorage").Shared
+
 local Config = safeRequire(modules.Config, "Config")
 local GameSystems = safeRequire(modules.GameSystems, "GameSystems")
-local RemoteEvents = safeRequire(game:GetService("ReplicatedStorage").Shared.RemoteEvents, "RemoteEvents")
+local RemoteEvents = safeRequire(Shared.RemoteEvents, "RemoteEvents")
+local StoryContent = safeRequire(Shared.StoryContent, "StoryContent")
 local RestaurantBuilder = safeRequire(modules.RestaurantBuilder, "RestaurantBuilder")
 local FoodSystem = safeRequire(modules.FoodSystem, "FoodSystem")
 local EnemyAI = safeRequire(modules.EnemyAI, "EnemyAI")
@@ -31,6 +34,7 @@ local SkyHotel = safeRequire(modules.SkyHotel, "SkyHotel")
 local AmbientCreatures = safeRequire(modules.AmbientCreatures, "AmbientCreatures")
 local ChestSystem = safeRequire(modules.ChestSystem, "ChestSystem")
 local WorldPopulation = safeRequire(modules.WorldPopulation, "WorldPopulation")
+local ChristmasDecor = safeRequire(modules.ChristmasDecor, "ChristmasDecor")
 
 -- 1. Init scoring and DataStore first (players may have already joined)
 GameSystems.init(Config)
@@ -50,6 +54,7 @@ SkyHotel.init(Config, GameSystems, FlyingCarpet, RemoteEvents)
 AmbientCreatures.init()
 ChestSystem.init(RemoteEvents, Config, FlyingCarpet)
 WorldPopulation.init(Config, EnemyAI)
+ChristmasDecor.init(Config, GameSystems, RemoteEvents, StoryContent)
 
 -- 3. Build the world
 print("[Main] Building Grand Hotel...")
@@ -62,6 +67,10 @@ RefrigeratorSystem.registerFridges()
 
 print("[Main] Building Sky Hotel Castle...")
 SkyHotel.build()
+
+-- Seasonal decorations go last: they dress up the ground, hotel and castle
+-- built above (does nothing when Config.SEASONAL_THEME is nil)
+ChristmasDecor.build()
 
 print("[Main] Spawning food on tables...")
 task.wait(0.5)

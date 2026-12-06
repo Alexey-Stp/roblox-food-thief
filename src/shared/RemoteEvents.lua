@@ -25,7 +25,8 @@ local RemoteEvents = {
 	-- (BatCombat, ChestSystem, EnemyAI → Effects.client)
 	HitFlash = getOrCreate(eventsFolder, "HitFlash", "RemoteEvent"),
 
-	-- Server → Client: sparkle effect at food position when stolen (FoodSystem → Effects.client)
+	-- Server → Client: sparkle effect at a position: food stolen or a Christmas present
+	-- opened (FoodSystem, ChristmasDecor → Effects.client)
 	FoodStolen = getOrCreate(eventsFolder, "FoodStolen", "RemoteEvent"),
 
 	-- -----------------------------------------------------------------------

@@ -57,14 +57,17 @@ Selene lints specs with [tests/selene.toml](tests/selene.toml), which uses `lua5
 
 **Server boot order.** [Main.server.lua](src/server/Main.server.lua) is the only server Script. Every system is a ModuleScript in `src/server/modules/` with no global state and no top-level side effects: services such as the DataStore are opened in `init`. Main wires them in three phases:
 1. `X.init(deps...)`: pass in dependencies such as `RemoteEvents`, `Config` and `GameSystems`, and connect remote handlers. `GameSystems.init` runs first because players may already be in the server.
-2. Build the world: `RestaurantBuilder.build(Config)` returns the per-floor food positions, which then go to `FoodSystem.spawnAll`. After that come `BaseBuilder.build()`, `SkyHotel.build()`, the creature/guard/chest `spawnAll()` calls, and the per-floor `EnemyAI.spawn` loop.
+2. Build the world: `RestaurantBuilder.build(Config)` returns the per-floor food positions, which then go to `FoodSystem.spawnAll`. After that come `BaseBuilder.build()`, `SkyHotel.build()`, `ChristmasDecor.build()` (last, so it can decorate everything above), the creature/guard/chest `spawnAll()` calls, and the per-floor `EnemyAI.spawn` loop.
 3. Start the loops: `DayNight.start`, `AirplaneSystem.start` and `FlyingCarpet.start`.
 
 `RefrigeratorSystem.registerFridges()` runs right after `BaseBuilder.build()`. Anything that decorates built objects must be called explicitly after the build, not deferred.
 
-To add a new system, require it with `safeRequire` and add it to every phase it needs. Systems don't require each other; they get their dependencies through `init` (for example, `FlyingCarpet` is passed into `SkyHotel` and `ChestSystem`). The exceptions are two stateless helpers that any module may `require(script.Parent.X)`:
-- [ToolUtil.lua](src/server/modules/ToolUtil.lua): tool tags, food tools and world food pickups, fridge pricing, `notify` and `teleport`.
-- [NpcUtil.lua](src/server/modules/NpcUtil.lua): the hotel footprint test and `respawnOnDeath`.
+To add a new system, require it with `safeRequire` and add it to every phase it needs. Systems don't require each other; they get their dependencies through `init` (for example, `FlyingCarpet` is passed into `SkyHotel` and `ChestSystem`). The exceptions are stateless helpers that any module may require:
+- [ToolUtil.lua](src/server/modules/ToolUtil.lua) (`require(script.Parent.ToolUtil)`): tool tags, food tools and world food pickups, `spawnableFoodTypes` / `giftFoodTypes`, fridge pricing, `notify` and `teleport`.
+- [NpcUtil.lua](src/server/modules/NpcUtil.lua) (`require(script.Parent.NpcUtil)`): the hotel footprint test and `respawnOnDeath`.
+- [BuildUtil.lua](src/shared/BuildUtil.lua) (shared, so client scripts can use it too): `makePart` (`decor = true` makes a part non-colliding and invisible to bat/raycast queries), `addLabel`, `cross`, and `buildPixelArt` for block-art pictures. Server modules require it with `require(game:GetService("ReplicatedStorage"):WaitForChild("Shared"):WaitForChild("BuildUtil"))`; the mock resolves that path too.
+
+[StoryContent.lua](src/shared/StoryContent.lua) is pure data in `Shared`: the child's name (`CHILD_NAME`), Pip's letters and card text, and the block-art grids. Main passes it to the modules that need it through `init`.
 
 **Client/server boundary.** All RemoteEvents, plus the server-only `FoodStolenServer` BindableEvent, are created idempotently in [src/shared/RemoteEvents.lua](src/shared/RemoteEvents.lua) with `getOrCreate`. That file is the event index: each entry names its direction and sender → handler. Add every new event there, with the same comment. Each client LocalScript fires input to the server; the server validates it (range, cooldown, raycast) and applies the result:
 - `BatCombat` damages players (only when `Config.PVP_ENABLED`), guards (`Guard_*` models), creatures (models with `IsCreature`) and breakable castle parts. It finds targets with one `GetPartBoundsInRadius` query, never a workspace scan.
@@ -91,7 +94,9 @@ Only `FlyingCarpet.giveCarpet(player, isNightCarpet)` creates carpet tools (one 
 - The fridge level is published as the Player attribute `FridgeLevel`. `RefrigeratorSystem` adds `FridgeNextCost`, `FridgeBonusPct` and `FridgeMaxLevel`, and `FridgeClient` renders them locally, because Config isn't replicated to clients.
 - Score values come from `Config.SCORE_*`.
 
-**Content/tuning** (food types, creature names, floor geometry, asset IDs, day length) all lives in [Config.lua](src/server/modules/Config.lua). To add a food type, add an entry to `Config.FOOD_TYPES` (`name`, `color`, `size`, `texture`, `sideTexture`, `sellPrice`, `rarity` = `"Common" | "Rare" | "Epic"`). No other code changes are needed.
+**Content/tuning** (food types, creature names, floor geometry, asset IDs, day length) all lives in [Config.lua](src/server/modules/Config.lua). To add a food type, add an entry to `Config.FOOD_TYPES` (`name`, `color`, `size`, `texture`, `sideTexture`, `sellPrice`, `rarity` = `"Common" | "Rare" | "Epic"`). No other code changes are needed. Entries with `giftOnly = true` (Christmas treats) never spawn on tables or in air drops: code that picks a random or cycling food type must go through `ToolUtil.spawnableFoodTypes`. Story text and pictures live in `StoryContent`, not Config.
+
+**Seasonal theme.** `Config.SEASONAL_THEME = "christmas"` makes `ChristmasDecor.build()` (called last in the build phase) add snow, trees, presents and lights; `nil` turns it all off. The server publishes the theme as the `SeasonalTheme` attribute on `workspace`, and `ChristmasClient` twinkles bulbs tagged `XmasLight` and adds local snowfall. Decorations live in their own `ChristmasDecor` model, never in a `Castle` model (the bat breaks `Wall`/`Door` parts there).
 
 ## Conventions
 

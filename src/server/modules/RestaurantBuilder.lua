@@ -737,6 +737,8 @@ local function buildTablesForFloor(parent, floorIndex, Config)
 	local radius = 80
 
 	local foodPositions = {}
+	-- Gift-only foods (Christmas presents) never appear on tables
+	local tableFoods = ToolUtil.spawnableFoodTypes(Config.FOOD_TYPES)
 
 	-- Chair colours per floor
 	local chairColors = {
@@ -793,7 +795,7 @@ local function buildTablesForFloor(parent, floorIndex, Config)
 			back.Parent = parent
 		end
 
-		local foodType = Config.FOOD_TYPES[((i - 1) % #Config.FOOD_TYPES) + 1]
+		local foodType = tableFoods[((i - 1) % #tableFoods) + 1]
 		local foodPos = Vector3.new(tx, tableTopY + foodType.size.Y / 2 + 0.1, tz)
 		table.insert(foodPositions, { position = foodPos, foodType = foodType })
 	end
