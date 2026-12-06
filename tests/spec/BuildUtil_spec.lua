@@ -64,6 +64,34 @@ describe("BuildUtil", function()
 		end)
 	end)
 
+	describe("makeSnowCloud", function()
+		it("makes an invisible decor cloud with a downward snowfall emitter", function()
+			local BuildUtil = loadBuildUtil()
+			local cloud = BuildUtil.makeSnowCloud({
+				name = "FinaleSnow",
+				area = 50,
+				position = Vector3.new(0, 30, 0),
+				rate = 400,
+				parent = workspace,
+			})
+			assert.equals("FinaleSnow", cloud.Name)
+			assert.equals(workspace, cloud.Parent)
+			assert.equals(1, cloud.Transparency)
+			assert.is_true(cloud.Anchored)
+			assert.is_false(cloud.CanCollide)
+			assert.is_false(cloud.CanQuery)
+			assert.is_false(cloud.CanTouch)
+			assert.equals(50, cloud.Size.X)
+			assert.equals(50, cloud.Size.Z)
+			assert.equals(30, cloud.Position.Y)
+
+			local snow = cloud:FindFirstChild("Snowfall")
+			assert.equals("ParticleEmitter", snow.ClassName)
+			assert.equals(400, snow.Rate)
+			assert.equals(Enum.NormalId.Bottom, snow.EmissionDirection)
+		end)
+	end)
+
 	describe("buildPixelArt", function()
 		local RED = Color3.new(1, 0, 0)
 		local BLUE = Color3.new(0, 0, 1)

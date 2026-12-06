@@ -8,6 +8,9 @@
 
 local CollectionService = game:GetService("CollectionService")
 local RunService = game:GetService("RunService")
+local ReplicatedStorage = game:GetService("ReplicatedStorage")
+
+local BuildUtil = require(ReplicatedStorage:WaitForChild("Shared"):WaitForChild("BuildUtil"))
 
 local THEME = "christmas"
 local LIGHT_TAG = "XmasLight"
@@ -15,6 +18,7 @@ local STAR_TAG = "XmasStar"
 local TWINKLE_INTERVAL = 0.5 -- seconds between colour steps
 local SNOW_HEIGHT = 45 -- studs above the camera
 local SNOW_AREA = 160 -- width of the snowing square around the camera
+local SNOW_RATE = 180 -- flakes a second
 
 local LIGHT_COLORS = {
 	Color3.fromRGB(255, 60, 60),
@@ -92,37 +96,13 @@ end
 -- Falling snow around the camera
 -- -------------------------------------------------------------------------
 local function startSnow()
-	local cloud = Instance.new("Part")
-	cloud.Name = "LocalSnowCloud"
-	cloud.Anchored = true
-	cloud.CanCollide = false
-	cloud.CanQuery = false
-	cloud.CanTouch = false
-	cloud.Transparency = 1
-	cloud.Size = Vector3.new(SNOW_AREA, 1, SNOW_AREA)
-	cloud.Parent = workspace
-
-	local emitter = Instance.new("ParticleEmitter")
-	emitter.Name = "Snowfall"
-	emitter.EmissionDirection = Enum.NormalId.Bottom
-	emitter.Rate = 180
-	emitter.Lifetime = NumberRange.new(9, 12)
-	emitter.Speed = NumberRange.new(3, 6)
-	emitter.SpreadAngle = Vector2.new(25, 25)
-	emitter.Acceleration = Vector3.new(0, -0.5, 0)
-	emitter.Drag = 0.3
-	emitter.Size = NumberSequence.new(0.25)
-	emitter.Color = ColorSequence.new(Color3.new(1, 1, 1))
-	emitter.LightEmission = 0.4
-	emitter.Transparency = NumberSequence.new({
-		NumberSequenceKeypoint.new(0, 1),
-		NumberSequenceKeypoint.new(0.1, 0.1),
-		NumberSequenceKeypoint.new(0.85, 0.1),
-		NumberSequenceKeypoint.new(1, 1),
+	local cloud = BuildUtil.makeSnowCloud({
+		name = "LocalSnowCloud",
+		area = SNOW_AREA,
+		position = Vector3.new(0, SNOW_HEIGHT, 0),
+		rate = SNOW_RATE,
+		parent = workspace,
 	})
-	emitter.Rotation = NumberRange.new(0, 360)
-	emitter.RotSpeed = NumberRange.new(-40, 40)
-	emitter.Parent = cloud
 
 	-- Follow the camera; only move the cloud when the camera has travelled a
 	-- bit, so the falling flakes don't all jump with it

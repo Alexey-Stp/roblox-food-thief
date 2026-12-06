@@ -821,6 +821,10 @@ NumberSequence = {}
 function NumberSequence.new(...)
     return { _args = { ... } }
 end
+NumberSequenceKeypoint = {}
+function NumberSequenceKeypoint.new(time, value)
+    return { Time = time, Value = value }
+end
 Vector2 = {}
 function Vector2.new(x, y)
     return { X = x or 0, Y = y or 0 }

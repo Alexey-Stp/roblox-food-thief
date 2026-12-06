@@ -6,8 +6,8 @@
 --     they come close. Moved locally, so each player sees them turn to them
 --   • PlayFinale: Pip flies down over the Mystery Present, bursts into
 --     sparkles, bobs for a while and fades away; for the child, fireworks go
---     up around the present. Built locally, so only the player who opened
---     the present sees it
+--     up around the present and snow falls over it. Built locally, so only
+--     the player who opened the present sees it
 --   • Gold star: the child gets a ⭐ over her shoulder after the finale. Only
 --     this client creates it, so nobody else sees it
 -- State comes from MysteryUpdate (through EventState, as LetterUI needs it
@@ -38,6 +38,12 @@ local FLY_TO = Vector3.new(0, 6, 0)
 local FLY_TIME = 4
 local BOB_TIME = 20
 local FADE_TIME = 2
+-- The child's finale snow: a cloud over the present that snows while Pip is
+-- there, then stops and is removed once the last flakes have landed
+local FINALE_SNOW_HEIGHT = 30 -- studs above the present
+local FINALE_SNOW_AREA = 50
+local FINALE_SNOW_RATE = 400 -- flakes a second
+local FINALE_SNOW_LINGER = 12 -- seconds: the snowfall emitter's longest flake lifetime
 
 local found = {} -- [clueId] = true
 local showStar = false
@@ -398,6 +404,7 @@ local function playFinale(payload)
 
 	local startedAt = os.clock()
 	local burst = false
+	local snow = nil
 	local connection
 	connection = RunService.Heartbeat:Connect(function()
 		local t = os.clock() - startedAt
@@ -411,6 +418,13 @@ local function playFinale(payload)
 				sparkles:Emit(burstSize)
 				if forChild then
 					launchFireworks(position)
+					snow = BuildUtil.makeSnowCloud({
+						name = "FinaleSnow",
+						area = FINALE_SNOW_AREA,
+						position = position + Vector3.new(0, FINALE_SNOW_HEIGHT, 0),
+						rate = FINALE_SNOW_RATE,
+						parent = workspace,
+					})
 				end
 			end
 			local bob = math.sin((t - FLY_TIME) * 2) * 0.6
@@ -425,6 +439,12 @@ local function playFinale(payload)
 		else
 			connection:Disconnect()
 			model:Destroy()
+			if snow then
+				snow:FindFirstChild("Snowfall").Enabled = false
+				task.delay(FINALE_SNOW_LINGER, function()
+					snow:Destroy()
+				end)
+			end
 			playing = false
 		end
 	end)

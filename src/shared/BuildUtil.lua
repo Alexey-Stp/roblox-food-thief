@@ -45,7 +45,6 @@ function BuildUtil.makeDecor(part)
 	return part
 end
 
--- Full-face text label on one face of a part.
 -- Adds a ProximityPrompt to parent: key E and no line-of-sight check by
 -- default, then props (Name, ActionText, ObjectText, MaxActivationDistance, …)
 -- applied on top. Returns the prompt.
@@ -60,6 +59,45 @@ function BuildUtil.makePrompt(parent, props)
 	return prompt
 end
 
+-- An invisible square cloud (opts.area studs wide, at opts.position) whose
+-- "Snowfall" ParticleEmitter drops opts.rate flakes a second. For client
+-- scripts: the falling snow around the camera and the child's finale.
+function BuildUtil.makeSnowCloud(opts)
+	local cloud = BuildUtil.makePart({
+		Name = opts.name,
+		Size = Vector3.new(opts.area, 1, opts.area),
+		Position = opts.position,
+		Transparency = 1,
+		decor = true,
+	})
+
+	local emitter = Instance.new("ParticleEmitter")
+	emitter.Name = "Snowfall"
+	emitter.EmissionDirection = Enum.NormalId.Bottom
+	emitter.Rate = opts.rate
+	emitter.Lifetime = NumberRange.new(9, 12)
+	emitter.Speed = NumberRange.new(3, 6)
+	emitter.SpreadAngle = Vector2.new(25, 25)
+	emitter.Acceleration = Vector3.new(0, -0.5, 0)
+	emitter.Drag = 0.3
+	emitter.Size = NumberSequence.new(0.25)
+	emitter.Color = ColorSequence.new(Color3.new(1, 1, 1))
+	emitter.LightEmission = 0.4
+	emitter.Transparency = NumberSequence.new({
+		NumberSequenceKeypoint.new(0, 1),
+		NumberSequenceKeypoint.new(0.1, 0.1),
+		NumberSequenceKeypoint.new(0.85, 0.1),
+		NumberSequenceKeypoint.new(1, 1),
+	})
+	emitter.Rotation = NumberRange.new(0, 360)
+	emitter.RotSpeed = NumberRange.new(-40, 40)
+	emitter.Parent = cloud
+
+	cloud.Parent = opts.parent
+	return cloud
+end
+
+-- Full-face text label on one face of a part.
 function BuildUtil.addLabel(part, face, text, textColor, font)
 	local gui = Instance.new("SurfaceGui")
 	gui.Face = face
