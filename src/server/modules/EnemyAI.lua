@@ -10,9 +10,11 @@ local NpcUtil = require(script.Parent.NpcUtil)
 local EnemyAI = {}
 
 local RemoteEvents = nil
+local GameSystems = nil
 
-function EnemyAI.init(remoteEvents)
+function EnemyAI.init(remoteEvents, gameSystems)
 	RemoteEvents = remoteEvents
+	GameSystems = gameSystems
 end
 
 -- -------------------------------------------------------------------------
@@ -436,9 +438,24 @@ local function makeBehaviour(Config, startPosition, mode)
 	}
 end
 
+-- On defeat: everyone who landed a counted hit in the last
+-- CREATURE_HELPER_WINDOW seconds and is still in the game gets the full reward,
+-- a toast and a "defeated" quest event (id opts.questId, or the kind)
+local function payHelpers(Config, model, kindName, kind, opts)
+	local reward = kind.reward
+	for _, player in ipairs(NpcUtil.recentHitters(model, Config.CREATURE_HELPER_WINDOW)) do
+		if GameSystems then
+			GameSystems.addMoney(player, reward.money)
+			GameSystems.addScore(player, reward.score)
+		end
+		ToolUtil.notify(RemoteEvents, player, ("+%d coins — %s defeated!"):format(reward.money, kind.label))
+		ToolUtil.questEvent(RemoteEvents, player, "defeated", opts and opts.questId or kindName)
+	end
+end
+
 -- spawn(name, startPosition, Config, levelOrKind, opts)
 --   levelOrKind  hotel level 1-3 (CREATURE_LEVEL_KINDS) or a CREATURE_KINDS name
---   opts         nil, or { mode = "hotel" | "outdoor" }
+--   opts         nil, or { mode = "hotel" | "outdoor", questId = defeat quest id }
 function EnemyAI.spawn(creatureName, startPosition, Config, levelOrKind, opts)
 	local kindName, kind = resolveKind(Config, levelOrKind)
 	local mode = opts and opts.mode
@@ -469,9 +486,10 @@ function EnemyAI.spawn(creatureName, startPosition, Config, levelOrKind, opts)
 		alive = false
 	end)
 
-	-- Death → remove the body, respawn a fresh creature later
+	-- Death → pay the helpers once, remove the body, respawn a fresh creature later
 	NpcUtil.respawnOnDeath(model, humanoid, Config.CREATURE_RESPAWN_TIME, function()
 		alive = false
+		payHelpers(Config, model, kindName, kind, opts)
 	end, function()
 		EnemyAI.spawn(creatureName, startPosition, Config, levelOrKind, opts)
 	end)

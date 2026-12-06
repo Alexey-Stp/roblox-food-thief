@@ -671,6 +671,111 @@ describe("EnemyAI", function()
     end)
 
     -- -----------------------------------------------------------------------
+    -- Defeat rewards: everyone who helped recently is paid, once
+    -- -----------------------------------------------------------------------
+    describe("defeat rewards", function()
+        local NpcUtil = require("src.server.modules.NpcUtil")
+
+        -- An outdoor wolf with `count` players standing next to it, and a
+        -- GameSystems / RemoteEvents pair that records payments, toasts and
+        -- quest events. hit(player, at) lands a counted hit at clock time at.
+        local function wolfWithHelpers(count, opts)
+            local EnemyAI = loadEnemyAI()
+            local Config  = loadConfig()
+            local Players = game:GetService("Players")
+            local t = { money = {}, score = {}, toasts = {}, quests = {}, helpers = {}, Config = Config }
+            EnemyAI.init({
+                HitFlash = { FireClient = function() end },
+                Notify = { FireClient = function(_, p, text) table.insert(t.toasts, { p, text }) end },
+                QuestEvent = { Fire = function(_, p, kind, id) table.insert(t.quests, { p, kind, id }) end },
+            }, {
+                addMoney = function(p, amount) t.money[p] = (t.money[p] or 0) + amount end,
+                addScore = function(p, amount) t.score[p] = (t.score[p] or 0) + amount end,
+            })
+            t.model = EnemyAI.spawn("Growler", OUTDOOR_SPAWN, Config, 1, opts)
+            local torso = t.model:FindFirstChild("Torso")
+            for i = 1, count do
+                local player = makePlayer("Helper" .. i, torso.Position + Vector3.new(5, 0, i))
+                player.UserId = 100 + i
+                player.Parent = Players
+                table.insert(Players._playerList, player)
+                t.helpers[i] = player
+            end
+            function t.hit(player, at)
+                clock.now = at
+                assert.is_true(NpcUtil.damageNpc(Config, t.model, player, 1, false), "the test needs a counted hit")
+            end
+            function t.die(at)
+                clock.now = at
+                t.model:FindFirstChildOfClass("Humanoid").Died:_fire()
+            end
+            return t
+        end
+
+        it("pays every helper who hit within 10 s the full reward", function()
+            local t = wolfWithHelpers(3)
+            local a, b, c = t.helpers[1], t.helpers[2], t.helpers[3]
+            t.hit(c, -20) -- stale by the time it dies
+            t.hit(a, 0)
+            t.hit(b, 5)
+            t.die(8)
+            assert.equals(10, t.money[a])
+            assert.equals(10, t.money[b])
+            assert.is_nil(t.money[c])
+            assert.equals(5, t.score[a])
+            assert.equals(5, t.score[b])
+            assert.is_nil(t.score[c])
+        end)
+
+        it("pays once even if Died fires twice", function()
+            local t = wolfWithHelpers(1)
+            local realDelay = task.delay
+            finally(function() task.delay = realDelay end)
+            task.delay = function() end -- keep the body around for the second Died
+            t.hit(t.helpers[1], 0)
+            t.die(1)
+            t.die(1.5)
+            task.delay = realDelay
+            assert.equals(10, t.money[t.helpers[1]])
+            assert.equals(5, t.score[t.helpers[1]])
+        end)
+
+        it("skips a helper who left the game", function()
+            local t = wolfWithHelpers(2)
+            local stays, leaves = t.helpers[1], t.helpers[2]
+            t.hit(stays, 0)
+            t.hit(leaves, 1)
+            local Players = game:GetService("Players")
+            table.remove(Players._playerList, 2)
+            leaves.Parent = nil
+            t.die(2)
+            assert.equals(10, t.money[stays])
+            assert.is_nil(t.money[leaves])
+        end)
+
+        it("toasts each helper and fires a defeated quest event with the kind", function()
+            local t = wolfWithHelpers(1)
+            local a = t.helpers[1]
+            t.hit(a, 0)
+            t.die(1)
+            assert.equals(1, #t.toasts)
+            assert.equals(a, t.toasts[1][1])
+            assert.equals("+10 coins — wolf defeated!", t.toasts[1][2])
+            assert.equals(1, #t.quests)
+            assert.equals(a, t.quests[1][1])
+            assert.equals("defeated", t.quests[1][2])
+            assert.equals("wolf", t.quests[1][3])
+        end)
+
+        it("uses opts.questId for the quest event when given", function()
+            local t = wolfWithHelpers(1, { questId = "castle" })
+            t.hit(t.helpers[1], 0)
+            t.die(1)
+            assert.equals("castle", t.quests[1][3])
+        end)
+    end)
+
+    -- -----------------------------------------------------------------------
     -- Outdoor creatures guard the area around their spawn point
     -- -----------------------------------------------------------------------
     describe("outdoor guard area", function()

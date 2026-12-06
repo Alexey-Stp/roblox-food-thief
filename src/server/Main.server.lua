@@ -43,7 +43,7 @@ GameSystems.init(Config)
 
 -- 2. Wire RemoteEvents and dependencies into subsystems
 FoodSystem.init(RemoteEvents, GameSystems, Config)
-EnemyAI.init(RemoteEvents)
+EnemyAI.init(RemoteEvents, GameSystems)
 BaseBuilder.init(GameSystems, Config, RemoteEvents)
 BatCombat.init(RemoteEvents, Config)
 FoodInventory.init(RemoteEvents, Config)
