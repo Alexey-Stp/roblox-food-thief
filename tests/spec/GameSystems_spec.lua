@@ -312,6 +312,81 @@ describe("GameSystems", function()
             return game:GetService("DataStoreService")._stores["PlayerData_v3"]._data
         end
 
+        describe("cooldowns", function()
+            local realTime = os.time
+            local now
+            before_each(function()
+                now = 1000000
+                os.time = function() return now end
+            end)
+            after_each(function()
+                os.time = realTime
+            end)
+
+            it("refuses a running cooldown, reports the seconds left, and ends on wall-clock time", function()
+                local GS = loadGameSystems(loadConfig())
+                local player = makeLivePlayer(901)
+                game:GetService("Players")._onPlayerAdded(player)
+
+                assert.is_true(GS.tryStartCooldown(player, "xmas_gift", 600))
+                now = now + 100
+                local ok, left = GS.tryStartCooldown(player, "xmas_gift", 600)
+                assert.is_false(ok)
+                assert.equals(500, left)
+                assert.is_true(GS.tryStartCooldown(player, "other", 600), "each key has its own cooldown")
+                now = now + 500
+                assert.is_true(GS.tryStartCooldown(player, "xmas_gift", 600))
+            end)
+
+            it("keeps a running cooldown across a rejoin", function()
+                local GS = loadGameSystems(loadConfig())
+                local Players = game:GetService("Players")
+                local player = makeLivePlayer(902)
+                Players._onPlayerAdded(player)
+                assert.is_true(GS.tryStartCooldown(player, "xmas_gift", 600))
+                Players._onPlayerRemoving(player)
+
+                now = now + 60
+                local again = makeLivePlayer(902)
+                Players._onPlayerAdded(again)
+                local ok, left = GS.tryStartCooldown(again, "xmas_gift", 600)
+                assert.is_false(ok, "rejoining skipped the cooldown")
+                assert.equals(540, left)
+            end)
+
+            it("saves only running cooldowns and loads only sane ones", function()
+                local GS = loadGameSystems(loadConfig())
+                local Players = game:GetService("Players")
+                local longKey = string.rep("k", 65)
+                storeData()["903"] = {
+                    cooldowns = {
+                        xmas_gift = now + 300,
+                        expired = now - 5,
+                        bad = "soon",
+                        far = now + 10 * 86400,
+                        [longKey] = now + 300,
+                    },
+                }
+                local player = makeLivePlayer(903)
+                Players._onPlayerAdded(player)
+
+                local ok, left = GS.tryStartCooldown(player, "xmas_gift", 10)
+                assert.is_false(ok)
+                assert.equals(300, left)
+                assert.is_true(GS.tryStartCooldown(player, "bad", 10), "a malformed saved value is ignored")
+                assert.is_true(GS.tryStartCooldown(player, longKey, 10), "an over-long saved key is ignored")
+                ok, left = GS.tryStartCooldown(player, "far", 10)
+                assert.is_false(ok)
+                assert.equals(86400, left, "a far-future value is capped at one day")
+
+                Players._onPlayerRemoving(player)
+                local saved = storeData()["903"].cooldowns
+                assert.equals(now + 300, saved.xmas_gift)
+                assert.equals(now + 10, saved.bad)
+                assert.is_nil(saved.expired, "an expired cooldown is dropped from the save")
+            end)
+        end)
+
         it("never overwrites saved data when the load failed", function()
             local Config = loadConfig()
             local GS = loadGameSystems(Config)
