@@ -2,8 +2,9 @@
 -- Manages per-player leaderboard stats and DataStore persistence.
 -- Saves: Score, Food Stolen, Money, food inventory (with price metadata),
 --        WalkSpeed, JumpPower, fridge level, the persistent collectedFood set,
---        and story progress: quest step flags, letters found, pets unlocked
---        and the active pet.
+--        story progress (quest step flags, letters found, pets unlocked and
+--        the active pet), and running cooldowns (wall-clock end times, so a
+--        rejoin can't skip one).
 --
 -- Data-safety rules:
 --   • Every DataStore call is wrapped in pcall (with retries for load/save).
@@ -19,6 +20,9 @@
 --   • Story sets (story flags, letters, pets) are merged on load: anything
 --     earned during the load window is kept, and saves without these fields
 --     (older data) simply start empty. Only string ids are accepted.
+--   • Cooldowns are os.time() end times (comparable across servers). Loading
+--     keeps the later of a saved and an in-session end time, ignores malformed
+--     entries and caps any end time at MAX_COOLDOWN from now.
 
 local Players = game:GetService("Players")
 local DataStoreService = game:GetService("DataStoreService")
@@ -39,7 +43,8 @@ local playerStore = nil -- opened in init(); nil = session runs unsaved
 -- { walkSpeed, jumpPower, fridgeLevel, collectedFood = {}, loaded = bool,
 --   story = {}, letters = {}, pets = {}, activePet = string|nil,
 --   ready = bool (load finished: loaded, failed or unsaved),
---   pendingInventory = saved entries not handed back yet (or nil) }
+--   pendingInventory = saved entries not handed back yet (or nil),
+--   cooldowns = { [key] = os.time() when it ends } }
 local playerSettings = {}
 
 -- Callbacks run once per player when their load finishes (see onDataReady)
@@ -57,6 +62,8 @@ local HUMANOID_INIT_DELAY = 0.2
 local AUTO_SAVE_INTERVAL = 300
 local LOAD_ATTEMPTS = 3
 local SAVE_ATTEMPTS = 3
+local MAX_COOLDOWN = 86400 -- seconds: no saved cooldown runs longer than a day
+local MAX_COOLDOWN_KEY = 64 -- characters
 
 -- -------------------------------------------------------------------------
 -- Internal helpers
@@ -163,6 +170,15 @@ local function buildSaveData(player)
 		table.insert(collectedList, foodName)
 	end
 
+	-- Only cooldowns still running are worth keeping
+	local cooldowns = {}
+	local now = os.time()
+	for key, endsAt in pairs(settings.cooldowns) do
+		if endsAt > now then
+			cooldowns[key] = endsAt
+		end
+	end
+
 	return {
 		foodStolen = (ls:FindFirstChild("Food Stolen") or {}).Value or 0,
 		score = (ls:FindFirstChild("Score") or {}).Value or 0,
@@ -176,6 +192,7 @@ local function buildSaveData(player)
 		letters = setToList(settings.letters),
 		pets = setToList(settings.pets),
 		activePet = settings.activePet,
+		cooldowns = cooldowns,
 	}
 end
 
@@ -312,6 +329,7 @@ local function loadPlayer(player)
 		letters = {},
 		pets = {},
 		activePet = nil,
+		cooldowns = {},
 		loaded = false,
 		ready = false,
 	}
@@ -376,6 +394,16 @@ local function loadPlayer(player)
 			publishPet(player, settings.activePet)
 		end
 
+		if type(data.cooldowns) == "table" then
+			local cap = os.time() + MAX_COOLDOWN
+			for key, endsAt in pairs(data.cooldowns) do
+				if type(key) == "string" and #key <= MAX_COOLDOWN_KEY and type(endsAt) == "number" then
+					-- A cooldown started during the load window may end later
+					settings.cooldowns[key] = math.max(settings.cooldowns[key] or 0, math.min(endsAt, cap))
+				end
+			end
+		end
+
 		restoreInventory(player, settings, data.inventory)
 	end
 
@@ -417,6 +445,27 @@ function GameSystems.trySpend(player, amount)
 		return false
 	end
 	m.Value = m.Value - amount
+	return true
+end
+
+-- -------------------------------------------------------------------------
+-- Public API — cooldowns
+-- -------------------------------------------------------------------------
+
+-- Starts the player's `key` cooldown for `seconds` and returns true, unless it
+-- is still running: then returns false and the whole seconds left. Saved with
+-- the player, so leaving and rejoining (on any server) doesn't reset it.
+function GameSystems.tryStartCooldown(player, key, seconds)
+	local settings = playerSettings[player.UserId]
+	if not settings then
+		return false, seconds -- not (or no longer) a tracked player
+	end
+	local now = os.time()
+	local endsAt = settings.cooldowns[key]
+	if endsAt and now < endsAt then
+		return false, math.ceil(endsAt - now)
+	end
+	settings.cooldowns[key] = now + seconds
 	return true
 end
 

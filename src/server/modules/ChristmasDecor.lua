@@ -34,7 +34,7 @@ local GameSystems = nil
 local RemoteEvents = nil
 local StoryContent = nil
 
-local giftCooldowns = {} -- [UserId] = os.clock() of the last opened present
+local GIFT_COOLDOWN_KEY = "xmas_gift" -- GameSystems cooldown key (saved, so a rejoin can't skip it)
 
 local LIGHT_COLORS = {
 	Color3.fromRGB(255, 60, 60),
@@ -226,10 +226,8 @@ local PRESENT_DEFS = {
 }
 
 local function openPresent(player, position)
-	local now = os.clock()
-	local last = giftCooldowns[player.UserId]
-	if last and now - last < Config.XMAS_GIFT_COOLDOWN then
-		local left = math.ceil(Config.XMAS_GIFT_COOLDOWN - (now - last))
+	local ready, left = GameSystems.tryStartCooldown(player, GIFT_COOLDOWN_KEY, Config.XMAS_GIFT_COOLDOWN)
+	if not ready then
 		ToolUtil.notify(
 			RemoteEvents,
 			player,
@@ -240,7 +238,6 @@ local function openPresent(player, position)
 		)
 		return
 	end
-	giftCooldowns[player.UserId] = now
 
 	local gifts = ToolUtil.giftFoodTypes(Config.FOOD_TYPES)
 	local wantsFood = #gifts > 0 and math.random() < Config.XMAS_GIFT_FOOD_CHANCE
@@ -636,10 +633,6 @@ function ChristmasDecor.init(config, gameSystems, remoteEvents, storyContent)
 	GameSystems = gameSystems
 	RemoteEvents = remoteEvents
 	StoryContent = storyContent
-
-	Players.PlayerRemoving:Connect(function(player)
-		giftCooldowns[player.UserId] = nil
-	end)
 end
 
 -- Builds every decoration. Returns the "ChristmasDecor" model, or nil when

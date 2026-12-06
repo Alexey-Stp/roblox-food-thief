@@ -127,6 +127,7 @@ Only `FlyingCarpet.giveCarpet(player, isNightCarpet)` creates carpet tools (one 
 | Physics | Use `AssemblyLinearVelocity` for knockback and flight. `BodyVelocity` is deprecated |
 | Client-only visuals | Effects that only one player should see go in `Effects.client.lua` and are triggered by a RemoteEvent (an earlier screen flash showed for every player) |
 | Debounce | Repeating interactions use an `os.clock()` timestamp debounce that is nil-safe (`if last and now - last < cd`). Never use `now - (last or 0)`: `os.clock()` starts near 0, so the first use would be blocked. Don't use `tick()` |
+| Reward cooldowns | A cooldown on a reward that a player could skip by rejoining (the Christmas presents) goes through `GameSystems.tryStartCooldown(player, key, seconds)`, which saves `os.time()` end times with the player. Never keep one in a module-local table cleared on `PlayerRemoving` |
 | One-shot prompts | Guard prompts that hand out a single reward (food pickup, chests, drops) with a local `taken`/`opened` flag. Two players can trigger in the same frame |
 | Tool handling | Classify tools by their handle tag with `ToolUtil.isFood` / `isCarpet` / `isBat` / `isWeapon`; client scripts read the same attribute. Never classify by tool name or by "not a bat" |
 | Night detection | Poll `Lighting.ClockTime` directly (≥20 or <6 = night). Don't call into `DayNight` from other modules |
