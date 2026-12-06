@@ -12,6 +12,9 @@
 -- Roblox's own menu (Esc → Settings) switches the language too, once Russian
 -- is turned on in Creator Hub → Localization: RobloxLanguage sends each pick
 -- there through the same SetLanguage remote.
+--
+-- Music On / Off sets the client-only Player attribute MusicMuted, which
+-- Music.client follows. It lasts for the visit: never sent, never saved.
 
 local LocalizationService = game:GetService("LocalizationService")
 local Players = game:GetService("Players")
@@ -24,6 +27,7 @@ local Shared = ReplicatedStorage:WaitForChild("Shared")
 local Locale = require(Shared:WaitForChild("Locale"))
 local LocaleStamp = require(Shared:WaitForChild("LocaleStamp"))
 local SetLanguage = Shared:WaitForChild("Events"):WaitForChild("SetLanguage")
+local MusicTracks = require(Shared:WaitForChild("MusicTracks"))
 local RobloxLanguage = require(script.Parent:WaitForChild("RobloxLanguage"))
 
 local PARCHMENT = Color3.fromRGB(250, 238, 205)
@@ -72,7 +76,7 @@ local panel = Instance.new("Frame")
 panel.Name = "SettingsPanel"
 panel.AnchorPoint = Vector2.new(0.5, 0.5)
 panel.Position = UDim2.new(0.5, 0, 0.5, 0)
-panel.Size = UDim2.new(0, 300, 0, 196)
+panel.Size = UDim2.new(0, 300, 0, 246)
 panel.BackgroundColor3 = PARCHMENT
 panel.BorderSizePixel = 0
 panel.Visible = false
@@ -122,6 +126,41 @@ for index, lang in ipairs(Locale.LANGUAGES) do
 	end)
 	languageButtons[lang] = b
 end
+
+-- Music On / Off, under the language buttons
+local musicLabel = Instance.new("TextLabel")
+musicLabel.Size = UDim2.new(0.5, -18, 0, 36)
+musicLabel.Position = UDim2.new(0, 12, 0, 128)
+musicLabel.BackgroundTransparency = 1
+musicLabel.Font = Enum.Font.GothamBold
+musicLabel.TextSize = 16
+musicLabel.TextColor3 = INK
+musicLabel.TextXAlignment = Enum.TextXAlignment.Left
+musicLabel.Parent = panel
+LocaleStamp.stamp(musicLabel, "settings.music")
+
+local musicButton = button(panel, BERRY)
+musicButton.Name = "MusicToggle"
+musicButton.Size = UDim2.new(0.5, -18, 0, 36)
+musicButton.Position = UDim2.new(0.5, 6, 0, 128)
+
+local function musicOn()
+	return localPlayer:GetAttribute(MusicTracks.MUTE_ATTRIBUTE) ~= true
+end
+
+local function refreshMusic()
+	local on = musicOn()
+	musicButton.BackgroundColor3 = on and BERRY or OFF
+	musicButton.TextColor3 = on and WHITE or INK
+	LocaleStamp.stamp(musicButton, on and "settings.on" or "settings.off")
+end
+
+musicButton.Activated:Connect(function()
+	-- true mutes; nil clears the attribute
+	localPlayer:SetAttribute(MusicTracks.MUTE_ATTRIBUTE, musicOn() or nil)
+end)
+localPlayer:GetAttributeChangedSignal(MusicTracks.MUTE_ATTRIBUTE):Connect(refreshMusic)
+refreshMusic()
 
 local close = button(panel, BROWN)
 close.AnchorPoint = Vector2.new(0.5, 1)

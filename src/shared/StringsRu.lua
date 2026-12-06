@@ -239,6 +239,9 @@ return {
 	["ui.tab_letters"] = "✉ Письма",
 	["ui.tab_mystery"] = "🎄 Тайна",
 	["settings.title"] = "⚙ Настройки",
+	["settings.music"] = "Музыка",
+	["settings.on"] = "Вкл.",
+	["settings.off"] = "Выкл.",
 
 	-- ---------------------------------------------------------------------
 	-- Client UI: HUD, clock, carpet banners

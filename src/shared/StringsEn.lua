@@ -242,6 +242,9 @@ return {
 	["ui.tab_letters"] = "✉ Letters",
 	["ui.tab_mystery"] = "🎄 Mystery",
 	["settings.title"] = "⚙ Settings",
+	["settings.music"] = "Music",
+	["settings.on"] = "On",
+	["settings.off"] = "Off",
 
 	-- ---------------------------------------------------------------------
 	-- Client UI: HUD, clock, carpet banners
