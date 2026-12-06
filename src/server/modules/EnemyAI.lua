@@ -338,9 +338,20 @@ local GOAL_TRIES = 8 -- random wander goals tried per tick before staying put
 local REACHED = 4 -- studs: close enough to a wander goal or a last-seen spot
 local LOOK_STEP = 1 -- seconds per look-around turn while searching
 local LOOK_OFFSETS = { Vector3.new(3, 0, 0), Vector3.new(0, 0, 3), Vector3.new(-3, 0, 0), Vector3.new(0, 0, -3) }
+local STAGGER_PUSH = 20 -- studs/s a stagger pushes the creature away from its attacker
+local BUSY = { windup = true, recover = true, stagger = true } -- states that wait out a timer
 
 local function horizontalDistance(a, b)
 	return Vector3.new(a.X - b.X, 0, a.Z - b.Z).Magnitude
+end
+
+-- Unit direction from one position to another, flattened to X/Z
+local function flatDirection(from, to)
+	local flat = Vector3.new(to.X - from.X, 0, to.Z - from.Z)
+	if flat.Magnitude < 0.01 then
+		return Vector3.new(0, 0, 1)
+	end
+	return flat.Unit
 end
 
 -- A level number maps through CREATURE_LEVEL_KINDS; a kind name is used as is
@@ -491,9 +502,49 @@ function EnemyAI.spawn(creatureName, startPosition, Config, levelOrKind, opts)
 		return nil
 	end
 
+	-- True when an attack resolving now hits the player: still alive, in
+	-- range, in sight and attackable (no safe spot, no reading grace)
+	local function landsOn(player)
+		local character = player and player.Character
+		local hrp = character and character:FindFirstChild("HumanoidRootPart")
+		local targetHumanoid = character and character:FindFirstChildOfClass("Humanoid")
+		if not hrp or not targetHumanoid or targetHumanoid.Health <= 0 then
+			return false
+		end
+		if (hrp.Position - torso.Position).Magnitude > kind.attackRange then
+			return false
+		end
+		return NpcUtil.canBeAttacked(Config, player, hrp.Position)
+			and NpcUtil.hasLineOfSight(torso.Position, hrp, { model, character })
+	end
+
+	-- A landed attack: damage, flash, knock food out behind the player, push them
+	local function strike(player)
+		local character = player.Character
+		local hrp = character:FindFirstChild("HumanoidRootPart")
+		character:FindFirstChildOfClass("Humanoid"):TakeDamage(kind.damage)
+		if RemoteEvents then
+			RemoteEvents.HitFlash:FireClient(player)
+		end
+		local away = flatDirection(torso.Position, hrp.Position)
+		for _ = 1, kind.foodKnock do
+			-- The equipped food comes first (getFoodTools reads the character first)
+			local tool = ToolUtil.getFoodTools(player)[1]
+			local dropPos = hrp.Position + away * 4 + Vector3.new(0, -2, 0)
+			if not tool or not ToolUtil.dropFoodTool(Config, RemoteEvents, tool, dropPos) then
+				break
+			end
+		end
+		hrp.AssemblyLinearVelocity = away * kind.knockback.horizontal + Vector3.new(0, kind.knockback.up, 0)
+	end
+
 	-- AI loop: the only code that moves this creature. One pass per TICK:
-	-- chase the nearest noticed player, search where a lost one was last seen,
-	-- otherwise wander.
+	--   wander → chase (noticed) → windup (in range and sight) → strike or miss
+	--   → recover → chase / search / wander
+	--   search: a lost target's last-seen spot, then wander
+	--   stagger: a bat hit (cancels a wind-up)
+	-- Timed states compare os.clock() instead of yielding, so a stagger, a
+	-- defeat or a destroyed model is seen on the next tick.
 	task.spawn(function()
 		local ctrl = {
 			state = "wander",
@@ -505,6 +556,8 @@ function EnemyAI.spawn(creatureName, startPosition, Config, levelOrKind, opts)
 			lookingSince = nil, -- os.clock() when a search reached the last-seen spot
 			goal = nil, -- current wander goal
 			goalAt = 0,
+			seenHitAt = nil, -- the LastHitAt this loop has already reacted to
+			recoverAfterStagger = false, -- the stagger interrupted an attack
 		}
 
 		local function setState(state, now)
@@ -571,13 +624,38 @@ function EnemyAI.spawn(creatureName, startPosition, Config, levelOrKind, opts)
 				or not behaviour.inArea(hrp.Position)
 		end
 
-		while alive do
-			task.wait(TICK)
-			if not (alive and model.Parent and humanoid.Health > 0) then
-				break
+		-- A counted hit (NpcUtil.damageNpc) from a player in this creature's
+		-- area makes them the target; a bat hit also staggers it
+		local function readHits(now)
+			local hitAt = model:GetAttribute("LastHitAt")
+			if hitAt == nil or hitAt == ctrl.seenHitAt then
+				return
 			end
-			local now = os.clock()
+			ctrl.seenHitAt = hitAt
+			local userId = model:GetAttribute("LastHitBy")
+			local attacker = userId and Players:GetPlayerByUserId(userId)
+			local character = attacker and attacker.Character
+			local hrp = character and character:FindFirstChild("HumanoidRootPart")
+			if not hrp or not behaviour.inArea(hrp.Position) then
+				return
+			end
+			ctrl.aggro = attacker
+			ctrl.target = attacker
+			ctrl.lastSeen = hrp.Position
+			ctrl.lookingSince = nil
 
+			if model:GetAttribute("LastHitStagger") == true then
+				ctrl.recoverAfterStagger = ctrl.state == "windup" or ctrl.state == "recover"
+				model:SetAttribute("AttackState", nil)
+				setState("stagger", now)
+				humanoid:MoveTo(torso.Position)
+				torso.AssemblyLinearVelocity = flatDirection(hrp.Position, torso.Position) * STAGGER_PUSH
+			end
+		end
+
+		-- Not busy: chase or attack the nearest noticed player, search for a
+		-- lost one, otherwise wander
+		local function decide(now)
 			local best, bestHrp, bestSight, bestDistance = nil, nil, false, math.huge
 			for _, player in ipairs(Players:GetPlayers()) do
 				local hrp, distance, sight = notice(ctrl, player)
@@ -591,6 +669,13 @@ function EnemyAI.spawn(creatureName, startPosition, Config, levelOrKind, opts)
 				ctrl.lastSeen = bestHrp.Position
 				ctrl.lookingSince = nil
 				ctrl.goal = nil
+				if bestSight and bestDistance <= kind.attackRange then
+					-- Telegraph: stop and wind up; the hit resolves after kind.windup
+					humanoid:MoveTo(torso.Position)
+					model:SetAttribute("AttackState", "windup")
+					setState("windup", now)
+					return
+				end
 				if ctrl.state ~= "chase" then
 					setState("chase", now)
 				end
@@ -606,6 +691,35 @@ function EnemyAI.spawn(creatureName, startPosition, Config, levelOrKind, opts)
 					setState("wander", now)
 				end
 				wander(now)
+			end
+		end
+
+		while alive do
+			task.wait(TICK)
+			if not (alive and model.Parent and humanoid.Health > 0) then
+				break
+			end
+			local now = os.clock()
+			readHits(now)
+
+			if ctrl.state == "windup" and now - ctrl.stateAt >= kind.windup then
+				if landsOn(ctrl.target) then
+					strike(ctrl.target)
+					model:SetAttribute("AttackState", "strike")
+				else
+					model:SetAttribute("AttackState", "miss")
+				end
+				setState("recover", now)
+			elseif ctrl.state == "recover" and now - ctrl.stateAt >= kind.recover then
+				model:SetAttribute("AttackState", nil)
+				setState("chase", now)
+			elseif ctrl.state == "stagger" and now - ctrl.stateAt >= Config.CREATURE_STAGGER then
+				setState(ctrl.recoverAfterStagger and "recover" or "chase", now)
+				ctrl.recoverAfterStagger = false
+			end
+
+			if not BUSY[ctrl.state] then
+				decide(now)
 			end
 		end
 	end)

@@ -469,6 +469,189 @@ describe("EnemyAI", function()
     end)
 
     -- -----------------------------------------------------------------------
+    -- The telegraphed attack: wind-up, strike or miss, stagger, aggro
+    -- -----------------------------------------------------------------------
+    describe("attack", function()
+        local ToolUtil = require("src.server.modules.ToolUtil")
+        local NpcUtil = require("src.server.modules.NpcUtil")
+
+        -- An outdoor creature and a player 4 studs from its torso, carrying one
+        -- food item unless noFood. HitFlash calls are recorded in t.flashes.
+        local function creatureAndTarget(levelOrKind, noFood)
+            local EnemyAI = loadEnemyAI()
+            local Config  = loadConfig()
+            local Players = game:GetService("Players")
+            local flashes = {}
+            EnemyAI.init({ HitFlash = { FireClient = function(_, p) table.insert(flashes, p) end } }, nil)
+            local model, loop = spawnWithLoop(EnemyAI, Config, "Prowler", OUTDOOR_SPAWN, levelOrKind)
+            local torso = model:FindFirstChild("Torso")
+            local player, _, playerHumanoid, backpack, hrp =
+                makePlayer("Thief", torso.Position + Vector3.new(4, 0, 0))
+            if not noFood then
+                ToolUtil.makeFoodTool(Config.FOOD_TYPES[1]).Parent = backpack
+            end
+            table.insert(Players._playerList, player)
+            return {
+                Config = Config, model = model, loop = loop, torso = torso,
+                humanoid = model:FindFirstChildOfClass("Humanoid"), player = player,
+                playerHumanoid = playerHumanoid, backpack = backpack, hrp = hrp, flashes = flashes,
+            }
+        end
+
+        -- Ticks until a wind-up that starts on tick 1 resolves
+        local function strikeTicks(t, kindName)
+            return 1 + math.ceil(t.Config.CREATURE_KINDS[kindName].windup / 0.25)
+        end
+
+        it("winds up before it strikes: AttackState is 'windup' and no damage yet", function()
+            local t = creatureAndTarget(2)
+            runTicks(t.loop, 1)
+            assert.equals("windup", t.model:GetAttribute("AttackState"))
+            assert.equals(100, t.playerHumanoid.Health)
+        end)
+
+        it("deals the kind's damage after the wind-up", function()
+            for level, health in ipairs({ 90, 85, 80 }) do
+                local t = creatureAndTarget(level)
+                local kindName = t.Config.CREATURE_LEVEL_KINDS[level]
+                local n = strikeTicks(t, kindName)
+                runTicks(t.loop, n, function(i)
+                    if i == n - 1 then
+                        assert.equals(100, t.playerHumanoid.Health, kindName .. " struck before its wind-up ended")
+                    end
+                end)
+                assert.equals(health, t.playerHumanoid.Health, kindName)
+                assert.equals("strike", t.model:GetAttribute("AttackState"), kindName)
+                assert.equals(1, #t.flashes)
+                assert.equals(t.player, t.flashes[1])
+            end
+        end)
+
+        it("misses when the target steps out of range during the wind-up", function()
+            local t = creatureAndTarget(2)
+            runTicks(t.loop, strikeTicks(t, "bear"), function(i)
+                if i == 1 then t.hrp.Position = t.torso.Position + Vector3.new(15, 0, 0) end
+            end)
+            assert.equals(100, t.playerHumanoid.Health)
+            assert.equals("miss", t.model:GetAttribute("AttackState"))
+        end)
+
+        it("misses when a wall comes between them", function()
+            local t = creatureAndTarget(2)
+            runTicks(t.loop, strikeTicks(t, "bear"), function(i)
+                if i == 1 then putWall() end
+            end)
+            assert.equals(100, t.playerHumanoid.Health)
+            assert.equals("miss", t.model:GetAttribute("AttackState"))
+        end)
+
+        it("misses when the target steps into a safe spot", function()
+            local t = creatureAndTarget(2)
+            runTicks(t.loop, strikeTicks(t, "bear"), function(i)
+                if i == 1 then addSafeSpot(t.hrp.Position) end
+            end)
+            assert.equals(100, t.playerHumanoid.Health)
+            assert.equals("miss", t.model:GetAttribute("AttackState"))
+        end)
+
+        it("knocks one food item out, keeping its price data, and the rest stays", function()
+            local t = creatureAndTarget(2, true)
+            local foodType = t.Config.FOOD_TYPES[1]
+            ToolUtil.makeFoodTool(foodType, { currentPrice = 77 }).Parent = t.backpack
+            ToolUtil.makeFoodTool(foodType).Parent = t.backpack
+            local realDelay = task.delay
+            finally(function() task.delay = realDelay end)
+            task.delay = function() end -- keep the dropped food on the ground
+
+            runTicks(t.loop, strikeTicks(t, "bear"))
+            task.delay = realDelay
+
+            assert.equals(1, #t.backpack:GetChildren())
+            local dropped = workspace:FindFirstChild(foodType.name .. "_Dropped")
+            assert.not_nil(dropped)
+            -- 4 studs behind the player, on the side away from the creature
+            assert.equals(t.hrp.Position.X + 4, dropped.Position.X)
+            local picker = makePlayer("Picker")
+            dropped:FindFirstChildOfClass("ProximityPrompt").Triggered:_fire(picker)
+            local handle = picker.Backpack:GetChildren()[1]:FindFirstChild("Handle")
+            assert.equals(77, handle:GetAttribute("CurrentSellPrice"))
+        end)
+
+        it("a player without food loses nothing but HP", function()
+            local t = creatureAndTarget(2, true)
+            local bat = makeTaggedTool("Bat", "IsBat")
+            bat.Parent = t.backpack
+            -- They hit it first, so it turns on them without food
+            NpcUtil.damageNpc(t.Config, t.model, t.player, 1, false)
+            runTicks(t.loop, strikeTicks(t, "bear"))
+            assert.equals(85, t.playerHumanoid.Health)
+            assert.equals(1, #t.backpack:GetChildren())
+            assert.equals(bat, t.backpack:GetChildren()[1])
+        end)
+
+        it("pushes the target away by the kind's knockback", function()
+            local t = creatureAndTarget(2)
+            runTicks(t.loop, strikeTicks(t, "bear"))
+            local v = t.hrp.AssemblyLinearVelocity
+            assert.equals(50, v.X) -- away from the creature, which stands at -X
+            assert.equals(20, v.Y)
+        end)
+
+        it("a bat hit during the wind-up cancels the attack (stagger)", function()
+            local t = creatureAndTarget(2)
+            runTicks(t.loop, strikeTicks(t, "bear"), function(i)
+                if i == 1 then NpcUtil.damageNpc(t.Config, t.model, t.player, 20, true) end
+            end)
+            assert.equals(100, t.playerHumanoid.Health)
+            assert.is_nil(t.model:GetAttribute("AttackState"))
+            -- Pushed away from the attacker, who stands at +X
+            assert.equals(-20, t.torso.AssemblyLinearVelocity.X)
+        end)
+
+        it("turns on an attacker without food", function()
+            local t = creatureAndTarget(2, true)
+            t.hrp.Position = t.torso.Position + Vector3.new(20, 0, 0)
+            NpcUtil.damageNpc(t.Config, t.model, t.player, 10, false)
+            runTicks(t.loop, 1)
+            assert.equals(t.Config.CREATURE_KINDS.bear.speeds.chase, t.humanoid.WalkSpeed)
+        end)
+
+        it("does not chase or stagger for an attacker outside its area", function()
+            local t = creatureAndTarget(2, true)
+            -- Inside the AreaMin/AreaMax box (the hit counts) but beyond the
+            -- round guard radius
+            t.hrp.Position = OUTDOOR_SPAWN + Vector3.new(55, 0, 55)
+            NpcUtil.damageNpc(t.Config, t.model, t.player, 10, true)
+            assert.not_nil(t.model:GetAttribute("LastHitAt"), "the test needs a counted hit")
+            runTicks(t.loop, 1)
+            assert.equals(t.Config.CREATURE_KINDS.bear.speeds.wander, t.humanoid.WalkSpeed)
+        end)
+
+        it("misses without error when the target's character is gone mid-wind-up", function()
+            local t = creatureAndTarget(2)
+            local n = strikeTicks(t, "bear")
+            local recoverTicks = math.ceil(t.Config.CREATURE_KINDS.bear.recover / 0.25)
+            runTicks(t.loop, n + recoverTicks, function(i)
+                if i == 1 then
+                    t.player.Character = nil
+                elseif i == n then
+                    assert.equals("miss", t.model:GetAttribute("AttackState"))
+                end
+            end)
+            assert.equals(t.Config.CREATURE_KINDS.bear.speeds.wander, t.humanoid.WalkSpeed)
+            assert.is_nil(t.model:GetAttribute("AttackState"))
+        end)
+
+        it("stops when destroyed mid-wind-up and never strikes", function()
+            local t = creatureAndTarget(2)
+            runTicks(t.loop, strikeTicks(t, "bear"), function(i)
+                if i == 1 then t.model:Destroy() end
+            end, true)
+            assert.equals(100, t.playerHumanoid.Health)
+        end)
+    end)
+
+    -- -----------------------------------------------------------------------
     -- Defeat and respawn
     -- -----------------------------------------------------------------------
     describe("defeat", function()
