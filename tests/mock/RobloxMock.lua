@@ -37,6 +37,14 @@ function Vector3:__tostring()
     return ("Vector3(%g, %g, %g)"):format(self.X, self.Y, self.Z)
 end
 
+function Vector3:Cross(o)
+    return Vector3.new(self.Y * o.Z - self.Z * o.Y, self.Z * o.X - self.X * o.Z, self.X * o.Y - self.Y * o.X)
+end
+
+function Vector3:Dot(o)
+    return self.X * o.X + self.Y * o.Y + self.Z * o.Z
+end
+
 function Vector3:magnitude()
     return math.sqrt(self.X ^ 2 + self.Y ^ 2 + self.Z ^ 2)
 end

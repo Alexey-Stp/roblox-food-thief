@@ -3,9 +3,6 @@
 -- SkyCastle, …) and client scripts that build cosmetic models locally.
 -- Lives in ReplicatedStorage/Shared. Server modules require it with
 --   require(game:GetService("ReplicatedStorage"):WaitForChild("Shared"):WaitForChild("BuildUtil"))
---
--- Geometry uses only Vector3 +, - and * (scalar or component-wise) so the
--- helpers run unchanged under the busted mock.
 
 local BuildUtil = {}
 
@@ -70,11 +67,6 @@ local function absVec(v)
 	return Vector3.new(math.abs(v.X), math.abs(v.Y), math.abs(v.Z))
 end
 
--- Cross product without relying on Vector3:Cross (not in the test mock).
-function BuildUtil.cross(a, b)
-	return Vector3.new(a.Y * b.Z - a.Z * b.Y, a.Z * b.X - a.X * b.Z, a.X * b.Y - a.Y * b.X)
-end
-
 -- Builds block-art from text rows. Each character is one "pixel"; runs of the
 -- same character in a row are merged into a single part.
 -- opts:
@@ -98,7 +90,7 @@ function BuildUtil.buildPixelArt(opts)
 	local depth = opts.depth or px / 2
 	local right = opts.right or Vector3.new(1, 0, 0)
 	local up = opts.up or Vector3.new(0, 1, 0)
-	local normal = BuildUtil.cross(right, up)
+	local normal = right:Cross(up)
 	local decor = opts.decor ~= false
 	local parts = {}
 

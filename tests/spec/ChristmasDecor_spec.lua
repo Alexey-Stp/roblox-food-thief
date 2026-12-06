@@ -129,6 +129,21 @@ describe("ChristmasDecor", function()
 			assert.equals(1 + #env.Config.XMAS_SMALL_TREE_POSITIONS, #cs:GetTagged("XmasStar"))
 		end)
 
+		it("keeps only the tree trunk and each snowman's bottom ball solid", function()
+			local env = build()
+			local solid = {}
+			for _, d in ipairs(env.model:GetDescendants()) do
+				if (d.ClassName == "Part" or d.ClassName == "WedgePart") and d.CanCollide ~= false then
+					solid[d.Name] = true
+				end
+			end
+			assert.is_true(solid.Trunk)
+			assert.is_true(solid.SnowBall, "a snowman's bottom ball")
+			for _, name in ipairs({ "Tier1", "Head", "Stripe", "Ornament" }) do
+				assert.is_nil(solid[name], name .. " should be decor")
+			end
+		end)
+
 		it("makes light bulbs and ornaments purely decorative", function()
 			build()
 			for _, bulb in ipairs(game:GetService("CollectionService"):GetTagged("XmasLight")) do

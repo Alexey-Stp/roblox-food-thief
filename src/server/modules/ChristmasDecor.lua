@@ -173,6 +173,7 @@ function ChristmasDecor.buildTree(parent, basePos, scale, name)
 			Position = center,
 			Color = TREE_GREENS[i % 2 + 1],
 			Material = Enum.Material.Grass,
+			decor = true, -- only the trunk is solid
 			Parent = tree,
 		})
 
@@ -398,7 +399,7 @@ local function buildSnowman(parent, base, face)
 	local model = Instance.new("Model")
 	model.Name = "Snowman"
 	model.Parent = parent
-	local side = BuildUtil.cross(UP, face)
+	local side = UP:Cross(face)
 
 	local bodies = { { d = 6, y = 3 }, { d = 4.4, y = 7.6 }, { d = 3.2, y = 11.2 } }
 	for i, b in ipairs(bodies) do
@@ -408,6 +409,7 @@ local function buildSnowman(parent, base, face)
 			Position = base + Vector3.new(0, b.y, 0),
 			Color = SNOW_WHITE,
 			Material = Enum.Material.Snow,
+			decor = i > 1, -- the bottom ball alone blocks players
 			Parent = model,
 		})
 	end
@@ -489,7 +491,7 @@ local function buildWreath(parent, center, right)
 	local model = Instance.new("Model")
 	model.Name = "Wreath"
 	model.Parent = parent
-	local outward = BuildUtil.cross(right, UP)
+	local outward = right:Cross(UP)
 	local count = 12
 	for k = 1, count do
 		local angle = (k / count) * math.pi * 2
@@ -542,6 +544,7 @@ local function buildCandyCane(parent, base, hookDir)
 			Size = Vector3.new(0.8, 1, 0.8),
 			Position = base + Vector3.new(0, 0.5 + s, 0),
 			Color = (s % 2 == 0) and red or SNOW_WHITE,
+			decor = true, -- canes line the path: walk through, don't snag
 			Parent = model,
 		})
 	end
