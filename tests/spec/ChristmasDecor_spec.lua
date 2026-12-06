@@ -162,6 +162,18 @@ describe("ChristmasDecor", function()
 			end
 		end)
 
+		it("gives the decor snowmen green scarves: the red scarf marks the mystery's messenger", function()
+			local env = build()
+			local scarves = 0
+			for _, d in ipairs(env.model:GetDescendants()) do
+				if d.Name == "Scarf" then
+					scarves = scarves + 1
+					assert.is_true(d.Color.G > d.Color.R, "decor scarf should be green, not red")
+				end
+			end
+			assert.is_true(scarves >= 4, "every decor snowman wears a scarf")
+		end)
+
 		it("makes light bulbs and ornaments purely decorative", function()
 			build()
 			for _, bulb in ipairs(game:GetService("CollectionService"):GetTagged("XmasLight")) do

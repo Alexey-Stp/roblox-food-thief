@@ -204,6 +204,15 @@ describe("StoryContent", function()
             assert.same(CLUE_IDS, ids)
         end)
 
+        it("tells the mystery's snowman apart from the decor snowmen by his red scarf", function()
+            for _, clue in ipairs(load().MYSTERY.clues) do
+                if clue.id == "snowman" then
+                    assert.truthy(string.find(clue.hint, "red scarf", 1, true), "hint")
+                    assert.truthy(string.find(clue.pointer, "red scarf", 1, true), "pointer")
+                end
+            end
+        end)
+
         it("gives every clue a messenger, icon, lines, evidence, hint and pointer", function()
             for _, clue in ipairs(load().MYSTERY.clues) do
                 for _, key in ipairs({ "messenger", "icon", "evidence", "hint", "pointer", "childLine" }) do

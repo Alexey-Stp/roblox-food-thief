@@ -419,8 +419,8 @@ StoryContent.MYSTERY = {
 			},
 			evidence = "Has three toes",
 			rulesOut = "elf",
-			hint = "Someone with a carrot nose stands by the hotel door.",
-			pointer = "Snowball the snowman by the hotel door hears all the whispers. Go and ask him!",
+			hint = "A snowman in a red scarf stands by the hotel door.",
+			pointer = "Snowball, the snowman in the red scarf by the hotel door, hears all the whispers. Go and ask him!",
 		},
 		{
 			id = "cat",

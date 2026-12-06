@@ -474,7 +474,7 @@ local function buildSnowman(parent, base, face)
 		Name = "Scarf",
 		Size = Vector3.new(3.4, 0.6, 3.4),
 		Position = head - UP * 1.45,
-		Color = Color3.fromRGB(210, 30, 40),
+		Color = Color3.fromRGB(40, 140, 60), -- green: the red scarf marks the mystery's messenger
 		Material = Enum.Material.Fabric,
 		decor = true,
 		Parent = model,
