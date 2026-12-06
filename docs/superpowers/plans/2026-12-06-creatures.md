@@ -55,10 +55,7 @@
   - Player attributes: `ReadingUntil` and `ReadingGraceAt`.
   - `Hitter` `ObjectValue` children carry the attribute `At`.
 - **Public place.** No player `Name` or `DisplayName` in any text.
-- **Running tests**
-  - The suite is `busted`. On this machine run a spec with `sh $SUITE <spec>`, where `SCRATCH=C:/Users/2ndst/AppData/Local/Temp/claude/s/947945648380/scratchpad` and `SUITE=$SCRATCH/ci/suite.sh`. It runs busted in Docker and prints the `successes /` line and any failures.
-  - The full CI check is `sh $SCRATCH/ci/check.sh`, which runs busted and `selene src/` and checks StyLua on an LF copy.
-  - The build is `./rojo.exe build default.project.json -o C:/Users/2ndst/AppData/Local/Temp/claude/s/947945648380/scratchpad/check.rbxl`.
+- **Running tests.** From the repo root: `busted <spec>` for one spec, `busted` for the suite, `selene src/` for the lint and `./stylua.exe --check <changed files>` for the format (the CI commands; see CLAUDE.md). On Windows, run busted and selene in WSL or a Linux container.
 - **Formatting.** Format only the files you changed: `./stylua.exe <files>`. Never `./stylua.exe src/`. `src/` uses tabs; specs use spaces.
 
 ## Review Focus
@@ -143,7 +140,7 @@ end)
   Also add a `Config_spec` test: the ten new constants equal the values in Global Constraints.
 
 - [ ] **Step 2: Run them and watch them fail.**
-  - Run: `sh $SUITE tests/spec/NpcUtil_spec.lua tests/spec/Config_spec.lua`
+  - Run: `busted tests/spec/NpcUtil_spec.lua tests/spec/Config_spec.lua`
   - Expected: failures, including `attempt to call field 'inSafeSpot' (a nil value)`.
 
 - [ ] **Step 3: Implement.**
@@ -152,7 +149,7 @@ end)
   - **`hasLineOfSight`.** Raycast from `fromPos` along `toPart.Position - fromPos` with `RaycastParams` set to Exclude `ignoreList`. It's clear when the result is nil.
 
 - [ ] **Step 4: Run the tests again.**
-  - Run: `sh $SUITE tests/spec/NpcUtil_spec.lua tests/spec/Config_spec.lua`, then the whole suite with `sh $SUITE`.
+  - Run: `busted tests/spec/NpcUtil_spec.lua tests/spec/Config_spec.lua`, then the whole suite with `busted`.
   - Expected: all pass. EnemyAI and HunterAI specs still pass, because their positions are at Y 5 or less.
 
 - [ ] **Step 5: Commit** `NpcUtil.lua`, `Config.lua` and both specs: `feat(creatures): 3D hotel footprint, safe spots and line of sight in NpcUtil`.
@@ -225,7 +222,7 @@ it("tags each messenger's Body part CreatureSafe", ...)
 ```
 
 - [ ] **Step 2: Run them and watch them fail.**
-  - Run: `sh $SUITE tests/spec/ToolUtil_spec.lua tests/spec/NpcUtil_spec.lua tests/spec/QuestSystem_spec.lua tests/spec/ChristmasMystery_spec.lua`
+  - Run: `busted tests/spec/ToolUtil_spec.lua tests/spec/NpcUtil_spec.lua tests/spec/QuestSystem_spec.lua tests/spec/ChristmasMystery_spec.lua`
   - Expected: failures on the missing functions and attributes.
 
 - [ ] **Step 3: Implement.**
@@ -291,7 +288,7 @@ it("a gun hit on a creature counts but never staggers", ...)
 ```
 
 - [ ] **Step 2: Run them and watch them fail.**
-  - Run: `sh $SUITE tests/spec/NpcUtil_spec.lua tests/spec/BatCombat_spec.lua tests/spec/ChestSystem_spec.lua`
+  - Run: `busted tests/spec/NpcUtil_spec.lua tests/spec/BatCombat_spec.lua tests/spec/ChestSystem_spec.lua`
   - Expected: failures; `damageNpc` is nil.
 
 - [ ] **Step 3: Implement `damageNpc` and `recentHitters`.**
@@ -338,7 +335,7 @@ it("does not catch through a wall", ...)        -- workspace._raycastResult = a 
 it("does not catch during a reading grace", ...) -- ToolUtil.startReadingGrace(Config, P, 2) first → P keeps their food
 ```
 
-- [ ] **Step 2: Run them and watch them fail.** Run: `sh $SUITE tests/spec/NpcUtil_spec.lua tests/spec/HunterAI_spec.lua`.
+- [ ] **Step 2: Run them and watch them fail.** Run: `busted tests/spec/NpcUtil_spec.lua tests/spec/HunterAI_spec.lua`.
 
 - [ ] **Step 3: Implement.**
   - **Move the path code.** Move `computePath` and `followPath` into NpcUtil. `CreatePath` goes inside the `pcall` with `ComputeAsync`. HunterAI calls `NpcUtil.followPath(data, humanoid, torso, targetPos, nil)`.
@@ -381,7 +378,7 @@ end)
 it("dropFoodTool refuses a tool of an unknown food type", ...)  -- returns false, tool kept
 ```
 
-- [ ] **Step 2: Run them and watch them fail.** Run: `sh $SUITE tests/spec/ToolUtil_spec.lua`.
+- [ ] **Step 2: Run them and watch them fail.** Run: `busted tests/spec/ToolUtil_spec.lua`.
 
 - [ ] **Step 3: Implement it, and make FoodInventory's DropFood handler call `ToolUtil.dropFoodTool(Config, RemoteEvents, foodTool, hrp.Position + Vector3.new(0, -2, 0))`.**
 
@@ -435,9 +432,9 @@ it("uses the user's damage and money: 10/15/20 and 10/20/35", function()
 end)
 ```
 
-- [ ] **Step 2: Run them and watch them fail.** Run: `sh $SUITE tests/spec/Config_spec.lua`.
+- [ ] **Step 2: Run them and watch them fail.** Run: `busted tests/spec/Config_spec.lua`.
 - [ ] **Step 3: Add the table** after `LEVEL_SPEEDS` and `HIT_DAMAGE`, so the references resolve.
-- [ ] **Step 4: Run `sh $SUITE tests/spec/Config_spec.lua`.** Expected: all pass, including the old pins.
+- [ ] **Step 4: Run `busted tests/spec/Config_spec.lua`.** Expected: all pass, including the old pins.
 - [ ] **Step 5: Commit**: `feat(creatures): creature kinds table in Config`.
 
 ### Task 7: EnemyAI, part 1: kinds, areas, health bars, noticing and movement
@@ -489,7 +486,7 @@ it("never picks a wander goal inside a safe spot, and gives up after bounded tri
 --   and no MoveTo goal lies inside the spot
 ```
 
-- [ ] **Step 2: Run them and watch them fail.** Run: `sh $SUITE tests/spec/EnemyAI_spec.lua`.
+- [ ] **Step 2: Run them and watch them fail.** Run: `busted tests/spec/EnemyAI_spec.lua`.
 
 - [ ] **Step 3: Implement.**
   - **Mode.** `mode = opts and opts.mode`. When it is nil, the mode is `"hotel"` if `insideHotelFootprint(Config, startPosition)`, otherwise `"outdoor"`.
@@ -506,7 +503,7 @@ it("never picks a wander goal inside a safe spot, and gives up after bounded tri
   - **Health and attributes.** Set `MaxHealth` and `Health = kind.hp`, `HealthDisplayType = Enum.HumanoidHealthDisplayType.AlwaysOn` and `HealthDisplayDistance = 60`. Publish the attributes.
   - **Respawn.** The respawn closure passes `levelOrKind` and `opts` back to `spawn`.
 
-- [ ] **Step 4: Run `sh $SUITE tests/spec/EnemyAI_spec.lua`, then the whole suite.** Expected: all pass.
+- [ ] **Step 4: Run `busted tests/spec/EnemyAI_spec.lua`, then the whole suite.** Expected: all pass.
 
 - [ ] **Step 5: Commit**: `feat(creatures): kinds, areas, health bars, sight and hearing, search`.
 
@@ -560,7 +557,7 @@ it("stops when destroyed mid-wind-up and never strikes", ...)  -- Review Focus 4
 
   `runTicks` takes an `allowReturn` flag for the last case.
 
-- [ ] **Step 2: Run them and watch them fail.** Run: `sh $SUITE tests/spec/EnemyAI_spec.lua`.
+- [ ] **Step 2: Run them and watch them fail.** Run: `busted tests/spec/EnemyAI_spec.lua`.
 
 - [ ] **Step 3: Implement the state flow.**
   - **A landed hit:**
@@ -569,7 +566,7 @@ it("stops when destroyed mid-wind-up and never strikes", ...)  -- Review Focus 4
     - Knockback: `hrp.AssemblyLinearVelocity = flatAway * kind.knockback.horizontal + Vector3.new(0, kind.knockback.up, 0)`.
   - **What goes.** Delete the old hit `Sound`, the `lastHit` table, and the `Touched` connection.
 
-- [ ] **Step 4: Run `sh $SUITE tests/spec/EnemyAI_spec.lua`, then the whole suite.** Expected: all pass.
+- [ ] **Step 4: Run `busted tests/spec/EnemyAI_spec.lua`, then the whole suite.** Expected: all pass.
 
 - [ ] **Step 5: Commit**: `feat(creatures): telegraphed attack, food knock-out, stagger and aggro`.
 
@@ -601,9 +598,9 @@ it("toasts each helper and fires a defeated quest event with the kind", ...)
 it("uses opts.questId for the quest event when given", ...)  -- spawn(..., 1, { questId = "castle" }) → id "castle"
 ```
 
-- [ ] **Step 2: Run them and watch them fail.** Run: `sh $SUITE tests/spec/EnemyAI_spec.lua`.
+- [ ] **Step 2: Run them and watch them fail.** Run: `busted tests/spec/EnemyAI_spec.lua`.
 - [ ] **Step 3: Implement.** Guard every call with `if GameSystems then`, because specs may init without it. Change Main to `EnemyAI.init(RemoteEvents, GameSystems)`.
-- [ ] **Step 4: Run `sh $SUITE`.** Expected: all pass.
+- [ ] **Step 4: Run `busted`.** Expected: all pass.
 - [ ] **Step 5: Commit**: `feat(creatures): defeat rewards for every recent helper and a defeated quest event`.
 
 ### Task 10: Remove the zombie's harmful scripts
@@ -629,11 +626,11 @@ end)
 ```
 
 - [ ] **Step 2: Run it and watch it fail.**
-  - Run: `sh $SUITE tests/spec/WorldModels_spec.lua`
+  - Run: `busted tests/spec/WorldModels_spec.lua`
   - Expected: the test fails, listing Killbrick Script, ZombieScript and Ragdoll.
 - [ ] **Step 3: Delete the three blocks.** Use a Python script in the scratchpad that removes each `<Item class="Script" referent="…">` block by matching its `Name`, balancing nested `<Item>` tags. Check that the file is still well-formed XML with `python -c "import xml.dom.minidom,sys; xml.dom.minidom.parse(sys.argv[1])" src/world/NPC.rbxmx`.
 - [ ] **Step 4: Run the spec, then the Rojo build.**
-  - Run: `sh $SUITE tests/spec/WorldModels_spec.lua`, then the Rojo build.
+  - Run: `busted tests/spec/WorldModels_spec.lua`, then the Rojo build.
   - Expected: 4/4 pass and the build succeeds. Animate, Sound and LocalSound remain.
 - [ ] **Step 5: Commit**: `fix(world): remove the zombie's kill brick, damage AI and ragdoll scripts`.
 
@@ -663,7 +660,7 @@ end)
   - **CLAUDE.md, food:** drops go through `ToolUtil.dropFoodTool`.
   - **CLAUDE.md, imported models:** the zombie's harmful scripts are gone.
 - [ ] **Step 3: Run the full check.**
-  - Run: `sh $SCRATCH/ci/check.sh`, then the Rojo build.
+  - Run: `busted` and `selene src/`, then the Rojo build.
   - Expected: busted is all green, `selene src/` reports 0 errors and 0 warnings, StyLua shows no `Diff in`, and the build succeeds.
 - [ ] **Step 4: Commit**: `feat(creatures): CreatureFX telegraph on the client; docs`.
 - [ ] **Step 5: Part A is done.** Run the whole-branch review of Part A, from the merge base with `feature/christmas-mystery`, before starting Part B. Then cut the next branch with `git checkout -b feature/castle-creatures`.
@@ -707,11 +704,11 @@ it("spawns a knight by kind name with 200 HP and a Head", ...)
 --   bat.knockback.horizontal == 0 and bat.knockback.up == 0
 ```
 
-- [ ] **Step 2: Run them and watch them fail.** Run: `sh $SUITE tests/spec/EnemyAI_spec.lua tests/spec/Config_spec.lua`.
+- [ ] **Step 2: Run them and watch them fail.** Run: `busted tests/spec/EnemyAI_spec.lua tests/spec/Config_spec.lua`.
 - [ ] **Step 3: Implement.**
   - **`buildKnight(name, pos)`.** Armour-grey parts in the style of `buildBear`. It needs a `Torso`, a `Head`, a `Humanoid` and an eye `PointLight`, and returns the same tuple as the other builders.
   - **`BUILDERS`.** Key it by kind name: `wolf`, `bear`, `occultist`, `knight`.
-- [ ] **Step 4: Run `sh $SUITE`.** Expected: all pass.
+- [ ] **Step 4: Run `busted`.** Expected: all pass.
 - [ ] **Step 5: Commit**: `feat(castle): castle area mode, castle kinds and the knight`.
 
 ### Task 13: Fliers: the ghost and the bat
@@ -736,9 +733,9 @@ it("builds the ghost with non-colliding parts", ...)
 it("a bat's landed hit causes no knockback", ...)            -- hrp.AssemblyLinearVelocity stays (0,0,0); Health 95
 ```
 
-- [ ] **Step 2: Run them and watch them fail.** Run: `sh $SUITE tests/spec/EnemyAI_spec.lua`.
+- [ ] **Step 2: Run them and watch them fail.** Run: `busted tests/spec/EnemyAI_spec.lua`.
 - [ ] **Step 3: Implement** the two builders (part-built, the same tuple) and the flier movement branch.
-- [ ] **Step 4: Run `sh $SUITE`.** Expected: all pass.
+- [ ] **Step 4: Run `busted`.** Expected: all pass.
 - [ ] **Step 5: Commit**: `feat(castle): flying ghosts and bats`.
 
 ### Task 14: The ghost steals one food item and gives it back on defeat
@@ -765,9 +762,9 @@ it("defeating the ghost drops the stolen food with its price data", ...)
 --   Died → "<food>_Dropped" in workspace; picking it up gives CurrentSellPrice 77
 ```
 
-- [ ] **Step 2: Run them and watch them fail.** Run: `sh $SUITE tests/spec/EnemyAI_spec.lua`.
+- [ ] **Step 2: Run them and watch them fail.** Run: `busted tests/spec/EnemyAI_spec.lua`.
 - [ ] **Step 3: Implement.**
-- [ ] **Step 4: Run `sh $SUITE`.** Expected: all pass.
+- [ ] **Step 4: Run `busted`.** Expected: all pass.
 - [ ] **Step 5: Commit**: `feat(castle): ghosts steal one food item and drop it when defeated`.
 
 ### Task 15: Castle placement and safe arrivals
@@ -808,9 +805,9 @@ it("guards every castle arrival with a CreatureSafe part, and no creature spawns
 --   gate (radius 20), portal landing, castle-lift F2 door, 3 tower doors; NpcUtil.inSafeSpot(Config, spot.position) false
 ```
 
-- [ ] **Step 2: Run them and watch them fail.** Run: `sh $SUITE tests/spec/SkyCastle_spec.lua`.
+- [ ] **Step 2: Run them and watch them fail.** Run: `busted tests/spec/SkyCastle_spec.lua`.
 - [ ] **Step 3: Implement.** In Main, after the hotel creature loop, add `for _, spot in ipairs(castle.creatureSpots) do EnemyAI.spawn(...) end`.
-- [ ] **Step 4: Run `sh $SUITE`, then the Rojo build.** Expected: all pass and the build succeeds.
+- [ ] **Step 4: Run `busted`, then the Rojo build.** Expected: all pass and the build succeeds.
 - [ ] **Step 5: Commit**: `feat(castle): place knights, ghosts and bats; safe circles at every castle arrival`.
 
 ### Task 16: The `clear_castle` quest step
@@ -842,9 +839,9 @@ it("clear_castle ignores defeated:wolf", ...)
 it("has a Keeper hint for clear_castle", ...)   -- StoryContent.DIALOGUE.hint_clear_castle has lines
 ```
 
-- [ ] **Step 2: Run them and watch them fail.** Run: `sh $SUITE tests/spec/QuestSystem_spec.lua tests/spec/StoryContent_spec.lua`.
+- [ ] **Step 2: Run them and watch them fail.** Run: `busted tests/spec/QuestSystem_spec.lua tests/spec/StoryContent_spec.lua`.
 - [ ] **Step 3: Add the data.**
-- [ ] **Step 4: Run `sh $SUITE`.** Expected: all pass.
+- [ ] **Step 4: Run `busted`.** Expected: all pass.
 - [ ] **Step 5: Commit**: `feat(quests): clear_castle, defeat 5 castle creatures`.
 
 ### Task 17: CreatureFX for castle kinds, docs, and the Part B check
@@ -862,7 +859,7 @@ it("has a Keeper hint for clear_castle", ...)   -- StoryContent.DIALOGUE.hint_cl
   - **README:** the castle creatures, the ghost that steals and how to get the food back, "Clear the Castle".
   - **CLAUDE.md:** the castle creatures and safe arrival parts; fliers use Align constraints; the `questId = "castle"` rule.
 - [ ] **Step 3: Run the full check.**
-  - Run: `sh $SCRATCH/ci/check.sh`, then the Rojo build.
+  - Run: `busted` and `selene src/`, then the Rojo build.
   - Expected: all green, and the build succeeds.
 - [ ] **Step 4: Commit**: `feat(castle): castle creature effects; docs`.
 - [ ] **Step 5: Part B is done.** Run the whole-branch review of Part B, from `feature/creatures`.

@@ -139,7 +139,7 @@ Speech appears in the existing dialogue panel, on the speaking player's screen o
   - Pip's thank-you note, readable in the Mystery tab.
   - The **Star Sparkle** keepsake: a soft sparkle on the character. **(my call)**
 - **Finale reward, Agata (the special present).**
-  - `Config.MYSTERY_CHILD_REWARD` (larger money and score).
+  - The same public `Config.MYSTERY_FINALE_REWARD` as everyone: leaderstats are public, so a larger payout would single her out. (Changed after review: the design first had a larger `MYSTERY_CHILD_REWARD`.)
   - **Pip's Christmas letter**, a personal letter saved in the Mystery tab.
   - The same Star Sparkle keepsake, which her own screen draws as **Pip's Star**, a gold star over her shoulder.
   - Local fireworks and snow during the scene. **(my call)**
@@ -196,7 +196,7 @@ Speech appears in the existing dialogue panel, on the speaking player's screen o
   - The finale has Pip's lines for each variant, Pip's Christmas letter and the thank-you note.
   - Lines use `CHILD_NAME` and `PIP_NAME` concatenation, as the card does.
 - **Config.**
-  - `MYSTERY_FINALE_AT`, `MYSTERY_UTC_OFFSET_HOURS`, `MYSTERY_CHILD_USER_IDS`, `MYSTERY_CLUE_REWARD`, `MYSTERY_FINALE_REWARD`, `MYSTERY_CHILD_REWARD`.
+  - `MYSTERY_FINALE_AT`, `MYSTERY_UTC_OFFSET_HOURS`, `MYSTERY_CHILD_USER_IDS`, `MYSTERY_CLUE_REWARD`, `MYSTERY_FINALE_REWARD`.
   - `MYSTERY_SPOTS`: messenger positions computed from existing anchors (`BASE_POSITION`, `HOTEL_CENTER`/`HOTEL_SIZE`, the river, `SKY_ELEVATOR_POS`, `SKY_CASTLE_CENTER`, `XMAS_TREE_POS`).
   - Spots must be checked clear of props and of walkways that players use.
 - **Events** in `RemoteEvents.lua`, each with its direction and sender → handler comment:

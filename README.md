@@ -49,7 +49,7 @@ Use the lift platforms (press **E** on the lift) or the exterior staircase (east
 ### Fighting creatures
 
 - **Watch for the "!"**: before a creature attacks it stops, its eyes flare and a red **!** appears over its head. Step out of reach or behind a wall before it strikes and the attack misses.
-- **A landed attack** costs HP (wolf 10, bear 15, occultist 20, knight 20, ghost or bat 5), pushes you back and knocks **one** food item out of your hands. The food lands behind you with its price intact, so you can pick it back up.
+- **A landed attack** costs HP (wolf 10, bear 15, occultist 20, knight 20, ghost or bat 5) and pushes you back, except a bat's. Wolves, bears, occultists and knights also knock **one** food item out of your hands: it lands behind you with its price intact, so you can pick it back up. A ghost steals one food item instead, and a bat takes none.
 - **Hit first**: a bat hit stuns a creature for a moment and cancels a wind-up. Hitting a creature makes it come after you, food or not.
 - **Rewards**: when a creature is defeated, everyone who hit it in the last 10 seconds gets the full reward (see Scoring). Only hits from inside the creature's own area count.
 - **Safe spots**: creatures leave you alone next to Pip's letters and the Christmas Mystery's animals, and while a dialogue or a letter is open (a few seconds, at most once every 20 s). Hunter Guards respect the reading time too.

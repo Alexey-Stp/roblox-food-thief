@@ -47,14 +47,13 @@
   - `MYSTERY_UTC_OFFSET_HOURS = 1`
   - `MYSTERY_CHILD_USER_IDS = {}`
   - `MYSTERY_CLUE_REWARD = { money = 20, score = 25 }`
-  - `MYSTERY_FINALE_REWARD = { money = 150, score = 150 }`
-  - `MYSTERY_CHILD_REWARD = { money = 500, score = 500 }`
+  - `MYSTERY_FINALE_REWARD = { money = 500, score = 500 }`, paid to everyone. There is no child reward: leaderstats are public, so a bigger payout would single the child out. Her special present is the finale on her own screen. (Changed after review.)
   - `MYSTERY_TALK_COOLDOWN = 2`
 - **Fixed copy**
   - `"Do you know " .. CHILD_NAME .. "? I have a message for her!"`
   - `"Hi " .. CHILD_NAME .. "! Is it you?"`
   - `"🎄 New: The Christmas Mystery! Press L to read your clues."`
-- **Running tests.** Run a spec with `busted <spec>`. On this Windows machine busted runs in Docker, so use `sh C:/Users/2ndst/AppData/Local/Temp/claude/s/947945648380/scratchpad/ci/check.sh <spec>`. It prints the busted result, then `selene src/`.
+- **Running tests.** From the repo root: `busted <spec>` for one spec, `busted` for the suite, `selene src/` for the lint and `./stylua.exe --check <changed files>` for the format (the CI commands; see CLAUDE.md). On Windows, run busted and selene in WSL or a Linux container.
 - **Formatting.** Format only the files you changed: `./stylua.exe <files>`. Never run `./stylua.exe src/`, which rewrites line endings across the whole tree. `src/` uses tabs and the specs use spaces.
 
 ## Review Focus
@@ -132,7 +131,7 @@ end)
 --   ({b=true, a=true}).evidence == {"small", "wings"}  (story order)
 ```
 
-- [ ] **Step 2: Run it and check it fails.** Run `check.sh tests/spec/MysteryRules_spec.lua`. Expected: FAIL, because module `src.shared.MysteryRules` is not found.
+- [ ] **Step 2: Run it and check it fails.** Run `busted tests/spec/MysteryRules_spec.lua`. Expected: FAIL, because module `src.shared.MysteryRules` is not found.
 - [ ] **Step 3: Implement `src/shared/MysteryRules.lua`** with the interface above. Use pure Lua, and start it with a header comment saying that the server and the client both use it.
 - [ ] **Step 4: Run it and check it passes.** Same command. Expected: every test passes, and selene reports 0 errors.
 - [ ] **Step 5: Format and commit.**
@@ -235,7 +234,7 @@ Where each spot sits:
   - "puts the reindeer inside the Sky Castle": it lies inside `SKY_CASTLE_BOUNDS`.
   - "keeps spots at least 8 studs apart": check every pair.
   - "starts with no child UserIds, and pays the child more": `#MYSTERY_CHILD_USER_IDS == 0`, `MYSTERY_CLUE_REWARD` is `{20, 25}`, and child money is greater than finale money, which is greater than 0.
-- [ ] **Step 2: Run them and check they fail.** Run `check.sh tests/spec/StoryContent_spec.lua` and `check.sh tests/spec/Config_spec.lua`. Expected: the new tests fail because `MYSTERY` / `MYSTERY_*` is nil.
+- [ ] **Step 2: Run them and check they fail.** Run `busted tests/spec/StoryContent_spec.lua` and `busted tests/spec/Config_spec.lua`. Expected: the new tests fail because `MYSTERY` / `MYSTERY_*` is nil.
 - [ ] **Step 3: Add the data and Config values** as specified. Each Config line gets a short comment.
 - [ ] **Step 4: Run them and check they pass.** Same commands. Expected: everything passes, old tests included.
 - [ ] **Step 5: Format and commit.**
@@ -364,7 +363,7 @@ tip      = tipLead .. step.tip, only when questSystem.currentStep(player) has a 
     - "keeps Agata's lines on her screen": the child talks while Bob is in the server. Every captured `ShowDialogue`, `MysteryUpdate` and `Notify` is addressed to the child.
     - "sends clues read-only after the season": with the theme off, a player saved with `clue:dog` gets `MysteryUpdate` with `active == false` and `found == {"dog"}`. A player with no flags gets none.
   - **`RemoteEvents_spec`:** add `MysteryUpdate` and `PlayFinale` to the list of quest RemoteEvents checked to be inside the Events folder.
-- [ ] **Step 2: Run it and check it fails.** Run `check.sh tests/spec/ChristmasMystery_spec.lua`. Expected: FAIL, because module `ChristmasMystery` is not found.
+- [ ] **Step 2: Run it and check it fails.** Run `busted tests/spec/ChristmasMystery_spec.lua`. Expected: FAIL, because module `ChristmasMystery` is not found.
 - [ ] **Step 3: Extend the mock.** Then add the two events, with comments, to `RemoteEvents.lua`:
 
 ```lua
@@ -376,7 +375,7 @@ PlayFinale = getOrCreate(eventsFolder, "PlayFinale", "RemoteEvent"),
 ```
 
 - [ ] **Step 4: Implement `MysteryModels.lua` and `ChristmasMystery.lua`** to the interfaces above. Each file gets a header comment in the style of `QuestSystem.lua`. Keep the six shape builders small; they have the same parts budget as a snowman.
-- [ ] **Step 5: Run it and check it passes.** Run `check.sh tests/spec/ChristmasMystery_spec.lua`, then `check.sh` with no arguments for the whole suite. Expected: all specs pass and selene reports 0 errors.
+- [ ] **Step 5: Run it and check it passes.** Run `busted tests/spec/ChristmasMystery_spec.lua`, then `busted` for the whole suite and `selene src/`. Expected: all specs pass and selene reports 0 errors.
 - [ ] **Step 6: Wire up Main.** Add `local ChristmasMystery = safeRequire(modules.ChristmasMystery, "ChristmasMystery")`. Call `ChristmasMystery.init(Config, GameSystems, RemoteEvents, StoryContent, QuestSystem)` right after `QuestSystem.init`, and `ChristmasMystery.build()` right after `ChristmasDecor.build()`, each with a one-line comment.
 - [ ] **Step 7: Update CLAUDE.md.**
   - Add a **Christmas Mystery** paragraph under "Seasonal theme" covering:
@@ -389,7 +388,7 @@ PlayFinale = getOrCreate(eventsFolder, "PlayFinale", "RemoteEvent"),
 - [ ] **Step 8: Build, format and commit.**
 
 ```bash
-./rojo.exe build default.project.json -o C:/Users/2ndst/AppData/Local/Temp/claude/s/947945648380/scratchpad/check.rbxl
+./rojo.exe build default.project.json -o game.rbxl
 ./stylua.exe src/server/modules/MysteryModels.lua src/server/modules/ChristmasMystery.lua src/shared/RemoteEvents.lua src/server/Main.server.lua
 git add src/server/modules/MysteryModels.lua src/server/modules/ChristmasMystery.lua src/shared/RemoteEvents.lua src/server/Main.server.lua tests/mock/RobloxMock.lua tests/spec/ChristmasMystery_spec.lua tests/spec/RemoteEvents_spec.lua CLAUDE.md
 git commit -m "feat(mystery): messenger animals that greet Agata and hand out saved clues"
@@ -424,8 +423,7 @@ os.time() < AT  -> notify(format(present.tooEarly, sleepsText(sleepsUntil(os.tim
 kind = playerKind(player)
 if addStoryFlag(FINALE_FLAG) then             -- first time only
     addStoryFlag(KEEPSAKE_FLAG)
-    child: pay MYSTERY_CHILD_REWARD
-    else : pay MYSTERY_FINALE_REWARD; Gingerbread tool into Backpack when hasRoomForFood, else addMoney(gingerbread.sellPrice)
+    pay MYSTERY_FINALE_REWARD (everyone, the child too); Gingerbread tool into Backpack when hasRoomForFood, else addMoney(gingerbread.sellPrice)
     applyKeepsake(player); sendUpdate(player)
 PlayFinale:FireClient(player, payload)       -- every time: replays are free
 ShowDialogue:FireClient(player, { speaker = finale.speaker, icon = finale.icon,
@@ -433,7 +431,7 @@ ShowDialogue:FireClient(player, { speaker = finale.speaker, icon = finale.icon,
 ```
 
 **Keepsake hooks in `init`.** These run whatever the theme, because the keepsake outlasts the season:
-- for every player, existing ones and those joining through `PlayerAdded`, connect `CharacterAdded`. The handler calls `applyKeepsake(player, character)` once that character's HRP exists: `FindFirstChild("HumanoidRootPart") or WaitForChild("HumanoidRootPart", 5)`;
+- for every player, existing ones and those joining through `PlayerAdded`, connect `CharacterAdded`. The handler calls `applyKeepsake(player, character)` once that character's HRP exists, however late: at once if it is there, otherwise when it is added (`ChildAdded`), until the character is removed;
 - the data-ready handler also calls `applyKeepsake`.
 
 - [ ] **Step 1: Write the failing tests**, in a new `describe("finale")` block. The character fixture is a Model with a Part named `HumanoidRootPart`; set it on `player.Character`.
@@ -450,9 +448,9 @@ ShowDialogue:FireClient(player, { speaker = finale.speaker, icon = finale.icon,
   - "keeps the sparkle after the season": the theme is off and the player was saved with `keepsake:star`. Join and spawn: the sparkle is there.
   - "counts down on the sign": at `os.time = AT - 18*86400`, `refreshSign()` contains `"18 sleeps"`. At `AT` it equals `sign.open`.
   - "keeps the finale private": the child opens the present while Bob is in the server. Every `PlayFinale`, `ShowDialogue` and `Notify` is addressed to the child.
-- [ ] **Step 2: Run them and check they fail.** Run `check.sh tests/spec/ChristmasMystery_spec.lua`. Expected: the new tests fail because `openPresent` / `refreshSign` / `applyKeepsake` is nil.
+- [ ] **Step 2: Run them and check they fail.** Run `busted tests/spec/ChristmasMystery_spec.lua`. Expected: the new tests fail because `openPresent` / `refreshSign` / `applyKeepsake` is nil.
 - [ ] **Step 3: Implement** `openPresent`, `refreshSign`, `applyKeepsake` and the hooks, as specified above.
-- [ ] **Step 4: Run them and check they pass.** Run `check.sh tests/spec/ChristmasMystery_spec.lua`, then `check.sh` for the whole suite. Expected: all pass and selene reports 0 errors.
+- [ ] **Step 4: Run them and check they pass.** Run `busted tests/spec/ChristmasMystery_spec.lua`, then `busted` for the whole suite and `selene src/`. Expected: all pass and selene reports 0 errors.
 - [ ] **Step 5: Update CLAUDE.md, format and commit.**
 
 ```bash
@@ -519,7 +517,7 @@ git commit -m "feat(mystery): Christmas Eve present, Pip's finale and the star k
 
   Don't describe the ending.
 - [ ] **Step 6: Run the checks.**
-  - `check.sh` for the whole suite: all pass, selene 0 errors.
+  - `busted` for the whole suite and `selene src/`: all pass, selene 0 errors.
   - `./stylua.exe` on the four Lua files: clean.
   - `./rojo.exe build default.project.json -o …/check.rbxl`: "Built project".
 - [ ] **Step 7: Commit.**
@@ -536,8 +534,8 @@ git commit -m "feat(mystery): Mystery tab, envelope glows, Pip's finale scene an
 **Files:** none changed, unless a check fails.
 
 - [ ] **Step 1: Run the full CI check.**
-  - `check.sh`: all specs pass (the previous count plus the new ones), and selene reports 0 errors.
-  - stylua on the LF-normalised copy (in `check.sh`) reports no "Diff in".
+  - `busted`: all specs pass (the previous count plus the new ones), and selene reports 0 errors.
+  - `./stylua.exe --check` on the changed files passes.
   - `rojo build` succeeds.
 - [ ] **Step 2: Confirm the guards with a search.**
   - `grep -rn "DisplayName\|\.Name \.\." src/server/modules/ChristmasMystery.lua` shows no player name concatenated into text.
@@ -547,7 +545,7 @@ git commit -m "feat(mystery): Mystery tab, envelope glows, Pip's finale scene an
   - The stranger hears "Do you know Agata? I have a message for her!" and the child hears "Hi Agata! Is it you?". Speech shows only on the speaker's own screen.
   - A clue pays once. L → 🎄 Mystery shows the clue, the crossed-out suspect, the evidence and the hints for missing clues, and an envelope stops glowing for that player only.
   - A rejoin keeps the clues.
-  - The present before Christmas Eve gives the "sleeps to go" toast. To test the finale, temporarily set `MYSTERY_FINALE_AT` to a past time and do not commit it: Pip flies down, the lines play, the reward and the sparkle appear, and the gold star is visible only on the child's own screen.
+  - Find all six clues first: the present checks the clue count before the date. Then the present before Christmas Eve gives the "sleeps to go" toast. To test the finale, temporarily set `MYSTERY_FINALE_AT` to a past time and do not commit it: Pip flies down, the lines play, the reward and the sparkle appear, and the gold star is visible only on the child's own screen.
   - The countdown sign reads correctly.
 
 ---

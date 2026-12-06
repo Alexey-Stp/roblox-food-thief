@@ -1,6 +1,6 @@
 # Phase 3: Smarter, fairer creatures (and castle creatures)
 
-Design, 2026-12-06. Phase 3 of the "next level" plan (`C:\Users\2ndst\.claude\plans\i-want-to-create-lovely-snowflake.md`). Built on top of `feature/christmas-mystery`.
+Design, 2026-12-06. Phase 3 of the approved "next level" plan. Built on top of `feature/christmas-mystery`.
 
 Marked **(my call)**: decisions the designer made. The user asked for this phase ("start Phase 3 creatures") and approved the proposals below ("yes, write the design"). Everything not marked is either theirs or carried over from the approved master plan.
 
