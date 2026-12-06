@@ -454,6 +454,49 @@ describe("QuestSystem", function()
     -- -----------------------------------------------------------------------
     -- The Castle Keeper
     -- -----------------------------------------------------------------------
+    describe("clear_castle", function()
+        -- A player whose current step is clear_castle: every earlier step done
+        local function atClearCastle(env, userId)
+            local story = {}
+            for _, step in ipairs(env.StoryContent.QUESTS) do
+                if step.id == "clear_castle" then
+                    break
+                end
+                table.insert(story, step.id)
+            end
+            local player = join(userId, { story = story })
+            assert.equals("clear_castle", lastUpdate(env).step.id)
+            return player
+        end
+
+        it("clear_castle counts defeated:castle events, from any helper, up to 5", function()
+            local env = setup()
+            local player = atClearCastle(env, 901)
+            local money, score = stat(player, "Money"), stat(player, "Score")
+            for _ = 1, 4 do
+                event(env, player, "defeated", "castle")
+            end
+            assert.is_false(env.GameSystems.hasStoryFlag(player, "clear_castle"))
+            assert.equals(4, lastUpdate(env).step.progress)
+            assert.equals(5, lastUpdate(env).step.goal)
+
+            event(env, player, "defeated", "castle")
+            assert.is_true(env.GameSystems.hasStoryFlag(player, "clear_castle"))
+            assert.equals(money + 100, stat(player, "Money"))
+            assert.equals(score + 100, stat(player, "Score"))
+        end)
+
+        it("clear_castle ignores defeated:wolf", function()
+            local env = setup()
+            local player = atClearCastle(env, 902)
+            for _ = 1, 5 do
+                event(env, player, "defeated", "wolf")
+            end
+            assert.is_false(env.GameSystems.hasStoryFlag(player, "clear_castle"))
+            assert.equals(0, lastUpdate(env).step.progress)
+        end)
+    end)
+
     describe("Castle Keeper", function()
         local function lastDialogue(env)
             return env.dialogues[#env.dialogues]

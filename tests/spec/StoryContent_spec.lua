@@ -104,6 +104,12 @@ describe("StoryContent", function()
             assert.not_nil(S.DIALOGUE.welcome_back)
         end)
 
+        it("has a Keeper hint for clear_castle", function()
+            local hint = load().DIALOGUE.hint_clear_castle
+            assert.not_nil(hint)
+            assert.is_true(#hint.lines >= 1)
+        end)
+
         it("gives every entry a speaker and at least one line", function()
             for key, dialogue in pairs(load().DIALOGUE) do
                 assert.is_string(dialogue.speaker, key)

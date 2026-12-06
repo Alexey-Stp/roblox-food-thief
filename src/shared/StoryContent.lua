@@ -128,6 +128,15 @@ StoryContent.QUESTS = {
 		reward = { money = 60, score = 60 },
 		completeDialogue = "keeper_library",
 	},
+	{
+		id = "clear_castle",
+		title = "Clear the Castle",
+		text = "Knights, ghosts and bats have moved into the Sky Castle. Defeat 5 of them in the courtyard, the library, the gallery or around the towers.",
+		tip = "Knights, ghosts and bats are making a mess of my castle. Chase five of them out!",
+		trigger = { kind = "defeated", id = "castle", count = 5 },
+		reward = { money = 100, score = 100 },
+		completeDialogue = "keeper_castle_clear",
+	},
 }
 
 -- -------------------------------------------------------------------------
@@ -200,6 +209,20 @@ StoryContent.DIALOGUE = {
 	hint_find_key = {
 		speaker = KEEPER,
 		lines = { "My library key is in the old storeroom in the corner of the yard, behind the stuck crates." },
+	},
+	hint_clear_castle = {
+		speaker = KEEPER,
+		lines = {
+			"Knights in the courtyard, ghosts in the library, bats round the towers... my poor castle!",
+			'Watch for the red "!" and step aside before they swing. Defeat five of them and the castle is ours again.',
+		},
+	},
+	keeper_castle_clear = {
+		speaker = KEEPER,
+		lines = {
+			"Five! I watched from the window, it was very exciting. The castle feels so much calmer.",
+			"Here, a little something for your trouble. Mind the bats, though: they always come back.",
+		},
 	},
 	keeper_idle = {
 		speaker = KEEPER,
