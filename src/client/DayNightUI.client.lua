@@ -161,45 +161,51 @@ local PHASE_COLOURS = {
 }
 
 -- -------------------------------------------------------------------------
--- Main update loop (runs every second)
+-- Main update loop (every second, and at once on a language change)
 -- -------------------------------------------------------------------------
+local function refresh()
+	local hour = Lighting.ClockTime -- 0–24
+	local lang = Locale.of(localPlayer)
+
+	-- ── current time string ──────────────────────────────────────────
+	timeLabel.Text = "🕐 " .. formatTime(hour, lang)
+
+	-- ── determine current phase and next milestone ───────────────────
+	local bgColor, phaseKey, countdownKey, secs
+
+	if hour >= HOUR_NIGHT or hour < HOUR_DAWN then
+		-- Night / early morning
+		bgColor = PHASE_COLOURS.night
+		phaseKey, countdownKey = "clock.night", "clock.dawn_in"
+		secs = secondsUntil(hour, HOUR_DAWN)
+	elseif hour >= HOUR_EVENING then
+		-- Evening (17–20)
+		bgColor = PHASE_COLOURS.evening
+		phaseKey, countdownKey = "clock.evening", "clock.night_in"
+		secs = secondsUntil(hour, HOUR_NIGHT)
+	elseif hour >= HOUR_DAWN and hour < 8 then
+		-- Dawn (6–8)
+		bgColor = PHASE_COLOURS.dawn
+		phaseKey, countdownKey = "clock.dawn", "clock.evening_in"
+		secs = secondsUntil(hour, HOUR_EVENING)
+	else
+		-- Daytime (8–17)
+		bgColor = PHASE_COLOURS.day
+		phaseKey, countdownKey = "clock.day", "clock.evening_in"
+		secs = secondsUntil(hour, HOUR_EVENING)
+	end
+
+	panel.BackgroundColor3 = bgColor
+	phaseLabel.Text = Locale.t(lang, phaseKey)
+	countdownLabel.Text = Locale.t(lang, countdownKey, { time = formatCountdown(secs, lang) })
+end
+
+-- Redraw at once when the player switches language, not on the next tick
+Locale.onChange(localPlayer, refresh)
+
 task.spawn(function()
 	while true do
-		local hour = Lighting.ClockTime -- 0–24
-		local lang = Locale.of(localPlayer)
-
-		-- ── current time string ──────────────────────────────────────────
-		timeLabel.Text = "🕐 " .. formatTime(hour, lang)
-
-		-- ── determine current phase and next milestone ───────────────────
-		local bgColor, phaseKey, countdownKey, secs
-
-		if hour >= HOUR_NIGHT or hour < HOUR_DAWN then
-			-- Night / early morning
-			bgColor = PHASE_COLOURS.night
-			phaseKey, countdownKey = "clock.night", "clock.dawn_in"
-			secs = secondsUntil(hour, HOUR_DAWN)
-		elseif hour >= HOUR_EVENING then
-			-- Evening (17–20)
-			bgColor = PHASE_COLOURS.evening
-			phaseKey, countdownKey = "clock.evening", "clock.night_in"
-			secs = secondsUntil(hour, HOUR_NIGHT)
-		elseif hour >= HOUR_DAWN and hour < 8 then
-			-- Dawn (6–8)
-			bgColor = PHASE_COLOURS.dawn
-			phaseKey, countdownKey = "clock.dawn", "clock.evening_in"
-			secs = secondsUntil(hour, HOUR_EVENING)
-		else
-			-- Daytime (8–17)
-			bgColor = PHASE_COLOURS.day
-			phaseKey, countdownKey = "clock.day", "clock.evening_in"
-			secs = secondsUntil(hour, HOUR_EVENING)
-		end
-
-		panel.BackgroundColor3 = bgColor
-		phaseLabel.Text = Locale.t(lang, phaseKey)
-		countdownLabel.Text = Locale.t(lang, countdownKey, { time = formatCountdown(secs, lang) })
-
+		refresh()
 		task.wait(1)
 	end
 end)

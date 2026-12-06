@@ -94,22 +94,28 @@ local speedLabel = makeStatRow(1, "⚡ Speed:", Color3.fromRGB(100, 220, 255))
 local jumpLabel = makeStatRow(2, "🦘 Jump:", Color3.fromRGB(180, 255, 130))
 
 -- -------------------------------------------------------------------------
--- Update loop
+-- Update loop (every 0.5 s, and at once on a language change)
 -- -------------------------------------------------------------------------
+local function refresh()
+	local ls = localPlayer:FindFirstChild("leaderstats")
+	local money = ls and ls:FindFirstChild("Money")
+	moneyLabel.Text = "💰  $" .. (money and money.Value or 0)
+
+	local char = localPlayer.Character
+	local humanoid = char and char:FindFirstChildOfClass("Humanoid")
+	local lang = Locale.of(localPlayer)
+	local speed = humanoid and math.floor(humanoid.WalkSpeed) or "—"
+	local jump = humanoid and math.floor(humanoid.JumpPower) or "—"
+	speedLabel.Text = Locale.t(lang, "hud.speed", { v = speed })
+	jumpLabel.Text = Locale.t(lang, "hud.jump", { v = jump })
+end
+
+-- Redraw at once when the player switches language, not on the next tick
+Locale.onChange(localPlayer, refresh)
+
 task.spawn(function()
 	while true do
-		local ls = localPlayer:FindFirstChild("leaderstats")
-		local money = ls and ls:FindFirstChild("Money")
-		moneyLabel.Text = "💰  $" .. (money and money.Value or 0)
-
-		local char = localPlayer.Character
-		local humanoid = char and char:FindFirstChildOfClass("Humanoid")
-		local lang = Locale.of(localPlayer)
-		local speed = humanoid and math.floor(humanoid.WalkSpeed) or "—"
-		local jump = humanoid and math.floor(humanoid.JumpPower) or "—"
-		speedLabel.Text = Locale.t(lang, "hud.speed", { v = speed })
-		jumpLabel.Text = Locale.t(lang, "hud.jump", { v = jump })
-
+		refresh()
 		task.wait(0.5)
 	end
 end)
