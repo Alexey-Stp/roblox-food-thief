@@ -16,7 +16,7 @@
 --     size = 12, height = 10, speed = 25,     -- speed is capped at MAX_SPEED
 --     shaft = true,                           -- false: no glass shaft (e.g. inside a tower)
 --     callOffset = 8.5,                       -- call buttons: distance out of the door side
---     onArrive = function(stopIndex, riders) end,
+--     onArrive = function(stopIndex, riders) end, -- riders who reached the stop
 --     onDepart = function(fromIndex, toIndex, riders) end,
 --   })
 --   lift.moveTo(2); lift.call(2); lift.currentStop(); lift.isMoving(); lift.riders()
@@ -257,20 +257,26 @@ function LiftUtil.build(parent, opts)
 		callPrompts = callPrompts,
 	}
 
+	-- True when the player's HumanoidRootPart is inside the cab right now
+	local function inCab(player)
+		local hrp = hrpOf(player)
+		if not hrp then
+			return false
+		end
+		local p = hrp.Position
+		local floorTop = platform.Position.Y + 0.5
+		return math.abs(p.X - platform.Position.X) <= half
+			and math.abs(p.Z - platform.Position.Z) <= half
+			and p.Y >= floorTop - 1
+			and p.Y <= floorTop + height
+	end
+
 	-- Players whose HumanoidRootPart is inside the cab right now
 	function lift.riders()
-		local floorTop = platform.Position.Y + 0.5
 		local found = {}
 		for _, player in ipairs(Players:GetPlayers()) do
-			local hrp = hrpOf(player)
-			if hrp then
-				local p = hrp.Position
-				local insideX = math.abs(p.X - platform.Position.X) <= half
-				local insideZ = math.abs(p.Z - platform.Position.Z) <= half
-				local insideY = p.Y >= floorTop - 1 and p.Y <= floorTop + height
-				if insideX and insideZ and insideY then
-					table.insert(found, player)
-				end
+			if inCab(player) then
+				table.insert(found, player)
 			end
 		end
 		return found
@@ -313,23 +319,29 @@ function LiftUtil.build(parent, opts)
 		lastArrival = os.clock()
 		setDoorClosed(false)
 
+		-- The riders who reached the stop: still in the cab, or slipped through
+		-- the floor on the way and put onto the stop. Not those who died and
+		-- respawned elsewhere, jumped out or left the game
 		local stopPos = stopPosition(index)
+		local arrived = {}
 		for _, player in ipairs(riders) do
 			player:SetAttribute(LiftUtil.RIDING_ATTRIBUTE, nil)
-			-- Slipped through the floor on the way: put them on the stop
 			local hrp = hrpOf(player)
 			if hrp then
 				local p = hrp.Position
 				local underCab = math.abs(p.X - x) <= half + 2 and math.abs(p.Z - z) <= half + 2
 				if underCab and p.Y < stopPos.Y - 4 then
 					ToolUtil.teleport(player, CFrame.new(stopPos + Vector3.new(0, 3, 0)))
+					table.insert(arrived, player)
+				elseif inCab(player) then
+					table.insert(arrived, player)
 				end
 			end
 		end
 
 		refreshButtons()
 		if opts.onArrive then
-			opts.onArrive(index, riders)
+			opts.onArrive(index, arrived)
 		end
 		if pendingStop then
 			task.delay(cooldown + 0.1, lift.servePending)
@@ -367,12 +379,18 @@ function LiftUtil.build(parent, opts)
 		return true
 	end
 
-	-- Goes to the stop that called while the cab was busy, if any
+	-- Goes to the stop that called while the cab was busy, if any. A call the
+	-- cab can't take yet is kept: arrive() serves it after a trip that started
+	-- first, and a parked cab still in its wait tries again
 	function lift.servePending()
 		local target = pendingStop
-		pendingStop = nil
-		if target and target ~= current then
-			lift.moveTo(target)
+		if target == nil then
+			return
+		end
+		if target == current or lift.moveTo(target) then
+			pendingStop = nil
+		elseif not moving then
+			task.delay(cooldown + 0.1, lift.servePending)
 		end
 	end
 
@@ -412,8 +430,11 @@ function LiftUtil.build(parent, opts)
 			MaxActivationDistance = size,
 			HoldDuration = 0,
 		})
-		prompt.Triggered:Connect(function()
-			lift.moveTo(index)
+		-- The prompt reaches past the open door: only a rider can send the cab
+		prompt.Triggered:Connect(function(player)
+			if player and inCab(player) then
+				lift.moveTo(index)
+			end
 		end)
 		destinationPrompts[index] = prompt
 	end

@@ -142,7 +142,8 @@ describe("LiftUtil", function()
 
         it("re-keys the buttons after arriving", function()
             local lift = build({ stops = THREE_STOPS })
-            lift.destinationPrompts[3].Triggered:_fire(nil)
+            local rider = addPlayer(Vector3.new(0, 303, 285)) -- in the cab at the Great Hall
+            lift.destinationPrompts[3].Triggered:_fire(rider)
 
             assert.equals(3, lift.currentStop())
             assert.is_true(lift.destinationPrompts[1].Enabled)
@@ -209,6 +210,17 @@ describe("LiftUtil", function()
             lift.call(1) -- cab only just arrived at 2
             assert.equals(2, lift.currentStop())
 
+            runTimers()
+            assert.equals(1, lift.currentStop())
+        end)
+
+        it("keeps a call when a rider's trip starts before the call is served", function()
+            local lift = build({ stops = THREE_STOPS })
+            lift.moveTo(2)
+            runTimers() -- parked at 2
+            lift.call(1) -- waits while riders step out
+            fakeTime = fakeTime + 30 -- the wait is over...
+            assert.is_true(lift.moveTo(3)) -- ...but a rider leaves for 3 first
             runTimers()
             assert.equals(1, lift.currentStop())
         end)
@@ -317,6 +329,36 @@ describe("LiftUtil", function()
             assert.is_nil(rider:GetAttribute("RidingLift"))
             assert.equals(1, #arrivedRiders)
             assert.equals(rider, arrivedRiders[1])
+        end)
+
+        it("passes onArrive only the riders who reached the stop", function()
+            local arrivedRiders, leaverHrp
+            local lift = build({
+                onDepart = function()
+                    leaverHrp.Position = Vector3.new(80, 3, 200) -- died on the way and respawned elsewhere
+                end,
+                onArrive = function(_index, riders)
+                    arrivedRiders = riders
+                end,
+            })
+            local stayer = addPlayer(Vector3.new(0, 3, 285))
+            local leaver
+            leaver, leaverHrp = addPlayer(Vector3.new(2, 3, 285))
+            lift.moveTo(2)
+
+            assert.same({ stayer }, arrivedRiders)
+            assert.is_nil(leaver:GetAttribute("RidingLift"))
+        end)
+
+        it("only goes when the Go button is pressed from inside the cab", function()
+            local lift = build()
+            local outside = addPlayer(Vector3.new(0, 3, 275)) -- in front of the open door, within reach
+            lift.destinationPrompts[2].Triggered:_fire(outside)
+            assert.equals(1, lift.currentStop())
+
+            local rider = addPlayer(Vector3.new(0, 3, 285))
+            lift.destinationPrompts[2].Triggered:_fire(rider)
+            assert.equals(2, lift.currentStop())
         end)
 
         it("leaves bystanders unmarked", function()
