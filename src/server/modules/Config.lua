@@ -420,8 +420,9 @@ Config.MYSTERY_FINALE_AT = 1798066800 -- Unix time (UTC)
 Config.MYSTERY_UTC_OFFSET_HOURS = 1 -- "sleeps" are counted at her midnight
 Config.MYSTERY_CHILD_USER_IDS = {} -- safety net: her username already contains CHILD_NAME
 Config.MYSTERY_CLUE_REWARD = { money = 20, score = 25 } -- each clue, once
-Config.MYSTERY_FINALE_REWARD = { money = 150, score = 150 } -- everyone who solves it (plus a Gingerbread)
-Config.MYSTERY_CHILD_REWARD = { money = 500, score = 500 } -- Agata's special present
+-- Everyone who solves it, the child included (plus a Gingerbread). One value for
+-- all: leaderstats are public, so a bigger reward would single her out.
+Config.MYSTERY_FINALE_REWARD = { money = 500, score = 500 }
 Config.MYSTERY_TALK_COOLDOWN = 2 -- seconds between talks (and present opens) per player
 -- Where the animals, the Mystery Present and the countdown sign stand.
 -- pos = base of the model, face = the way it looks (horizontal unit vector).

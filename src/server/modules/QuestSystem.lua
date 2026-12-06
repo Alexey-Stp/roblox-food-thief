@@ -290,6 +290,11 @@ function QuestSystem.readLetter(player, letterId, position)
 	if not info then
 		return
 	end
+	-- Letters found in earlier sessions aren't known until the data has loaded
+	if not GameSystems.isDataReady(player) then
+		notify(player, "✉ One moment… try again in a second!")
+		return
+	end
 	if GameSystems.recordLetterFound(player, letterId) then
 		payReward(player, StoryContent.LETTER_REWARD)
 		local letters = lettersPayload(player)
@@ -379,7 +384,9 @@ end
 -- Runs once the player's saved progress is loaded (or the load gave up).
 local function onDataReady(player)
 	local fresh = next(GameSystems.getStoryFlags(player)) == nil
-	local veteran = isVeteran(player)
+	-- Only players from before quests existed: a beginner who stole once and
+	-- rejoined still has their next step (and its reward) ahead of them
+	local veteran = fresh and isVeteran(player)
 	if veteran then
 		for _, step in ipairs(StoryContent.QUESTS) do
 			if step.veteranSkip then

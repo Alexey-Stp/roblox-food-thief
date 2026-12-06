@@ -361,12 +361,10 @@ function ChristmasMystery.openPresent(player)
 	-- First time only: flags go in before anything is paid
 	if GameSystems.addStoryFlag(player, MysteryRules.FINALE_FLAG) then
 		GameSystems.addStoryFlag(player, MysteryRules.KEEPSAKE_FLAG)
-		if kind == "child" then
-			payReward(player, Config.MYSTERY_CHILD_REWARD)
-		else
-			payReward(player, Config.MYSTERY_FINALE_REWARD)
-			giveGiftFood(player)
-		end
+		-- Leaderstats are public, so the child's reward is the same as everyone's:
+		-- her special present is the finale on her own screen
+		payReward(player, Config.MYSTERY_FINALE_REWARD)
+		giveGiftFood(player)
 		ChristmasMystery.applyKeepsake(player)
 		ChristmasMystery.sendUpdate(player)
 	end

@@ -35,6 +35,9 @@ local function makeGameSystems(Config)
 	function gs.tryStartCooldown(...)
 		return real.tryStartCooldown(...)
 	end
+	function gs.isDataReady(...)
+		return real.isDataReady(...)
+	end
 	return gs
 end
 
@@ -320,6 +323,31 @@ describe("ChristmasDecor", function()
 			open(presentPrompt(1), again)
 			assert.is_nil(env.gs.money[again], "rejoining skipped the cooldown")
 			assert.is_truthy(string.find(env.re.notes[#env.re.notes], "Back in 9m 30s", 1, true))
+		end)
+
+		it("waits for the player's saved data before opening a present", function()
+			local env = build()
+			env.Config.XMAS_GIFT_FOOD_CHANCE = 0
+			local player = makePlayer()
+			open(presentPrompt(1), player)
+			game:GetService("Players")._onPlayerRemoving(player)
+
+			fakeTime = fakeTime + 30
+			local store = game:GetService("DataStoreService"):GetDataStore("PlayerData_v3")
+			local realGet = store.GetAsync
+			local again = Instance.new("Player")
+			again.UserId = player.UserId
+			again.Backpack = Instance.new("Backpack")
+			again.Parent = game:GetService("Players")
+			store.GetAsync = function(self, key)
+				open(presentPrompt(1), again) -- the saved cooldown hasn't loaded yet
+				return realGet(self, key)
+			end
+			game:GetService("Players")._onPlayerAdded(again)
+			store.GetAsync = realGet
+
+			assert.is_nil(env.gs.money[again], "opened before the saved cooldown loaded")
+			assert.is_truthy(string.find(env.re.notes[#env.re.notes], "One moment", 1, true))
 		end)
 
 		it("opens again after the cooldown", function()

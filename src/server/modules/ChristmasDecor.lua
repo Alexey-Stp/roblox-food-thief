@@ -226,6 +226,11 @@ local PRESENT_DEFS = {
 }
 
 local function openPresent(player, position)
+	-- The saved cooldown isn't known until the player's data has loaded
+	if not GameSystems.isDataReady(player) then
+		ToolUtil.notify(RemoteEvents, player, "🎁 One moment… try again in a second!")
+		return
+	end
 	local ready, left = GameSystems.tryStartCooldown(player, GIFT_COOLDOWN_KEY, Config.XMAS_GIFT_COOLDOWN)
 	if not ready then
 		ToolUtil.notify(

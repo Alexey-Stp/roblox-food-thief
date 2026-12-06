@@ -316,9 +316,11 @@ StoryContent.LETTERS = {
 		body = "Almost there, "
 			.. NAME
 			.. "! Just one letter left, and it's in the castle's treasure room.\n\n"
-			.. "But the Shadow Knight guards the throne room. He's grumpy because nobody ever invites him to parties. "
-			.. "Be brave, bring friends, and remember: when the floor glows red, jump away!\n\n"
-			.. 'Riddle:\n"Beat the knight, then open the door: the treasure room has one letter more."',
+			.. "But the treasure room is sealed, and only beating the Shadow Knight can open it. "
+			.. "He hasn't come to the castle yet. He's grumpy because nobody ever invites him to parties, "
+			.. "so he's taking his time. When he arrives, be brave, bring friends, and remember: "
+			.. "when the floor glows red, jump away!\n\n"
+			.. 'Riddle:\n"When the knight comes, beat him, then open the door: the treasure room has one letter more."',
 	},
 	{
 		id = "letter_8",

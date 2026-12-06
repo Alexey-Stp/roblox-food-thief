@@ -949,7 +949,7 @@ local function buildThroneRoom(parent)
 		actionText = "Open the treasure door",
 		objectText = "Treasure Room",
 		flag = StoryContent.FLAGS.BOSS_DEFEATED,
-		lockedText = "🔒 Sealed by dark magic... Only defeating the Shadow Knight can open this door!",
+		lockedText = "🔒 Sealed by dark magic... Only defeating the Shadow Knight can open it, and he hasn't arrived yet!",
 		destination = treasureCentre + Vector3.new(0, 3.5, 3),
 		visitId = "treasure_room",
 	})

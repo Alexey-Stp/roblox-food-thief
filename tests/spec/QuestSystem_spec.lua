@@ -210,6 +210,17 @@ describe("QuestSystem", function()
             assert.equals(0, #env.dialogues)
             assert.equals("first_sell", lastUpdate(env).step.id)
         end)
+
+        it("still pays a returning beginner for the steps they haven't done", function()
+            local env = setup()
+            local player = join(104, { foodStolen = 1, story = { "first_steal" } })
+
+            assert.is_false(env.GameSystems.hasStoryFlag(player, "first_sell"))
+            assert.equals("first_sell", lastUpdate(env).step.id)
+            event(env, player, "sell")
+            assert.is_true(env.GameSystems.hasStoryFlag(player, "first_sell"))
+            assert.is_true(stat(player, "Money") > 0, "first_sell paid its reward")
+        end)
     end)
 
     -- -----------------------------------------------------------------------
@@ -665,6 +676,24 @@ describe("QuestSystem", function()
             prompt.Triggered:_fire(player)
             assert.equals(env.StoryContent.LETTER_REWARD.money, stat(player, "Money"), "no second reward")
             assert.same({ "letter_1", "letter_1" }, env.letters, "re-reading opens it again")
+        end)
+
+        it("does not open or pay a letter before the player's progress has loaded", function()
+            local env = setup()
+            assert.is_true(env.StoryContent.LETTER_REWARD.money > 0)
+            store()._data["712"] = { letters = { "letter_1" } }
+            local player = makePlayer(712)
+            local realGet = store().GetAsync
+            store().GetAsync = function(self, key)
+                env.QuestSystem.readLetter(player, "letter_1") -- found last session; not loaded yet
+                return realGet(self, key)
+            end
+            game:GetService("Players")._onPlayerAdded(player)
+            store().GetAsync = realGet
+
+            assert.equals(0, stat(player, "Money"), "an already-found letter paid again")
+            assert.equals(0, #env.letters)
+            assert.is_true(hasNote(env, "One moment"))
         end)
 
         it("tracks letters per player", function()
