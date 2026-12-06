@@ -383,6 +383,25 @@ describe("RestaurantBuilder", function()
 	-- -----------------------------------------------------------------------
 	-- Exterior environment
 	-- -----------------------------------------------------------------------
+	describe("indoor lighting", function()
+
+		-- The ceiling grid used Brightness 12 / Range 90 under a 25-stud
+		-- ceiling: every light reached the floor near full strength and the
+		-- middle of each floor washed out to white
+		it("ceiling lights are soft: brightness at most 2, range at most 60", function()
+			local RB = loadBuilder()
+			RB.build(loadConfig())
+			local anchors = findByNamePrefix("CeilingLight_F")
+			assert.equals(9 * 3, #anchors, "a 3×3 grid per floor")
+			for _, anchor in ipairs(anchors) do
+				local light = anchor:FindFirstChildOfClass("PointLight")
+				assert.is_not_nil(light, anchor.Name)
+				assert.is_true(light.Brightness <= 2, anchor.Name .. " brightness " .. tostring(light.Brightness))
+				assert.is_true(light.Range <= 60, anchor.Name .. " range " .. tostring(light.Range))
+			end
+		end)
+	end)
+
 	describe("exterior environment", function()
 
 		-- The old outdoor staircase on the east wall climbed away from the
