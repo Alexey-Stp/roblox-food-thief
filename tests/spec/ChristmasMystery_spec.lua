@@ -173,7 +173,7 @@ describe("ChristmasMystery", function()
             local env = setup()
             for _, id in ipairs(CLUE_IDS) do
                 local model = env.refs.prompts[id].Parent.Parent
-                assert.equals(id, model:GetAttribute("ClueId"))
+                assert.equals(id, model:GetAttribute("MessengerId"))
                 assert.equals(env.Config.MYSTERY_SPOTS[id].face, model:GetAttribute("Face"), id)
             end
         end)
@@ -210,7 +210,7 @@ describe("ChristmasMystery", function()
             for _, id in ipairs(CLUE_IDS) do
                 local model = env.refs.prompts[id].Parent.Parent
                 assert.equals("Messenger_" .. id, model.Name)
-                assert.equals(id, model:GetAttribute("ClueId"))
+                assert.equals(id, model:GetAttribute("MessengerId"))
                 assert.is_nil(model:GetAttribute("IsCreature"))
                 for _, d in ipairs(model:GetDescendants()) do
                     assert.not_equals("Humanoid", d.ClassName, id)

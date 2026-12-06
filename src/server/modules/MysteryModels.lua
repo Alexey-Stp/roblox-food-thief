@@ -247,7 +247,7 @@ end
 function MysteryModels.buildMessenger(parent, clue, spot)
 	local model = Instance.new("Model")
 	model.Name = "Messenger_" .. clue.id
-	model:SetAttribute("ClueId", clue.id)
+	model:SetAttribute("MessengerId", clue.id) -- the clue this messenger tells
 	model:SetAttribute("Face", spot.face) -- the way it faces at rest (MysteryClient's idle turn)
 	model.Parent = parent
 

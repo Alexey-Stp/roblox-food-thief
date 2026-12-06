@@ -47,7 +47,7 @@ local playing = false
 -- Envelopes
 -- -------------------------------------------------------------------------
 local function dimEnvelope(model)
-	if not found[model:GetAttribute("ClueId")] then
+	if not found[model:GetAttribute("MessengerId")] then
 		return
 	end
 	local envelope = model:FindFirstChild("Envelope")
