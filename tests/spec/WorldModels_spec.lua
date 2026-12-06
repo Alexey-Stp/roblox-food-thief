@@ -81,6 +81,18 @@ describe("imported world models", function()
         assert.are.same({}, problems)
     end)
 
+    it("contain no script that hurts or kills players", function()
+        local problems = {}
+        for _, path in ipairs(models) do
+            for _, script in ipairs(scriptsIn(readFile(path))) do
+                if script.source:find("TakeDamage") or script.source:find("Health%s*=%s*0") then
+                    table.insert(problems, ("%s: %s %q"):format(path, script.class, script.name))
+                end
+            end
+        end
+        assert.are.same({}, problems)
+    end)
+
     it("hold no NumberPose values (used to hide the id of loaded code)", function()
         local problems = {}
         for _, path in ipairs(models) do
