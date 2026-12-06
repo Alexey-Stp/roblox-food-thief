@@ -477,6 +477,28 @@ describe("ChristmasMystery", function()
             assert.equals(1, #env2.sent.MysteryUpdate, "a player with no clues gets nothing")
             assert.is_not_nil(env)
         end)
+
+        it("adds the night line only at night", function()
+            local env = setup()
+            local bob = join(221, "Bob")
+            local dog = clueById(env, "dog")
+            for _, clue in ipairs(env.M.clues) do
+                assert.is_string(clue.night, clue.id .. " needs a night line")
+            end
+            local lighting = game:GetService("Lighting")
+
+            lighting.ClockTime = 22
+            talk(env, bob, "dog")
+            assert.equals(dog.night, last(env, "ShowDialogue").lines[1])
+
+            lighting.ClockTime = 12
+            talk(env, bob, "dog")
+            assert.is_false(contains(last(env, "ShowDialogue").lines, dog.night))
+
+            lighting.ClockTime = 5.5 -- before dawn still counts as night
+            talk(env, bob, "dog")
+            assert.equals(dog.night, last(env, "ShowDialogue").lines[1])
+        end)
     end)
 
     -- ---------------------------------------------------------------------

@@ -215,6 +215,12 @@ local function keeperTip(player)
 	return nil
 end
 
+-- Night is ClockTime >= 20 or < 6, polled from Lighting (as everywhere else)
+local function isNight()
+	local clock = game:GetService("Lighting").ClockTime
+	return type(clock) == "number" and (clock >= 20 or clock < 6)
+end
+
 function ChristmasMystery.talk(player, clueId)
 	local index = clueIndex[clueId]
 	if not index then
@@ -263,6 +269,9 @@ function ChristmasMystery.talk(player, clueId)
 		ChristmasMystery.sendUpdate(player)
 	end
 
+	if clue.night and isNight() then
+		table.insert(lines, 1, clue.night)
+	end
 	fireClient("ShowDialogue", player, { speaker = clue.messenger, icon = clue.icon, lines = lines })
 end
 

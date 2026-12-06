@@ -360,6 +360,7 @@ StoryContent.MYSTERY = {
 			messenger = "Biscuit the dog",
 			icon = "🐶",
 			shape = "dog",
+			night = "Yawn… oh, hello! I'm on night watch. Good dogs stay awake when the stars come out!", -- said first, at night
 			childLine = "Woof! I knew it! A little friend told me you'd come!",
 			lines = {
 				"Every night, new presents appear under the big Christmas tree. Nobody ever sees who brings them!",
@@ -374,6 +375,7 @@ StoryContent.MYSTERY = {
 			messenger = "Snowball the snowman",
 			icon = "⛄",
 			shape = "snowman",
+			night = "Look at all the stars! Night is the best time for a snowman. Nothing melts in the moonlight.", -- said first, at night
 			childLine = "Brrr-illiant! You're the one everybody's whispering about!",
 			lines = {
 				"I stand here all night long, so I watch the snow by the tree.",
@@ -389,6 +391,7 @@ StoryContent.MYSTERY = {
 			messenger = "Whiskers the cat",
 			icon = "🐱",
 			shape = "cat",
+			night = "Purrr… night time is cat time. My eyes can see everything in the dark!", -- said first, at night
 			childLine = "Purrr… I've been waiting for you!",
 			lines = {
 				"At midnight I looked out of the lobby window…",
@@ -404,6 +407,7 @@ StoryContent.MYSTERY = {
 			messenger = "Clover the snow bunny",
 			icon = "🐰",
 			shape = "bunny",
+			night = "Shh… the moon is so bright tonight that the snow sparkles like sugar!", -- said first, at night
 			childLine = "Oh! Oh! It's really you! Hop hop hooray!",
 			lines = {
 				"Look what I found in the snow by the river: a tiny scale that glows like a star!",
@@ -419,6 +423,7 @@ StoryContent.MYSTERY = {
 			messenger = "Hoot the owl",
 			icon = "🦉",
 			shape = "owl",
+			night = "Hoo-hoo! Night is my favourite time of all. I'm wide awake!", -- said first, at night
 			childLine = "Hoo-hoo! I spotted you from far away!",
 			lines = {
 				"Every night a sparkly trail goes up and down the Sky Elevator…",
@@ -433,6 +438,7 @@ StoryContent.MYSTERY = {
 			messenger = "Juniper the reindeer",
 			icon = "🦌",
 			shape = "reindeer",
+			night = "Brr, it's chilly up here at night! I'm stamping my hooves to keep warm.", -- said first, at night
 			childLine = "There you are! The whole castle hoped you'd come.",
 			lines = {
 				"It isn't the Castle Keeper. He snores so loudly every night that I can hear him from here!",
