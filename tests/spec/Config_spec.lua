@@ -212,6 +212,64 @@ describe("Config", function()
     -- -----------------------------------------------------------------------
     -- Door / lift debounce
     -- -----------------------------------------------------------------------
+    -- -----------------------------------------------------------------------
+    -- Christmas Mystery
+    -- -----------------------------------------------------------------------
+    describe("christmas mystery", function()
+        local SPOTS = { "dog", "snowman", "cat", "bunny", "owl", "reindeer", "present", "sign" }
+
+        it("opens the finale at midnight Central European time on Christmas Eve", function()
+            assert.equals(1798066800, Config.MYSTERY_FINALE_AT)
+            assert.equals(1, Config.MYSTERY_UTC_OFFSET_HOURS)
+            assert.equals(0, (Config.MYSTERY_FINALE_AT + 3600) % 86400)
+        end)
+
+        it("has a spot for every clue, the present and the sign", function()
+            for _, id in ipairs(SPOTS) do
+                local spot = Config.MYSTERY_SPOTS[id]
+                assert.not_nil(spot, id)
+                assert.not_nil(spot.pos.X, id)
+                assert.equals(0, spot.face.Y, id)
+                assert.is_true(math.abs(spot.face.Magnitude - 1) < 0.01, id)
+            end
+        end)
+
+        it("puts the cat on the hotel's ground floor and the other ground spots outside it", function()
+            local c, half = Config.HOTEL_CENTER, Config.HOTEL_SIZE.X / 2
+            local cat = Config.MYSTERY_SPOTS.cat.pos
+            assert.is_true(math.abs(cat.X - c.X) < half and math.abs(cat.Z - c.Z) < half)
+            assert.is_true(cat.Y < Config.FLOOR_HEIGHT)
+            for _, id in ipairs({ "dog", "snowman", "bunny", "owl", "present", "sign" }) do
+                local p = Config.MYSTERY_SPOTS[id].pos
+                assert.is_true(math.max(math.abs(p.X - c.X), math.abs(p.Z - c.Z)) > half + 5, id)
+            end
+        end)
+
+        it("puts the reindeer inside the Sky Castle", function()
+            local p, box = Config.MYSTERY_SPOTS.reindeer.pos, Config.SKY_CASTLE_BOUNDS
+            assert.is_true(p.X > box.min.X and p.X < box.max.X)
+            assert.is_true(p.Y > box.min.Y and p.Y < box.max.Y)
+            assert.is_true(p.Z > box.min.Z and p.Z < box.max.Z)
+        end)
+
+        it("keeps spots at least 8 studs apart", function()
+            for i = 1, #SPOTS do
+                for j = i + 1, #SPOTS do
+                    local a, b = Config.MYSTERY_SPOTS[SPOTS[i]].pos, Config.MYSTERY_SPOTS[SPOTS[j]].pos
+                    assert.is_true((a - b).Magnitude >= 8, SPOTS[i] .. " / " .. SPOTS[j])
+                end
+            end
+        end)
+
+        it("starts with no child UserIds, and pays the child more", function()
+            assert.equals(0, #Config.MYSTERY_CHILD_USER_IDS)
+            assert.same({ money = 20, score = 25 }, Config.MYSTERY_CLUE_REWARD)
+            assert.is_true(Config.MYSTERY_FINALE_REWARD.money > 0)
+            assert.is_true(Config.MYSTERY_CHILD_REWARD.money > Config.MYSTERY_FINALE_REWARD.money)
+            assert.is_true(Config.MYSTERY_TALK_COOLDOWN > 0)
+        end)
+    end)
+
     describe("debounce times", function()
         it("DOOR_DEBOUNCE is positive", function()
             assert.is_true(Config.DOOR_DEBOUNCE > 0)

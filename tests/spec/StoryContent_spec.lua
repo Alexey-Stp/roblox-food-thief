@@ -71,6 +71,23 @@ describe("StoryContent", function()
             end
         end)
 
+        it("gives every step a short tip for the messengers", function()
+            for _, step in ipairs(load().QUESTS) do
+                assert.is_string(step.tip, step.id)
+                assert.is_true(#step.tip > 0, step.id)
+            end
+        end)
+
+        it("never uses a mystery flag prefix as a step id", function()
+            package.loaded["src.shared.MysteryRules"] = nil
+            local MysteryRules = require("src.shared.MysteryRules")
+            for _, step in ipairs(load().QUESTS) do
+                for _, prefix in ipairs(MysteryRules.FLAG_PREFIXES) do
+                    assert.not_equals(prefix, step.id)
+                end
+            end
+        end)
+
         it("pays non-negative rewards", function()
             for _, step in ipairs(load().QUESTS) do
                 local reward = step.reward or {}
@@ -128,6 +145,123 @@ describe("StoryContent", function()
             local reward = load().LETTER_REWARD
             assert.is_true(reward.money > 0)
             assert.is_true(reward.score > 0)
+        end)
+    end)
+
+    describe("mystery", function()
+        local CLUE_IDS = { "dog", "snowman", "cat", "bunny", "owl", "reindeer" }
+
+        local function nonEmpty(value, label)
+            assert.is_string(value, label)
+            assert.is_true(#value > 0, label)
+        end
+
+        it("has six clues in story order with unique short ids", function()
+            local ids = {}
+            for _, clue in ipairs(load().MYSTERY.clues) do
+                assert.is_true(#clue.id <= 20, clue.id)
+                table.insert(ids, clue.id)
+            end
+            assert.same(CLUE_IDS, ids)
+        end)
+
+        it("gives every clue a messenger, icon, lines, evidence, hint and pointer", function()
+            for _, clue in ipairs(load().MYSTERY.clues) do
+                for _, key in ipairs({ "messenger", "icon", "evidence", "hint", "pointer", "childLine" }) do
+                    nonEmpty(clue[key], clue.id .. "." .. key)
+                end
+                assert.is_true(#clue.lines >= 1, clue.id .. " needs lines")
+                for _, line in ipairs(clue.lines) do
+                    nonEmpty(line, clue.id .. " line")
+                end
+            end
+        end)
+
+        it("rules out each suspect exactly once", function()
+            local M = load().MYSTERY
+            local known, times = {}, {}
+            for _, suspect in ipairs(M.suspects) do
+                known[suspect.id] = true
+                times[suspect.id] = 0
+            end
+            for _, clue in ipairs(M.clues) do
+                if clue.rulesOut then
+                    assert.is_true(known[clue.rulesOut], clue.id .. " rules out an unknown suspect")
+                    times[clue.rulesOut] = times[clue.rulesOut] + 1
+                end
+            end
+            for id, n in pairs(times) do
+                assert.equals(1, n, id)
+            end
+        end)
+
+        it("keeps Pip a secret before the finale", function()
+            local S = load()
+            local secretKeys = { finale = true, childLetter = true, thankYouNote = true, afterFinale = true }
+            local pip = string.lower(S.PIP_NAME)
+            local function walk(value, path)
+                if type(value) == "string" then
+                    local lower = string.lower(value)
+                    assert.is_nil(string.find(lower, pip, 1, true), path .. " names Pip")
+                    assert.is_nil(string.find(lower, "dragon", 1, true), path .. " mentions a dragon")
+                elseif type(value) == "table" then
+                    for key, child in pairs(value) do
+                        if not secretKeys[key] then
+                            walk(child, path .. "." .. tostring(key))
+                        end
+                    end
+                end
+            end
+            walk(S.MYSTERY, "MYSTERY")
+        end)
+
+        it("greets the child and strangers in the user's words", function()
+            local S = load()
+            assert.equals("Hi " .. S.CHILD_NAME .. "! Is it you?", S.MYSTERY.greetings.child[1])
+            assert.equals(
+                "Do you know " .. S.CHILD_NAME .. "? I have a message for her!",
+                S.MYSTERY.greetings.other[1]
+            )
+            nonEmpty(S.MYSTERY.greetings.friend[1], "friend greeting")
+            nonEmpty(S.MYSTERY.greetings.again, "again")
+            nonEmpty(S.MYSTERY.greetings.againChild, "againChild")
+        end)
+
+        it("keeps the child's name out of public text", function()
+            local S = load()
+            local M = S.MYSTERY
+            local public = { M.present.objectText, M.present.tag, M.sign.counting, M.sign.open }
+            for _, clue in ipairs(M.clues) do
+                table.insert(public, clue.messenger)
+            end
+            for _, text in ipairs(public) do
+                assert.is_nil(string.find(text, S.CHILD_NAME, 1, true), text)
+            end
+        end)
+
+        it("has the format slots the server fills", function()
+            local M = load().MYSTERY
+            assert.is_truthy(string.find(string.format(M.present.notYet, 5, 6), "5/6", 1, true))
+            for _, template in ipairs({ M.present.tooEarly, M.allFoundEarly, M.sign.counting }) do
+                assert.is_truthy(string.find(string.format(template, "3 sleeps"), "3 sleeps", 1, true), template)
+            end
+        end)
+
+        it("has the toast, finale lines and letters the other parts read", function()
+            local M = load().MYSTERY
+            assert.equals("🎄 New: The Christmas Mystery! Press L to read your clues.", M.firstClueToast)
+            for _, key in ipairs({ "title", "question", "intro", "loading", "tipLead", "allFoundOpen" }) do
+                nonEmpty(M[key], key)
+            end
+            for _, key in ipairs({ "pip", "child", "other" }) do
+                assert.is_true(#M.finale[key] >= 1, "finale." .. key)
+            end
+            nonEmpty(M.finale.speaker, "finale.speaker")
+            nonEmpty(M.finale.lettersLine, "finale.lettersLine")
+            for _, key in ipairs({ "childLetter", "thankYouNote" }) do
+                nonEmpty(M[key].title, key .. ".title")
+                nonEmpty(M[key].body, key .. ".body")
+            end
         end)
     end)
 

@@ -11,6 +11,7 @@ local StoryContent = {}
 -- The player the surprises are for. Every letter and sign reads this name,
 -- so changing it here changes it everywhere.
 StoryContent.CHILD_NAME = "Agata"
+local CHILD = StoryContent.CHILD_NAME
 
 -- The castle character who writes the letters
 StoryContent.PIP_NAME = "Pip"
@@ -39,6 +40,7 @@ StoryContent.CHRISTMAS_CARD = {
 --            is saved, so it survives leaving the game, and it counts even
 --            before the step comes up (a beacon lit early is remembered)
 -- reward = { money, score }
+-- tip    : one line in the Keeper's voice; the mystery's animals pass it on
 -- veteranSkip : players who already stole food before quests existed skip it
 -- completeDialogue : DIALOGUE key shown when the step is done
 -- doneIfFlag : a story flag that already proves the step (one of FLAGS, set
@@ -74,6 +76,7 @@ StoryContent.QUESTS = {
 		id = "first_steal",
 		title = "Become a Food Thief",
 		text = "Sneak into the Grand Hotel and grab food from a table (press E). Watch out for the wolves!",
+		tip = "Sneak into the Grand Hotel and grab food from a table!",
 		trigger = { kind = "steal" },
 		reward = { money = 20, score = 20 },
 		veteranSkip = true,
@@ -82,6 +85,7 @@ StoryContent.QUESTS = {
 		id = "first_sell",
 		title = "Cash In",
 		text = "Run back to your base and sell your food at the yellow Market Stall.",
+		tip = "Sell your food at the yellow Market Stall at your base.",
 		trigger = { kind = "sell" },
 		reward = { money = 30, score = 30 },
 		veteranSkip = true,
@@ -90,6 +94,7 @@ StoryContent.QUESTS = {
 		id = "ride_elevator",
 		title = "Up, Up and Away!",
 		text = "Find the glass Sky Elevator behind the hotel and ride it all the way up to the castle in the clouds.",
+		tip = "Ride the glass Sky Elevator behind the hotel up to my castle.",
 		trigger = { kind = "ride", id = "sky_elevator" },
 		doneIfFlag = FLAGS.RODE_SKY_ELEVATOR, -- rode up before this step came up
 		reward = { money = 50, score = 50 },
@@ -99,6 +104,7 @@ StoryContent.QUESTS = {
 		id = "meet_keeper",
 		title = "Meet the Castle Keeper",
 		text = "Walk through the castle gate and find the Castle Keeper in the Great Hall. Say hello (press E)!",
+		tip = "Come and say hello to me in the castle's Great Hall.",
 		trigger = { kind = "talk", id = "keeper" },
 		reward = { money = 25, score = 25 },
 		completeDialogue = "keeper_beacons",
@@ -107,6 +113,7 @@ StoryContent.QUESTS = {
 		id = "light_beacons",
 		title = "Light the Beacons",
 		text = "Ride the lifts to the top of the castle's three towers and light every beacon.",
+		tip = "Light the beacons on top of the castle's three towers.",
 		trigger = { kind = "beacon", count = 3, unique = true },
 		reward = { money = 75, score = 75 },
 		completeDialogue = "keeper_key",
@@ -115,6 +122,7 @@ StoryContent.QUESTS = {
 		id = "find_key",
 		title = "The Lost Library Key",
 		text = "The Keeper lost his library key in the castle yard. Look inside the old storeroom: you may need your bat to move the crates!",
+		tip = "My library key is in the old storeroom. Your bat can move the crates!",
 		trigger = { kind = "item", id = "library_key" },
 		doneIfFlag = FLAGS.LIBRARY_KEY, -- picked up earlier: done as soon as the step comes up
 		reward = { money = 60, score = 60 },
@@ -299,6 +307,200 @@ StoryContent.LETTERS = {
 			.. "I have a secret: I've been following you the whole time. Did you hear little flapping wings?\n\n"
 			.. "From now on, if you like, I'll fly with you everywhere you go. Just press P.\n\n"
 			.. "Merry Christmas, and thank you for being my friend.",
+	},
+}
+
+-- -------------------------------------------------------------------------
+-- The Christmas Mystery: "Who leaves the presents?" (ChristmasMystery)
+-- Six animals in red scarves each tell one clue. Clues may be found in any
+-- order; each animal points to the next missing one. On Christmas Eve the
+-- Mystery Present under the big tree reveals the gift-giver: Pip.
+--
+-- Rules for this text:
+--   • Nothing before the finale names Pip or says "dragon" (a spec checks).
+--   • Only the child's own lines use her name; prompts, the sign and the
+--     present's tag are public and never do.
+--   • clue.pointer is what another animal says to send a player to this
+--     clue; clue.hint is the riddle the Mystery tab shows while it's missing.
+--   • Clue ids are saved ("clue:<id>"): never rename one.
+-- -------------------------------------------------------------------------
+StoryContent.MYSTERY = {
+	title = "The Christmas Mystery",
+	question = "Who leaves the presents?",
+	intro = "Who leaves the presents? Talk to the animals wearing red scarves!",
+	firstClueToast = "🎄 New: The Christmas Mystery! Press L to read your clues.",
+	loading = "🎄 One moment… try again in a second!",
+
+	suspects = {
+		{ id = "elf", name = "Santa's Elf", icon = "🧝" },
+		{ id = "santa", name = "Santa", icon = "🎅" },
+		{ id = "ghost", name = "the Snow Ghost", icon = "👻" },
+		{ id = "keeper", name = "the Castle Keeper", icon = "🏰" },
+	},
+	unknownSuspect = { name = "???", icon = "❓" },
+
+	greetings = {
+		child = { "Hi " .. CHILD .. "! Is it you?" },
+		friend = { "You're " .. CHILD .. "'s friend, aren't you? Then you can hear it too…" },
+		other = {
+			"Do you know " .. CHILD .. "? I have a message for her!",
+			"Well… I'll tell you too. Can you keep a secret?",
+		},
+		again = "Hello again!",
+		againChild = "Hi again, " .. CHILD .. "!",
+	},
+	tipLead = "By the way, the Castle Keeper says: ",
+	allFoundEarly = "You found every clue! Come back to the big tree on Christmas Eve, something special is waiting. %s to go!",
+	allFoundOpen = "Hurry to the big tree, someone's waiting for you!",
+	afterFinale = { "Merry Christmas! " .. StoryContent.PIP_NAME .. " says thank you!" },
+
+	clues = {
+		{
+			id = "dog",
+			messenger = "Biscuit the dog",
+			icon = "🐶",
+			shape = "dog",
+			childLine = "Woof! I knew it! A little friend told me you'd come!",
+			lines = {
+				"Every night, new presents appear under the big Christmas tree. Nobody ever sees who brings them!",
+				"Last night I sniffed all around the tree. It smelled like rain and peppermint! Who smells like that?",
+			},
+			evidence = "Smells like rain and peppermint",
+			hint = "Someone with a waggy tail guards the Safe Base.",
+			pointer = "Biscuit the dog at the Safe Base has a nose for secrets. Go and ask him!",
+		},
+		{
+			id = "snowman",
+			messenger = "Snowball the snowman",
+			icon = "⛄",
+			shape = "snowman",
+			childLine = "Brrr-illiant! You're the one everybody's whispering about!",
+			lines = {
+				"I stand here all night long, so I watch the snow by the tree.",
+				"This morning there were tiny footprints in it, with three toes, like a bird's! Elves wear boots, so it wasn't Santa's Elf.",
+			},
+			evidence = "Has three toes",
+			rulesOut = "elf",
+			hint = "Someone with a carrot nose stands by the hotel door.",
+			pointer = "Snowball the snowman by the hotel door hears all the whispers. Go and ask him!",
+		},
+		{
+			id = "cat",
+			messenger = "Whiskers the cat",
+			icon = "🐱",
+			shape = "cat",
+			childLine = "Purrr… I've been waiting for you!",
+			lines = {
+				"At midnight I looked out of the lobby window…",
+				"A tiny cloud with little wings floated down to the tree, and it giggled! Much too small for Santa and his big sleigh.",
+			},
+			evidence = "Small, with little wings",
+			rulesOut = "santa",
+			hint = "Someone with whiskers stays up late in the hotel lobby.",
+			pointer = "Whiskers the cat in the hotel lobby stays up all night. She saw something!",
+		},
+		{
+			id = "bunny",
+			messenger = "Clover the snow bunny",
+			icon = "🐰",
+			shape = "bunny",
+			childLine = "Oh! Oh! It's really you! Hop hop hooray!",
+			lines = {
+				"Look what I found in the snow by the river: a tiny scale that glows like a star!",
+				"It feels as soft as a cloud. Ghosts don't have scales, so it wasn't the Snow Ghost.",
+			},
+			evidence = "Has scales that glow like stars",
+			rulesOut = "ghost",
+			hint = "Someone with long ears hops along the river.",
+			pointer = "Clover the snow bunny by the river found something shiny. Hop over there!",
+		},
+		{
+			id = "owl",
+			messenger = "Hoot the owl",
+			icon = "🦉",
+			shape = "owl",
+			childLine = "Hoo-hoo! I spotted you from far away!",
+			lines = {
+				"Every night a sparkly trail goes up and down the Sky Elevator…",
+				"…all the way up to the Sky Castle! Whoever brings the presents must live up there.",
+			},
+			evidence = "Lives up in the Sky Castle",
+			hint = "Someone with big eyes watches over the Sky Elevator.",
+			pointer = "Hoot the owl at the Sky Elevator sees everything. Go and ask him!",
+		},
+		{
+			id = "reindeer",
+			messenger = "Juniper the reindeer",
+			icon = "🦌",
+			shape = "reindeer",
+			childLine = "There you are! The whole castle hoped you'd come.",
+			lines = {
+				"It isn't the Castle Keeper. He snores so loudly every night that I can hear him from here!",
+				"But last night I saw a little flier leave the castle with a sack of presents, tied with a ribbon made of cloud.",
+			},
+			evidence = "Ties presents with cloud ribbon",
+			rulesOut = "keeper",
+			hint = "Someone with antlers waits in the Sky Castle courtyard.",
+			pointer = "Juniper the reindeer in the Sky Castle courtyard knows the sky roads. Ride up and ask her!",
+		},
+	},
+
+	present = {
+		objectText = "Mystery Present",
+		tag = "To whoever solves the mystery",
+		notYet = "🎁 The tag says: Solve the mystery first! (%d/%d clues)",
+		tooEarly = "🎁 The tag says: Do not open until Christmas Eve! %s to go.",
+	},
+	sign = {
+		counting = "🎄 Who leaves the presents? Ask the animals!\n%s until Christmas Eve",
+		open = "🎄 It's Christmas Eve! Has anyone solved the mystery?",
+	},
+
+	-- Everything below is the reveal: it may name Pip.
+	finale = {
+		speaker = StoryContent.PIP_TITLE,
+		icon = "☁️",
+		pip = {
+			"Surprise! It was me all along: " .. StoryContent.PIP_TITLE .. "!",
+			"Every night I fly down from the Sky Castle with my sack and leave presents under the tree.",
+			"Christmas is better when nobody is left out, so there's a present for everyone.",
+		},
+		lettersLine = "And yes, I'm the one who writes the glowing letters, too!",
+		child = {
+			"And you, " .. CHILD .. ", solved my mystery! I'm so proud of you.",
+			"You're the reason I started all this. I wanted to be your friend.",
+			"Merry Christmas, "
+				.. CHILD
+				.. "! Your present is open, and look over your shoulder: that star is from me!",
+		},
+		other = {
+			"Thank you for helping solve my secret! Can you keep it?",
+			"Merry Christmas! Here's a little present for you.",
+		},
+	},
+	childLetter = {
+		title = "Pip's Christmas Letter",
+		body = "Dear "
+			.. CHILD
+			.. ",\n\n"
+			.. "You followed every clue, from the dog at the Safe Base all the way up to the Sky Castle. "
+			.. "Not even the Castle Keeper could do that!\n\n"
+			.. "I'm only a little cloud dragon, and I was too shy to say hello, so I left presents instead. "
+			.. "Now you know my secret, and I'm so glad it was you who found it.\n\n"
+			.. "The star over your shoulder is from me. Whenever you see it, remember that up above the "
+			.. "clouds there's a friend who thinks you're wonderful.\n\n"
+			.. "Merry Christmas, "
+			.. CHILD
+			.. "!\n\n"
+			.. StoryContent.LETTER_SIGNATURE,
+	},
+	thankYouNote = {
+		title = "Pip's Thank-You Note",
+		body = "Thank you for solving my Christmas mystery!\n\n"
+			.. "It was me who left the presents under the big tree. Christmas is better when nobody is "
+			.. "left out, so I made sure there was one for everyone.\n\n"
+			.. "Can you keep my secret? The sparkles around you are my thank-you.\n\n"
+			.. StoryContent.LETTER_SIGNATURE,
 	},
 }
 

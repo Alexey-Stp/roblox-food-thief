@@ -287,6 +287,31 @@ Config.XMAS_GIFT_MONEY = { 20, 60 } -- money range when a present holds cash
 Config.XMAS_GIFT_FOOD_CHANCE = 0.5 -- chance a present holds a gift food instead
 
 -- -------------------------------------------------------------------------
+-- The Christmas Mystery (ChristmasMystery; text in StoryContent.MYSTERY)
+-- -------------------------------------------------------------------------
+-- The finale opens at the start of Christmas Eve in Agata's time zone
+-- (Central European Time): 24 Dec 2026 00:00 CET = 23 Dec 23:00 UTC.
+Config.MYSTERY_FINALE_AT = 1798066800 -- Unix time (UTC)
+Config.MYSTERY_UTC_OFFSET_HOURS = 1 -- "sleeps" are counted at her midnight
+Config.MYSTERY_CHILD_USER_IDS = {} -- safety net: her username already contains CHILD_NAME
+Config.MYSTERY_CLUE_REWARD = { money = 20, score = 25 } -- each clue, once
+Config.MYSTERY_FINALE_REWARD = { money = 150, score = 150 } -- everyone who solves it (plus a Gingerbread)
+Config.MYSTERY_CHILD_REWARD = { money = 500, score = 500 } -- Agata's special present
+Config.MYSTERY_TALK_COOLDOWN = 2 -- seconds between talks (and present opens) per player
+-- Where the animals, the Mystery Present and the countdown sign stand.
+-- pos = base of the model, face = the way it looks (horizontal unit vector).
+Config.MYSTERY_SPOTS = {
+	dog = { pos = Config.BASE_POSITION + Vector3.new(-16, 1, 10), face = Vector3.new(1, 0, 0) }, -- on the base platform
+	snowman = { pos = Vector3.new(-24, 0, -200), face = Vector3.new(1, 0, 0) }, -- beside the entrance path
+	cat = { pos = Vector3.new(7, 1, -46), face = Vector3.new(0, 0, -1) }, -- hotel lobby, by the small tree
+	bunny = { pos = Vector3.new(36, 0, -303), face = Vector3.new(-1, 0, 0) }, -- river's north bank, east of the bridge
+	owl = { pos = Config.SKY_ELEVATOR_POS + Vector3.new(20, 0, -14), face = Vector3.new(-1, 0, 0) }, -- by the elevator plaza
+	reindeer = { pos = Config.SKY_CASTLE_CENTER + Vector3.new(24, 2, 36), face = Vector3.new(0, 0, 1) }, -- castle courtyard
+	present = { pos = Config.XMAS_TREE_POS + Vector3.new(-16, 0, -4), face = Vector3.new(-1, 0, 0) },
+	sign = { pos = Config.XMAS_TREE_POS + Vector3.new(-20, 0, 10), face = Vector3.new(-1, 0, 0) },
+}
+
+-- -------------------------------------------------------------------------
 -- Pip's letters (text in StoryContent; QuestSystem places them)
 -- -------------------------------------------------------------------------
 -- Letter 1 hangs on the Christmas card; without the theme it floats here, at the base
