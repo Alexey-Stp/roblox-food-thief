@@ -79,8 +79,11 @@ local function buildIndoorLighting(parent, Config)
 				anchor.Parent = parent
 
 				local light = Instance.new("PointLight")
-				light.Brightness = 12
-				light.Range = 90 -- wide enough to overlap with adjacent lights
+				-- Soft: the ceiling is only 23 studs up, so a stronger or wider
+				-- light reaches the floor near full strength and the middle of
+				-- the floor washes out to white (it was Brightness 12, Range 90)
+				light.Brightness = 1.5
+				light.Range = 60 -- lights are 70 apart, so neighbours still overlap
 				light.Color = Color3.fromRGB(255, 245, 215) -- warm white
 				light.Parent = anchor
 
