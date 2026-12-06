@@ -27,18 +27,35 @@ local function makeLivePlayer(userId, localeId)
 end
 
 describe("LanguageSystem", function()
-    local realClock
+    local realClock, realDelay
     local now
+    local timers -- task.delay calls held until a spec runs them
 
     before_each(function()
         realClock = os.clock
         now = 1000
         os.clock = function() return now end
+        realDelay = task.delay
+        timers = {}
+        task.delay = function(seconds, fn, ...)
+            table.insert(timers, { seconds = seconds, fn = fn, args = { ... } })
+        end
     end)
 
     after_each(function()
         os.clock = realClock
+        task.delay = realDelay
     end)
+
+    -- Moves the clock past each held timer and runs it
+    local function runTimers()
+        local held = timers
+        timers = {}
+        for _, timer in ipairs(held) do
+            now = now + timer.seconds
+            timer.fn(unpack(timer.args))
+        end
+    end
 
     -- A loaded player and the SetLanguage remote, with GameSystems and
     -- LanguageSystem freshly initialised
@@ -97,6 +114,34 @@ describe("LanguageSystem", function()
         now = now + 2
         remote.OnServerEvent:_fire(player, "en")
         assert.equals("en", player:GetAttribute("Language"))
+    end)
+
+    -- A quick change of mind (Русский, then English) must not end on the
+    -- first pick: the last pick of a burst lands when the cooldown ends
+    it("applies the last pick of a burst once the cooldown ends", function()
+        local remote, player = setup(2107)
+        remote.OnServerEvent:_fire(player, "ru")
+        now = now + 0.2
+        remote.OnServerEvent:_fire(player, "en")
+        remote.OnServerEvent:_fire(player, "ru")
+        remote.OnServerEvent:_fire(player, "en")
+        assert.equals("ru", player:GetAttribute("Language"), "still cooling down")
+        assert.equals(1, #timers, "one deferred change for the whole burst")
+        assert.is_true(math.abs(timers[1].seconds - 0.8) < 1e-6, "waits out the rest of the cooldown")
+
+        runTimers()
+        assert.equals("en", player:GetAttribute("Language"))
+        game:GetService("Players")._onPlayerRemoving(player)
+        assert.equals("en", store()._data["2107"].language)
+    end)
+
+    it("drops a deferred pick when the player leaves first", function()
+        local remote, player = setup(2108)
+        remote.OnServerEvent:_fire(player, "ru")
+        remote.OnServerEvent:_fire(player, "en")
+        game:GetService("Players")._onPlayerRemoving(player)
+        runTimers()
+        assert.equals("ru", store()._data["2108"].language)
     end)
 
     it("forgets the debounce when the player leaves", function()

@@ -35,7 +35,7 @@ PvE heist game on Roblox. Players sneak into the Grand Hotel, steal food from 3 
 | L | Open Pip's letters and, at Christmas, the 🎄 Mystery tab (or click the ✉ button under the clock) |
 | Enter | Next line of a dialogue (or click **Next**) |
 | E / R / T | Elevator buttons: each destination shown gets its own key |
-| ⚙ button | Settings, right of the clock: play in English or Русский (Russian). The game starts in Russian when your Roblox language is Russian, and remembers your choice |
+| ⚙ EN / ⚙ RU button | Settings, right of the clock: play in English or Русский (Russian). Roblox's own menu (Esc → Settings → language) switches it too. The game starts in Russian when your Roblox language is Russian, and remembers your choice |
 
 ## Hotel Floors
 
@@ -142,6 +142,7 @@ src/
 │   ├── QuestUI.client.lua          quest tracker, Keeper dialogue, quest-complete banner
 │   ├── LetterUI.client.lua         Pip's letter popup, letters list (L key)
 │   ├── Localizer.client.lua        shows prompts, signs, tool names and NPC tags in the player's language
+│   ├── RobloxLanguage.lua          follows the language picked in Roblox's own menu
 │   └── SettingsUI.client.lua       ⚙ Settings button: English / Русский
 └── shared/
     ├── RemoteEvents.lua            centralised RemoteEvent definitions
@@ -210,6 +211,8 @@ Creatures are built from blocks in code. To give a kind a real model, add a **sk
 
 The hidden blocks stay underneath as the hitboxes, so bat and gun hits, the "!" warning and the health bar work as before. Skins don't animate. Delete the file to get the blocks back.
 
+The occultist ships with a skin: `occultist.rbxmx` is a copy of the Ram Monster model from `src/world`, with its sounds removed (every occultist gets a copy). `CreatureSkins_spec` checks it.
+
 **Textures.** The big world, hotel and castle surfaces use Roblox's 2022 materials, set in `Config.SURFACES`. Each slot also names a texture slot (`variant`). To give a surface your own texture:
 
 1. In Studio, create a MaterialVariant under MaterialService (Material Generator, or a free texture from the Creator Store).
@@ -233,10 +236,10 @@ All story text lives in [src/shared/StoryContent.lua](src/shared/StoryContent.lu
 
 ## Languages
 
-The game is in English and Russian. Players switch with the ⚙ button right of the clock; a player whose Roblox language is Russian starts in Russian.
+The game is in English and Russian. Players switch with the ⚙ EN / ⚙ RU button right of the clock, or in Roblox's own menu (Esc → Settings) once Russian is turned on in Creator Hub; a player whose Roblox language is Russian starts in Russian.
 
 - UI text lives in one file per language, [src/shared/StringsEn.lua](src/shared/StringsEn.lua) and [src/shared/StringsRu.lua](src/shared/StringsRu.lua), with the same keys in the same order (a spec checks). Server code sends keys (`ToolUtil.notify(RemoteEvents, player, "notify.sold", { n = 3, money = 40 })`), and prompts and signs are stamped with keys that each client shows in its own language.
-- In Creator Hub → Localization, keep **Automatic Translation** off for this experience, so Roblox doesn't machine-translate on top of the hand-written Russian.
+- In Creator Hub → Localization, turn **Russian** on as a supported language, so Roblox's own menu (Esc → Settings) offers Русский; picking it there switches the game. Keep **Automatic Translation** off for this experience, so Roblox doesn't machine-translate on top of the hand-written Russian.
 
 ## Seasonal Theme
 
