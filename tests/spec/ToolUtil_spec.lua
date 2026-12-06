@@ -188,12 +188,14 @@ describe("ToolUtil", function()
 			end
 		end)
 
-		it("gift foods still build valid food tools without a texture", function()
+		it("a food type without a texture still builds a valid food tool", function()
 			local Config = loadConfig()
 			local ToolUtil = loadToolUtil()
-			local gift = ToolUtil.giftFoodTypes(Config.FOOD_TYPES)[1]
+			local gift = table.clone(ToolUtil.giftFoodTypes(Config.FOOD_TYPES)[1])
+			gift.texture = nil
 			local tool = ToolUtil.makeFoodTool(gift)
 			assert.is_true(ToolUtil.isFood(tool))
+			assert.equals("", tool.TextureId)
 			assert.is_nil(tool:FindFirstChild("Handle"):FindFirstChildOfClass("Decal"))
 		end)
 	end)

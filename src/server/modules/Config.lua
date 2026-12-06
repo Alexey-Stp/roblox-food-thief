@@ -131,20 +131,22 @@ Config.DAY_LENGTH = 240 -- seconds for a full day/night cycle
 
 -- -------------------------------------------------------------------------
 -- Food type definitions
--- texture    : decal shown on the Top face
+-- texture    : the food's picture: its hotbar icon (Tool.TextureId) and the
+--              decal on the Top face of food in the world. Must be a Roblox
+--              Image asset id (a Decal's id shows nothing); each food needs
+--              its own (ToolIcons_spec)
 -- sideTexture: decal shown on Front and Back faces (optional)
 -- sellPrice  : money awarded when player sells this food at the sell stand
 -- giftOnly   : true = never spawns on tables or in air drops (Christmas
 --              presents only). Gift foods stay listed after the season so
---              saved inventories still load. Texture is optional for them.
+--              saved inventories still load.
 -- -------------------------------------------------------------------------
 Config.FOOD_TYPES = {
 	{
 		name = "Pizza",
 		color = BrickColor.new("Bright yellow"),
 		size = Vector3.new(3, 0.5, 3),
-		texture = "rbxassetid://6886896591",
-		sideTexture = "rbxassetid://6886896591",
+		texture = "rbxassetid://106703465051539",
 		sellPrice = 20,
 		rarity = "Common",
 	},
@@ -152,8 +154,7 @@ Config.FOOD_TYPES = {
 		name = "Burger",
 		color = BrickColor.new("CGA brown"),
 		size = Vector3.new(2, 1.5, 2),
-		texture = "rbxassetid://7229442422",
-		sideTexture = "rbxassetid://7229442422",
+		texture = "rbxassetid://17342021333",
 		sellPrice = 15,
 		rarity = "Common",
 	},
@@ -161,8 +162,7 @@ Config.FOOD_TYPES = {
 		name = "Cake",
 		color = BrickColor.new("Pink"),
 		size = Vector3.new(2.5, 2, 2.5),
-		texture = "rbxassetid://7495147696",
-		sideTexture = "rbxassetid://7495147696",
+		texture = "rbxassetid://76008770537472",
 		sellPrice = 30,
 		rarity = "Rare",
 	},
@@ -170,8 +170,7 @@ Config.FOOD_TYPES = {
 		name = "Bread",
 		color = BrickColor.new("Nougat"),
 		size = Vector3.new(2, 1, 1.5),
-		texture = "rbxassetid://6324656637",
-		sideTexture = "rbxassetid://6324656637",
+		texture = "rbxassetid://128224518628303",
 		sellPrice = 10,
 		rarity = "Common",
 	},
@@ -179,8 +178,7 @@ Config.FOOD_TYPES = {
 		name = "Apple",
 		color = BrickColor.new("Bright red"),
 		size = Vector3.new(1, 1, 1),
-		texture = "rbxassetid://6886896313",
-		sideTexture = nil,
+		texture = "rbxassetid://77922396709535",
 		sellPrice = 8,
 		rarity = "Common",
 	},
@@ -188,8 +186,7 @@ Config.FOOD_TYPES = {
 		name = "Donut",
 		color = BrickColor.new("Bright orange"),
 		size = Vector3.new(1.5, 0.5, 1.5),
-		texture = "rbxassetid://7229442422",
-		sideTexture = nil,
+		texture = "rbxassetid://17714361801",
 		sellPrice = 12,
 		rarity = "Common",
 	},
@@ -197,8 +194,7 @@ Config.FOOD_TYPES = {
 		name = "Sushi",
 		color = BrickColor.new("White"),
 		size = Vector3.new(1.5, 0.5, 2),
-		texture = "rbxassetid://6886896591",
-		sideTexture = nil,
+		texture = "rbxassetid://125600473647639",
 		sellPrice = 25,
 		rarity = "Rare",
 	},
@@ -206,6 +202,7 @@ Config.FOOD_TYPES = {
 		name = "Gingerbread",
 		color = BrickColor.new("Brown"),
 		size = Vector3.new(1.6, 2.2, 0.4),
+		texture = "rbxassetid://8146437704",
 		sellPrice = 22,
 		rarity = "Rare",
 		giftOnly = true,
@@ -214,10 +211,20 @@ Config.FOOD_TYPES = {
 		name = "Candy Cane",
 		color = BrickColor.new("Really red"),
 		size = Vector3.new(0.4, 2.6, 0.4),
+		texture = "rbxassetid://85590212785498",
 		sellPrice = 14,
 		rarity = "Common",
 		giftOnly = true,
 	},
+}
+
+-- The other tools' hotbar icons (Tool.TextureId): Roblox Image asset ids,
+-- like a food's texture. Every Tool the game makes needs one (ToolIcons_spec)
+Config.TOOL_ICONS = {
+	Bat = "rbxassetid://7309607594",
+	Pistol = "rbxassetid://6235381685",
+	Rifle = "rbxassetid://11927170177",
+	Carpet = "rbxassetid://86904114053986", -- the night carpet too
 }
 
 -- -------------------------------------------------------------------------

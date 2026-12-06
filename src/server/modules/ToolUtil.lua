@@ -181,6 +181,7 @@ function ToolUtil.makeFoodTool(foodType, opts)
 
 	local tool = Instance.new("Tool")
 	tool.RequiresHandle = true
+	tool.TextureId = foodType.texture or "" -- the hotbar icon
 	-- The English name on the server; each client shows it in its own language.
 	-- Code identifies food by the handle's FoodId, never by this name
 	LocaleStamp.stamp(tool, "food." .. foodType.name)
