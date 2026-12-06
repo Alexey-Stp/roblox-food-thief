@@ -459,6 +459,23 @@ describe("QuestSystem", function()
             return env.dialogues[#env.dialogues]
         end
 
+        it("gives a quest-complete dialogue its reading grace even right after another dialogue", function()
+            local env = setup()
+            local player = join(703, { story = { "first_steal", "first_sell" } })
+            local realClock = os.clock
+            finally(function() os.clock = realClock end)
+            local now = 500
+            os.clock = function() return now end
+
+            env.QuestSystem.showDialogue(player, "keeper_idle") -- a grace starts the cooldown
+            now = 510
+            event(env, player, "ride", "sky_elevator") -- completes with the castle_arrival dialogue
+            local lines = #env.StoryContent.DIALOGUE.castle_arrival.lines
+            local seconds = math.max(env.Config.READING_GRACE_MIN,
+                math.min(env.Config.READING_GRACE_MAX, lines * env.Config.READING_GRACE_PER_LINE))
+            assert.equals(510 + seconds, player:GetAttribute("ReadingUntil"))
+        end)
+
         it("gives the player a reading grace while the Keeper speaks", function()
             local env = setup()
             local player = join(702, { story = { "first_steal", "first_sell", "ride_elevator" } })

@@ -409,6 +409,22 @@ describe("EnemyAI", function()
             assert.equals(speeds.wander, t.humanoid.WalkSpeed)
         end)
 
+        it("stops walking to a last-seen spot it can't reach, looks around, then wanders", function()
+            local t = bearAndThief(Vector3.new(30, 0, 0))
+            local speeds = t.Config.CREATURE_KINDS.bear.speeds
+            -- tick 2 starts the search; the torso never moves (the spot is unreachable)
+            local giveUpTicks = (t.Config.CREATURE_SEARCH_WALK + t.Config.CREATURE_SEARCH_TIME) / 0.25
+            runTicks(t.loop, 2 + giveUpTicks, function(i)
+                if i == 1 then
+                    putWall()
+                    t.hrp.Position = OUTDOOR_SPAWN + Vector3.new(-40, 0, 0)
+                elseif i == 1 + giveUpTicks then
+                    assert.equals(speeds.chase, t.humanoid.WalkSpeed, "still searching")
+                end
+            end)
+            assert.equals(speeds.wander, t.humanoid.WalkSpeed)
+        end)
+
         it("gives up at once on a target who leaves its area", function()
             local t = bearAndThief(Vector3.new(30, 0, 0))
             local radius = t.Config.CREATURE_GUARD_RADIUS
@@ -527,6 +543,15 @@ describe("EnemyAI", function()
             end
         end)
 
+        it("reaches a player standing below its torso: reach is measured across the floor", function()
+            local t = creatureAndTarget(2)
+            -- A bear's torso sits high: 5 studs out and 5 studs down is within its 6-stud reach
+            t.hrp.Position = t.torso.Position + Vector3.new(5, -5, 0)
+            runTicks(t.loop, strikeTicks(t, "bear"))
+            assert.equals(85, t.playerHumanoid.Health)
+            assert.equals("strike", t.model:GetAttribute("AttackState"))
+        end)
+
         it("misses when the target steps out of range during the wind-up", function()
             local t = creatureAndTarget(2)
             runTicks(t.loop, strikeTicks(t, "bear"), function(i)
@@ -608,6 +633,19 @@ describe("EnemyAI", function()
             assert.equals(-20, t.torso.AssemblyLinearVelocity.X)
         end)
 
+        it("a gun hit from someone else during the wind-up doesn't redirect the strike", function()
+            local t = creatureAndTarget(2)
+            local shooter = makePlayer("Shooter", t.torso.Position + Vector3.new(-20, 0, 0))
+            table.insert(game:GetService("Players")._playerList, shooter)
+            runTicks(t.loop, strikeTicks(t, "bear"), function(i)
+                if i == 1 then
+                    assert.is_true(NpcUtil.damageNpc(t.Config, t.model, shooter, 10, false))
+                end
+            end)
+            assert.equals(85, t.playerHumanoid.Health)
+            assert.equals("strike", t.model:GetAttribute("AttackState"))
+        end)
+
         it("turns on an attacker without food", function()
             local t = creatureAndTarget(2, true)
             t.hrp.Position = t.torso.Position + Vector3.new(20, 0, 0)
@@ -616,13 +654,14 @@ describe("EnemyAI", function()
             assert.equals(t.Config.CREATURE_KINDS.bear.speeds.chase, t.humanoid.WalkSpeed)
         end)
 
-        it("does not chase or stagger for an attacker outside its area", function()
+        it("does not count, chase or stagger for an attacker outside its area", function()
             local t = creatureAndTarget(2, true)
-            -- Inside the AreaMin/AreaMax box (the hit counts) but beyond the
-            -- round guard radius
+            -- Inside the AreaMin/AreaMax box but beyond the round guard radius,
+            -- where it would never come after them
             t.hrp.Position = OUTDOOR_SPAWN + Vector3.new(55, 0, 55)
-            NpcUtil.damageNpc(t.Config, t.model, t.player, 10, true)
-            assert.not_nil(t.model:GetAttribute("LastHitAt"), "the test needs a counted hit")
+            assert.is_false(NpcUtil.damageNpc(t.Config, t.model, t.player, 10, true))
+            assert.is_nil(t.model:FindFirstChild("Hitter"))
+            assert.is_nil(t.model:GetAttribute("LastHitAt"))
             runTicks(t.loop, 1)
             assert.equals(t.Config.CREATURE_KINDS.bear.speeds.wander, t.humanoid.WalkSpeed)
         end)

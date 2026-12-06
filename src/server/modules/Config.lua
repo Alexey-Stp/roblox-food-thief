@@ -237,6 +237,7 @@ Config.CREATURE_SAFE_RADIUS = 12 -- studs: default radius of a CreatureSafe spot
 Config.CREATURE_STAGGER = 0.4 -- seconds a bat hit stuns a creature (cancels its wind-up)
 Config.CREATURE_HELPER_WINDOW = 10 -- seconds: everyone who hit a creature this recently is paid
 Config.CREATURE_SEARCH_TIME = 4 -- seconds a creature looks around where it last saw you
+Config.CREATURE_SEARCH_WALK = 8 -- seconds it may spend walking there before it looks around anyway
 -- Reading grace: creatures and guards leave a player alone while a dialogue
 -- or letter is open (ToolUtil.startReadingGrace)
 Config.READING_GRACE_PER_LINE = 2.5 -- seconds per dialogue line

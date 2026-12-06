@@ -221,6 +221,17 @@ describe("ToolUtil", function()
 			os.clock = realClock
 		end)
 
+		it("gives a one-off dialogue its grace even inside the cooldown", function()
+			local Config, ToolUtil = loadConfig(), loadToolUtil()
+			local p = makePlayer()
+			clock.now = 300
+			assert.is_true(ToolUtil.startReadingGrace(Config, p, 2))
+			clock.now = 310
+			assert.is_false(ToolUtil.startReadingGrace(Config, p, 2))
+			assert.is_true(ToolUtil.startReadingGrace(Config, p, 2, true))
+			assert.equals(315, p:GetAttribute("ReadingUntil"))
+		end)
+
 		it("lasts 2.5 s per line, at least 4 and at most 12", function()
 			local Config, ToolUtil = loadConfig(), loadToolUtil()
 			clock.now = 100

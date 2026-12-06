@@ -337,12 +337,14 @@ end
 
 -- Starts a grace of READING_GRACE_PER_LINE seconds per line, between
 -- READING_GRACE_MIN and READING_GRACE_MAX (lineCount nil = a letter = the
--- maximum). At most one grace per READING_GRACE_COOLDOWN seconds per player.
--- Returns true when granted.
-function ToolUtil.startReadingGrace(config, player, lineCount)
+-- maximum). At most one grace per READING_GRACE_COOLDOWN seconds per player,
+-- unless oneOff (a dialogue that can't be repeated). Returns true when granted.
+function ToolUtil.startReadingGrace(config, player, lineCount, oneOff)
 	local now = os.clock()
 	local last = player:GetAttribute("ReadingGraceAt")
-	if last and now - last < config.READING_GRACE_COOLDOWN then
+	-- oneOff: a dialogue that can't be repeated (a quest step finishing) gets
+	-- its grace even inside the cooldown, which only stops repeat farming
+	if not oneOff and last and now - last < config.READING_GRACE_COOLDOWN then
 		return false
 	end
 	local seconds = config.READING_GRACE_MAX

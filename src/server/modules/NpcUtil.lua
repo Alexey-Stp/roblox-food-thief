@@ -9,6 +9,7 @@ local NpcUtil = {}
 -- Parts tagged with this are safe spots: no creature attacks near them. The
 -- radius is the part's SafeRadius attribute, else Config.CREATURE_SAFE_RADIUS.
 NpcUtil.SAFE_TAG = "CreatureSafe"
+NpcUtil.AREA_CHECK = "InArea" -- BindableFunction(position) -> bool an NPC may publish
 
 -- Seconds a defeated NPC's body stays before it is removed
 local BODY_REMOVE_DELAY = 3
@@ -93,7 +94,11 @@ function NpcUtil.followPath(state, humanoid, root, targetPos, agent)
 		or (targetPos - p.target).Magnitude > PATH_TARGET_DRIFT
 		or p.index > #p.waypoints
 
-	if stale then
+	-- At most one compute per PATH_MAX_AGE, found or not: a stuck NPC must not
+	-- ask for a path every tick
+	local mayCompute = state.pathAt == nil or now - state.pathAt >= PATH_MAX_AGE
+	if stale and mayCompute then
+		state.pathAt = now
 		local waypoints = computePath(root.Position, targetPos, agent)
 		if not waypoints or #waypoints < 2 then
 			state.path = nil
@@ -103,6 +108,10 @@ function NpcUtil.followPath(state, humanoid, root, targetPos, agent)
 		-- Waypoint 1 is the NPC's own position
 		p = { waypoints = waypoints, index = 2, target = targetPos, computedAt = now }
 		state.path = p
+	elseif stale and (not p or p.index > #p.waypoints) then
+		-- Nothing left to follow until the next compute: walk straight at it
+		humanoid:MoveTo(targetPos)
+		return
 	end
 
 	-- Skip waypoints already reached
@@ -137,8 +146,9 @@ local function insideBox(position, boxMin, boxMax)
 end
 
 -- A hit counts only when the NPC could fight back: the attacker stands inside
--- its area (the model's AreaMin/AreaMax box; models without one, like guards,
--- accept every position) and outside every safe spot.
+-- its area (the model's AreaMin/AreaMax box and, when present, its InArea
+-- check; models without either, like guards, accept every position) and
+-- outside every safe spot.
 local function hitCounts(config, model, attacker)
 	local character = attacker and attacker.Character
 	local root = character and character:FindFirstChild("HumanoidRootPart")
@@ -147,6 +157,12 @@ local function hitCounts(config, model, attacker)
 	end
 	local areaMin, areaMax = model:GetAttribute("AreaMin"), model:GetAttribute("AreaMax")
 	if areaMin and areaMax and not insideBox(root.Position, areaMin, areaMax) then
+		return false
+	end
+	-- The exact area (a circle, hotel and avoid exclusions) when the NPC
+	-- publishes it: EnemyAI parents an "InArea" BindableFunction to creatures
+	local check = model:FindFirstChild(NpcUtil.AREA_CHECK)
+	if check and check:IsA("BindableFunction") and not check:Invoke(root.Position) then
 		return false
 	end
 	return not NpcUtil.inSafeSpot(config, root.Position)
@@ -158,35 +174,37 @@ end
 -- LastHitAt, LastHitStagger: true for a bat hit) and ends the attacker's
 -- reading grace. Returns true when the hit counted.
 function NpcUtil.damageNpc(config, model, attacker, amount, stagger)
+	local counted = hitCounts(config, model, attacker)
+	if counted then
+		-- Credit first: Died may fire inside TakeDamage, and the killing
+		-- blow must already be tagged when the defeat pays the helpers
+		local now = os.clock()
+		local tag = nil
+		for _, child in ipairs(model:GetChildren()) do
+			if child.Name == "Hitter" and child.Value == attacker then
+				tag = child
+				break
+			end
+		end
+		if not tag then
+			tag = Instance.new("ObjectValue")
+			tag.Name = "Hitter"
+			tag.Value = attacker
+			tag.Parent = model
+		end
+		tag:SetAttribute("At", now)
+
+		model:SetAttribute("LastHitBy", attacker.UserId)
+		model:SetAttribute("LastHitAt", now)
+		model:SetAttribute("LastHitStagger", stagger == true)
+		ToolUtil.endReadingGrace(attacker)
+	end
+
 	local humanoid = model:FindFirstChildOfClass("Humanoid")
 	if humanoid then
 		humanoid:TakeDamage(amount)
 	end
-	if not hitCounts(config, model, attacker) then
-		return false
-	end
-
-	local now = os.clock()
-	local tag = nil
-	for _, child in ipairs(model:GetChildren()) do
-		if child.Name == "Hitter" and child.Value == attacker then
-			tag = child
-			break
-		end
-	end
-	if not tag then
-		tag = Instance.new("ObjectValue")
-		tag.Name = "Hitter"
-		tag.Value = attacker
-		tag.Parent = model
-	end
-	tag:SetAttribute("At", now)
-
-	model:SetAttribute("LastHitBy", attacker.UserId)
-	model:SetAttribute("LastHitAt", now)
-	model:SetAttribute("LastHitStagger", stagger == true)
-	ToolUtil.endReadingGrace(attacker)
-	return true
+	return counted
 end
 
 -- Players who landed a counted hit within the last window seconds and are

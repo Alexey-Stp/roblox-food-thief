@@ -341,6 +341,7 @@ local REACHED = 4 -- studs: close enough to a wander goal or a last-seen spot
 local LOOK_STEP = 1 -- seconds per look-around turn while searching
 local LOOK_OFFSETS = { Vector3.new(3, 0, 0), Vector3.new(0, 0, 3), Vector3.new(-3, 0, 0), Vector3.new(0, 0, -3) }
 local STAGGER_PUSH = 20 -- studs/s a stagger pushes the creature away from its attacker
+local REACH_HEIGHT = 8 -- studs of height difference an attack still reaches (tall bodies)
 local BUSY = { windup = true, recover = true, stagger = true } -- states that wait out a timer
 
 local function horizontalDistance(a, b)
@@ -478,6 +479,12 @@ function EnemyAI.spawn(creatureName, startPosition, Config, levelOrKind, opts)
 	model:SetAttribute("CreatureKind", kindName)
 	model:SetAttribute("AreaMin", behaviour.areaMin)
 	model:SetAttribute("AreaMax", behaviour.areaMax)
+	-- The exact area, so NpcUtil.damageNpc only counts hits from where this
+	-- creature would fight back (the box above is only a quick bound)
+	local areaCheck = Instance.new("BindableFunction")
+	areaCheck.Name = NpcUtil.AREA_CHECK
+	areaCheck.OnInvoke = behaviour.inArea
+	areaCheck.Parent = model
 	-- Server owns NPC physics so clients cannot teleport or fling creatures
 	ToolUtil.claimNetworkOwnership(torso)
 
@@ -520,6 +527,13 @@ function EnemyAI.spawn(creatureName, startPosition, Config, levelOrKind, opts)
 		return nil
 	end
 
+	-- Within the kind's attackRange across the floor, and not too far above or
+	-- below: a tall creature's torso sits well above a player's root part
+	local function inReach(position)
+		return horizontalDistance(position, torso.Position) <= kind.attackRange
+			and math.abs(position.Y - torso.Position.Y) <= REACH_HEIGHT
+	end
+
 	-- True when an attack resolving now hits the player: still alive, in
 	-- range, in sight and attackable (no safe spot, no reading grace)
 	local function landsOn(player)
@@ -529,7 +543,7 @@ function EnemyAI.spawn(creatureName, startPosition, Config, levelOrKind, opts)
 		if not hrp or not targetHumanoid or targetHumanoid.Health <= 0 then
 			return false
 		end
-		if (hrp.Position - torso.Position).Magnitude > kind.attackRange then
+		if not inReach(hrp.Position) then
 			return false
 		end
 		return NpcUtil.canBeAttacked(Config, player, hrp.Position)
@@ -571,7 +585,9 @@ function EnemyAI.spawn(creatureName, startPosition, Config, levelOrKind, opts)
 			lastSeen = nil, -- where the target was last noticed
 			path = nil, -- NpcUtil.followPath cache
 			stateAt = 0, -- os.clock() when the current state began
-			lookingSince = nil, -- os.clock() when a search reached the last-seen spot
+			lookingSince = nil, -- os.clock() when a search started looking around
+			lookCenter = nil, -- where it looks around
+			attackTarget = nil, -- the player the current wind-up is aimed at
 			goal = nil, -- current wander goal
 			goalAt = 0,
 			seenHitAt = nil, -- the LastHitAt this loop has already reacted to
@@ -611,12 +627,15 @@ function EnemyAI.spawn(creatureName, startPosition, Config, levelOrKind, opts)
 			end
 		end
 
-		-- Walk to the last-seen spot, then turn about for CREATURE_SEARCH_TIME
+		-- Walk to the last-seen spot (for at most CREATURE_SEARCH_WALK: it may be
+		-- out of reach), then turn about for CREATURE_SEARCH_TIME
 		local function search(now)
 			humanoid.WalkSpeed = kind.speeds.chase
 			if not ctrl.lookingSince then
-				if horizontalDistance(torso.Position, ctrl.lastSeen) < REACHED then
+				local arrived = horizontalDistance(torso.Position, ctrl.lastSeen) < REACHED
+				if arrived or now - ctrl.stateAt >= Config.CREATURE_SEARCH_WALK then
 					ctrl.lookingSince = now
+					ctrl.lookCenter = torso.Position -- look around here, reached or not
 				else
 					NpcUtil.followPath(ctrl, humanoid, torso, ctrl.lastSeen, kind.agent)
 					return
@@ -629,7 +648,7 @@ function EnemyAI.spawn(creatureName, startPosition, Config, levelOrKind, opts)
 				return
 			end
 			local turn = math.floor((now - ctrl.lookingSince) / LOOK_STEP) % #LOOK_OFFSETS
-			humanoid:MoveTo(ctrl.lastSeen + LOOK_OFFSETS[turn + 1])
+			humanoid:MoveTo(ctrl.lookCenter + LOOK_OFFSETS[turn + 1])
 		end
 
 		-- A target who died, lost their character or left the area isn't searched for
@@ -687,9 +706,10 @@ function EnemyAI.spawn(creatureName, startPosition, Config, levelOrKind, opts)
 				ctrl.lastSeen = bestHrp.Position
 				ctrl.lookingSince = nil
 				ctrl.goal = nil
-				if bestSight and bestDistance <= kind.attackRange then
+				if bestSight and inReach(bestHrp.Position) then
 					-- Telegraph: stop and wind up; the hit resolves after kind.windup
 					humanoid:MoveTo(torso.Position)
+					ctrl.attackTarget = best -- fixed: a hit from someone else doesn't redirect it
 					model:SetAttribute("AttackState", "windup")
 					setState("windup", now)
 					return
@@ -721,8 +741,8 @@ function EnemyAI.spawn(creatureName, startPosition, Config, levelOrKind, opts)
 			readHits(now)
 
 			if ctrl.state == "windup" and now - ctrl.stateAt >= kind.windup then
-				if landsOn(ctrl.target) then
-					strike(ctrl.target)
+				if landsOn(ctrl.attackTarget) then
+					strike(ctrl.attackTarget)
 					model:SetAttribute("AttackState", "strike")
 				else
 					model:SetAttribute("AttackState", "miss")

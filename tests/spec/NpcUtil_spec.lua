@@ -158,6 +158,32 @@ describe("NpcUtil", function()
 
 		local AREA_MIN, AREA_MAX = Vector3.new(-10, -10, -10), Vector3.new(10, 10, 10)
 
+		it("credits a counted hit before its damage lands (Died may fire at once)", function()
+			local Config, NpcUtil = loadConfig(), loadNpcUtil()
+			local npc, humanoid = npcAt(AREA_MIN, AREA_MAX)
+			local p = attackerAt(Vector3.new(5, 0, 0))
+			local creditedWhenDamaged = nil
+			humanoid.TakeDamage = function()
+				creditedWhenDamaged = #NpcUtil.recentHitters(npc, 10)
+			end
+			NpcUtil.damageNpc(Config, npc, p, 100, false)
+			assert.equals(1, creditedWhenDamaged)
+		end)
+
+		it("counts a hit only where the NPC's own InArea check agrees, even inside its box", function()
+			local Config, NpcUtil = loadConfig(), loadNpcUtil()
+			local npc = npcAt(AREA_MIN, AREA_MAX)
+			local check = Instance.new("BindableFunction")
+			check.Name = "InArea"
+			check.OnInvoke = function(position)
+				return position.X < 3
+			end
+			check.Parent = npc
+			assert.is_false(NpcUtil.damageNpc(Config, npc, attackerAt(Vector3.new(5, 0, 0)), 20, false))
+			assert.is_nil(npc:FindFirstChild("Hitter"))
+			assert.is_true(NpcUtil.damageNpc(Config, npc, attackerAt(Vector3.new(1, 0, 0)), 20, false))
+		end)
+
 		it("always deals the damage, whether or not the hit counts", function()
 			local Config, NpcUtil = loadConfig(), loadNpcUtil()
 			local npc, humanoid = npcAt(AREA_MIN, AREA_MAX)
@@ -304,6 +330,53 @@ describe("NpcUtil", function()
 			assert.equals(b, moves[#moves])
 			assert.equals(3, params.AgentRadius)
 			assert.equals(5, params.AgentHeight)
+		end)
+
+		-- Counts CreatePath calls; drives a fake os.clock through `times`
+		local function countComputes(times, pathFound, targetAt)
+			local NpcUtil = loadNpcUtil()
+			local pfs = game:GetService("PathfindingService")
+			local computes = 0
+			local realCreate = pfs.CreatePath
+			pfs.CreatePath = function(self, p)
+				computes = computes + 1
+				return realCreate(self, p)
+			end
+			if pathFound then
+				pfs._status = Enum.PathStatus.Success
+				pfs._waypoints = { { Position = Vector3.new(0, 0, 0) }, { Position = Vector3.new(10, 0, 0) } }
+			end
+			local realClock = os.clock
+			finally(function()
+				os.clock = realClock
+			end)
+			local humanoid, root, moves = mover()
+			local state = {}
+			for i, t in ipairs(times) do
+				os.clock = function()
+					return t
+				end
+				NpcUtil.followPath(state, humanoid, root, targetAt(i), nil)
+			end
+			os.clock = realClock
+			return computes, moves
+		end
+
+		it("computes at most one path per 1.5 s when none is found", function()
+			local target = Vector3.new(20, 0, 0)
+			local computes, moves = countComputes({ 0, 0.25, 0.5, 1.0, 1.25, 1.5 }, false, function()
+				return target
+			end)
+			assert.equals(2, computes) -- at 0 and at 1.5
+			assert.equals(6, #moves)
+			assert.equals(target, moves[#moves])
+		end)
+
+		it("keeps following the current path when the target moves, until 1.5 s have passed", function()
+			local computes = countComputes({ 0, 0.25, 0.5 }, true, function(i)
+				return Vector3.new(20 + i * 10, 0, 0) -- drifts 10 studs per call
+			end)
+			assert.equals(1, computes)
 		end)
 	end)
 

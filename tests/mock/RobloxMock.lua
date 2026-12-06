@@ -370,6 +370,14 @@ function Instance.new(className)
             for _, fn in ipairs(handlers) do fn(...) end
         end
 
+    elseif className == "BindableFunction" then
+        -- Invoke calls the OnInvoke callback the code assigned and returns its results
+        inst.Invoke = function(self, ...)
+            local callback = rawget(self, "OnInvoke")
+            assert(callback, "BindableFunction:Invoke with no OnInvoke")
+            return callback(...)
+        end
+
     elseif className == "SelectionBox" then
         rawset(inst, "Color3", Color3.new(0, 1, 0))
         rawset(inst, "LineThickness", 0.05)

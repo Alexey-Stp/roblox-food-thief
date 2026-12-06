@@ -152,9 +152,15 @@ function QuestSystem.sendUpdate(player, completedTitle)
 end
 
 -- Shows a StoryContent.DIALOGUE entry on one player's screen.
-function QuestSystem.showDialogue(player, key)
+-- oneOff: a dialogue the player can't trigger again (a step finishing) gets
+-- its reading grace even inside the grace cooldown
+function QuestSystem.showDialogue(player, key, oneOff)
 	local dialogue = StoryContent.DIALOGUE[key]
 	if dialogue then
+		if oneOff then
+			-- fireClient's own grace request is then refused by the fresh cooldown
+			ToolUtil.startReadingGrace(Config, player, #dialogue.lines, true)
+		end
 		fireClient("ShowDialogue", player, { speaker = dialogue.speaker, lines = dialogue.lines })
 	end
 end
@@ -196,7 +202,7 @@ local function completeStep(player, step)
 	local money = step.reward and step.reward.money
 	notify(player, "✅ Quest complete: " .. step.title .. (money and (" (+$" .. money .. ")") or ""))
 	if step.completeDialogue then
-		QuestSystem.showDialogue(player, step.completeDialogue)
+		QuestSystem.showDialogue(player, step.completeDialogue, true)
 	end
 
 	local nextStep = QuestSystem.currentStep(player)
