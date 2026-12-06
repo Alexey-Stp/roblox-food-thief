@@ -210,6 +210,8 @@ Creatures are built from blocks in code. To give a kind a real model, add a **sk
 
 The hidden blocks stay underneath as the hitboxes, so bat and gun hits, the "!" warning and the health bar work as before. Skins don't animate. Delete the file to get the blocks back.
 
+The occultist ships with a skin: `occultist.rbxmx` is a copy of the Ram Monster model from `src/world`, with its sounds removed (every occultist gets a copy). `CreatureSkins_spec` checks it.
+
 **Textures.** The big world, hotel and castle surfaces use Roblox's 2022 materials, set in `Config.SURFACES`. Each slot also names a texture slot (`variant`). To give a surface your own texture:
 
 1. In Studio, create a MaterialVariant under MaterialService (Material Generator, or a free texture from the Creator Store).

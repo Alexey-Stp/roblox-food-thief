@@ -55,7 +55,7 @@ Selene lints specs with [tests/selene.toml](tests/selene.toml), which uses `lua5
 | `src/client/` | `StarterPlayer/StarterPlayerScripts/GameClient` |
 | `src/shared/` | `ReplicatedStorage/Shared` |
 | `src/world/` | `Workspace` (imported `.rbxmx` buildings and models; `WorldPopulation` positions them at runtime) |
-| `src/assets/CreatureSkins/` | `ServerStorage/CreatureSkins` (optional `<kind>.rbxmx` skin models; empty in git) |
+| `src/assets/CreatureSkins/` | `ServerStorage/CreatureSkins` (optional `<kind>.rbxmx` skin models; `occultist.rbxmx` is the Ram Monster from `src/world`, without its sounds) |
 | `src/materials/` | `MaterialService` (optional MaterialVariants filling `Config.SURFACES` texture slots; the project sets `Use2022Materials`) |
 
 **Server boot order.** [Main.server.lua](src/server/Main.server.lua) is the only server Script. Every system is a ModuleScript in `src/server/modules/` with no global state and no top-level side effects: services such as the DataStore are opened in `init`. Main wires them in three phases:
