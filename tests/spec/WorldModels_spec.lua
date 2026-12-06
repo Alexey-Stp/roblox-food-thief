@@ -102,6 +102,24 @@ describe("imported world models", function()
         end
         assert.are.same({}, problems)
     end)
+
+    -- A light that is both bright and far-reaching floods a building white
+    -- (the ground castle had four spotlights at brightness 10 with the
+    -- maximum 60-stud range). Small accents may still be bright.
+    it("hold no floodlights: a light reaching over 20 studs stays at brightness 2 or less", function()
+        local problems = {}
+        for _, path in ipairs(models) do
+            local text = readFile(path)
+            for class, props in text:gmatch('<Item class="(%a*Light)" referent="[^"]+">%s*<Properties>(.-)</Properties>') do
+                local brightness = tonumber(props:match('<float name="Brightness">([^<]*)</float>'))
+                local range = tonumber(props:match('<float name="Range">([^<]*)</float>'))
+                if brightness and range and range > 20 and brightness > 2 then
+                    table.insert(problems, ("%s: %s brightness %s, range %s"):format(path, class, brightness, range))
+                end
+            end
+        end
+        assert.are.same({}, problems)
+    end)
 end)
 
 -- Creature skins (src/assets → ServerStorage, cloned into Workspace by

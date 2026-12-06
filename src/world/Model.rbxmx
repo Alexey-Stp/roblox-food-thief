@@ -106982,8 +106982,8 @@
 								<Properties>
 									<float name="Angle">90</float>
 									<token name="Face">1</token>
-									<float name="Range">60</float>
-									<float name="Brightness">10</float>
+									<float name="Range">20</float>
+									<float name="Brightness">1</float>
 									<Color3 name="Color">
 										<R>0.984313786</R>
 										<G>1</G>
@@ -107554,8 +107554,8 @@
 								<Properties>
 									<float name="Angle">90</float>
 									<token name="Face">1</token>
-									<float name="Range">60</float>
-									<float name="Brightness">10</float>
+									<float name="Range">20</float>
+									<float name="Brightness">1</float>
 									<Color3 name="Color">
 										<R>0.984313786</R>
 										<G>1</G>
@@ -108126,8 +108126,8 @@
 								<Properties>
 									<float name="Angle">90</float>
 									<token name="Face">1</token>
-									<float name="Range">60</float>
-									<float name="Brightness">10</float>
+									<float name="Range">20</float>
+									<float name="Brightness">1</float>
 									<Color3 name="Color">
 										<R>0.984313786</R>
 										<G>1</G>
@@ -108698,8 +108698,8 @@
 								<Properties>
 									<float name="Angle">90</float>
 									<token name="Face">1</token>
-									<float name="Range">60</float>
-									<float name="Brightness">10</float>
+									<float name="Range">20</float>
+									<float name="Brightness">1</float>
 									<Color3 name="Color">
 										<R>0.984313786</R>
 										<G>1</G>
