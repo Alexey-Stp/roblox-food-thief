@@ -189,7 +189,7 @@ Config.FOOD_TYPES = {
 Config.SCORE_STEAL = 10
 Config.SCORE_STORE = 25
 Config.SCORE_COLLECT = 50
-Config.SCORE_DEFEAT = { wolf = 5, bear = 10, occultist = 15 } -- per creature kind
+Config.SCORE_DEFEAT = { wolf = 5, bear = 10, occultist = 15, knight = 20, ghost = 10, bat = 3 } -- per creature kind
 
 -- -------------------------------------------------------------------------
 -- Bat combat (PvP)
@@ -304,6 +304,52 @@ Config.CREATURE_KINDS = {
 		reward = { money = 35, score = Config.SCORE_DEFEAT.occultist },
 		agent = { radius = 2, height = 6 },
 		flies = false,
+	},
+	-- Sky Castle kinds (SkyCastle creatureSpots, castle mode)
+	knight = { -- slow and tough; goes for anyone
+		label = "knight",
+		hp = 200,
+		damage = 20,
+		windup = 1.0,
+		attackRange = 7,
+		recover = 1.0,
+		speeds = { chase = 12, wander = 6 },
+		targets = "any",
+		foodKnock = 1,
+		knockback = { horizontal = 50, up = 20 },
+		reward = { money = 40, score = Config.SCORE_DEFEAT.knight },
+		agent = { radius = 2.5, height = 7 },
+		flies = false,
+	},
+	ghost = { -- hovers; steals one food item instead of knocking it out
+		label = "ghost",
+		hp = 60,
+		damage = 5,
+		windup = 0.7,
+		attackRange = 6,
+		recover = 1.0,
+		speeds = { chase = 18, wander = 8 },
+		targets = "food",
+		foodKnock = 0,
+		knockback = { horizontal = 50, up = 20 },
+		reward = { money = 25, score = Config.SCORE_DEFEAT.ghost },
+		agent = { radius = 2, height = 5 },
+		flies = true,
+	},
+	bat = { -- small and fast, circles the towers; no knockback
+		label = "bat",
+		hp = 30,
+		damage = 5,
+		windup = 0.5,
+		attackRange = 5,
+		recover = 1.0,
+		speeds = { chase = 22, wander = 12 },
+		targets = "any",
+		foodKnock = 0,
+		knockback = { horizontal = 0, up = 0 },
+		reward = { money = 5, score = Config.SCORE_DEFEAT.bat },
+		agent = { radius = 1, height = 2 },
+		flies = true,
 	},
 }
 

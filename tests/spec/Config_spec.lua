@@ -98,6 +98,34 @@ describe("Config", function()
             end
         end)
 
+        it("has the castle kinds: knight, ghost and bat", function()
+            local k = Config.CREATURE_KINDS
+            local expected = {
+                knight = { hp = 200, damage = 20, windup = 1.0, attackRange = 7, chase = 12, wander = 6,
+                           targets = "any", foodKnock = 1, money = 40, score = 20, radius = 2.5, height = 7, flies = false },
+                ghost = { hp = 60, damage = 5, windup = 0.7, attackRange = 6, chase = 18, wander = 8,
+                          targets = "food", foodKnock = 0, money = 25, score = 10, radius = 2, height = 5, flies = true },
+                bat = { hp = 30, damage = 5, windup = 0.5, attackRange = 5, chase = 22, wander = 12,
+                        targets = "any", foodKnock = 0, money = 5, score = 3, radius = 1, height = 2, flies = true },
+            }
+            for name, e in pairs(expected) do
+                local kind = k[name]
+                assert.not_nil(kind, name)
+                assert.are.same(
+                    { e.hp, e.damage, e.windup, e.attackRange, 1.0, e.chase, e.wander, e.targets, e.foodKnock,
+                      e.money, e.score, e.radius, e.height, e.flies },
+                    { kind.hp, kind.damage, kind.windup, kind.attackRange, kind.recover, kind.speeds.chase,
+                      kind.speeds.wander, kind.targets, kind.foodKnock, kind.reward.money, kind.reward.score,
+                      kind.agent.radius, kind.agent.height, kind.flies },
+                    name
+                )
+            end
+            assert.are.same({ 20, 10, 3 }, { Config.SCORE_DEFEAT.knight, Config.SCORE_DEFEAT.ghost, Config.SCORE_DEFEAT.bat })
+            assert.are.same({ horizontal = 50, up = 20 }, k.knight.knockback)
+            assert.equals(0, k.bat.knockback.horizontal)
+            assert.equals(0, k.bat.knockback.up)
+        end)
+
         it("uses the user's damage and money: 10/15/20 and 10/20/35", function()
             local k = Config.CREATURE_KINDS
             assert.are.same({ 10, 15, 20 }, { k.wolf.damage, k.bear.damage, k.occultist.damage })

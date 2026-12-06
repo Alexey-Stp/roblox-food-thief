@@ -136,7 +136,8 @@ end
 -- Damage: every hit on an NPC (bat, guns) goes through damageNpc
 -- -------------------------------------------------------------------------
 
-local function insideBox(position, boxMin, boxMax)
+-- True when position lies inside the axis-aligned box boxMin..boxMax
+function NpcUtil.insideBox(position, boxMin, boxMax)
 	return position.X >= boxMin.X
 		and position.X <= boxMax.X
 		and position.Y >= boxMin.Y
@@ -156,7 +157,7 @@ local function hitCounts(config, model, attacker)
 		return false
 	end
 	local areaMin, areaMax = model:GetAttribute("AreaMin"), model:GetAttribute("AreaMax")
-	if areaMin and areaMax and not insideBox(root.Position, areaMin, areaMax) then
+	if areaMin and areaMax and not NpcUtil.insideBox(root.Position, areaMin, areaMax) then
 		return false
 	end
 	-- The exact area (a circle, hotel and avoid exclusions) when the NPC

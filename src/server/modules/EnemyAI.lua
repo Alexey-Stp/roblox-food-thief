@@ -329,9 +329,68 @@ local function buildOccultist(name, startPos)
 end
 
 -- -------------------------------------------------------------------------
+-- Knight (Sky Castle) — armoured, slow, sword and shield, glowing visor
+-- -------------------------------------------------------------------------
+local function buildKnight(name, startPos)
+	local model = Instance.new("Model")
+	model.Name = name
+
+	local function armour(pname, size, offset, color, material)
+		local part = Instance.new("Part")
+		part.Name = pname
+		part.Size = size
+		part.Position = startPos + offset
+		part.BrickColor = BrickColor.new(color or "Medium stone grey")
+		part.Material = material or Enum.Material.Metal
+		part.Parent = model
+		return part
+	end
+
+	local torso = armour("Torso", Vector3.new(3.5, 3.5, 2), Vector3.new(0, 0, 0))
+	local head = armour("Head", Vector3.new(2.2, 2.2, 2.2), Vector3.new(0, 2.85, 0))
+	local plume = armour("Plume", Vector3.new(0.5, 1.2, 1.8), Vector3.new(0, 4.5, 0.3), "Crimson", Enum.Material.Fabric)
+
+	-- Visor slit: a thin neon bar across the front of the helmet
+	local visor = armour("Visor", Vector3.new(1.6, 0.3, 0.1), Vector3.new(0, 3, -1.15), "Cyan", Enum.Material.Neon)
+
+	local leftArm = armour("LeftArm", Vector3.new(1.2, 3.5, 1.2), Vector3.new(-2.35, 0, 0))
+	local rightArm = armour("RightArm", Vector3.new(1.2, 3.5, 1.2), Vector3.new(2.35, 0, 0))
+	local leftLeg = armour("LeftLeg", Vector3.new(1.4, 3.5, 1.4), Vector3.new(-0.9, -3.5, 0))
+	local rightLeg = armour("RightLeg", Vector3.new(1.4, 3.5, 1.4), Vector3.new(0.9, -3.5, 0))
+	local sword = armour("Sword", Vector3.new(0.3, 5, 0.6), Vector3.new(2.35, 0.5, -1.2), "Light stone grey")
+	local shield =
+		armour("Shield", Vector3.new(0.4, 3, 2.4), Vector3.new(-3.1, 0, -0.4), "Navy blue", Enum.Material.Wood)
+
+	local eyeLight = Instance.new("PointLight")
+	eyeLight.Name = "EyeGlow"
+	eyeLight.Color = Color3.new(0.3, 0.9, 1)
+	eyeLight.Brightness = 2
+	eyeLight.Range = 10
+	eyeLight.Parent = head
+
+	local humanoid = Instance.new("Humanoid")
+	humanoid.Parent = model
+
+	weld(torso, head)
+	weld(head, plume)
+	weld(head, visor)
+	weld(torso, leftArm)
+	weld(torso, rightArm)
+	weld(torso, leftLeg)
+	weld(torso, rightLeg)
+	weld(rightArm, sword)
+	weld(leftArm, shield)
+
+	model.PrimaryPart = torso
+	model.Parent = workspace
+
+	return model, torso, head, humanoid, eyeLight
+end
+
+-- -------------------------------------------------------------------------
 -- Spawn: picks the builder by creature kind
 -- -------------------------------------------------------------------------
-local BUILDERS = { wolf = buildWolf, bear = buildBear, occultist = buildOccultist }
+local BUILDERS = { wolf = buildWolf, bear = buildBear, occultist = buildOccultist, knight = buildKnight }
 
 local TICK = 0.25
 local OUTDOOR_ROAM_MIN = 10 -- studs from spawn point (outdoor creatures)
@@ -376,27 +435,64 @@ local function hotelFloorY(Config, position)
 	return Config.HOTEL_CENTER.Y + (index - 1) * Config.FLOOR_HEIGHT + 1
 end
 
--- Two behaviour modes (opts.mode, or chosen from the spawn position):
+-- Three behaviour modes (opts.mode; hotel or outdoor is otherwise chosen
+-- from the spawn position):
 --   • "hotel": patrols the floor it spawned on and only notices players on
 --     that floor inside the hotel.
 --   • "outdoor" (WorldPopulation: buildings, open map): guards the area around
 --     its spawn point. It only notices players at roughly its height within
 --     CREATURE_GUARD_RADIUS of the spawn point, so a thief who leaves the area
 --     is dropped and the creature wanders back home.
+--   • "castle" (SkyCastle creatureSpots): stays inside opts.bounds and out of
+--     every opts.avoid box (the keep, towers and lifts for courtyard knights).
 -- The area is also published as the AreaMin/AreaMax box (NpcUtil.damageNpc
 -- only counts hits from inside it).
-local function makeBehaviour(Config, startPosition, mode)
+local function makeBehaviour(Config, startPosition, kind, mode, opts)
 	local band = Config.FLOOR_HEIGHT * 0.6
 
-	-- Up to GOAL_TRIES random goals, none inside a safe spot; nil if all fail
-	local function pickFrom(randomGoal)
+	-- Up to GOAL_TRIES random goals that accept() takes (when given) and that
+	-- aren't inside a safe spot; nil if all fail
+	local function pickFrom(randomGoal, accept)
 		for _ = 1, GOAL_TRIES do
 			local goal = randomGoal()
-			if not NpcUtil.inSafeSpot(Config, goal) then
+			if (not accept or accept(goal)) and not NpcUtil.inSafeSpot(Config, goal) then
 				return goal
 			end
 		end
 		return nil
+	end
+
+	if mode == "castle" then
+		local bounds = assert(opts and opts.bounds, "castle mode needs opts.bounds")
+		local avoid = opts.avoid or {}
+		local function inAvoid(position)
+			for _, box in ipairs(avoid) do
+				if NpcUtil.insideBox(position, box.min, box.max) then
+					return true
+				end
+			end
+			return false
+		end
+		local function between(low, high)
+			return low + math.random() * (high - low)
+		end
+		return {
+			homeY = startPosition.Y,
+			areaMin = bounds.min,
+			areaMax = bounds.max,
+			inArea = function(position)
+				return NpcUtil.insideBox(position, bounds.min, bounds.max) and not inAvoid(position)
+			end,
+			pickGoal = function()
+				return pickFrom(function()
+					-- Walkers keep their floor height; fliers pick a height too
+					local y = kind.flies and between(bounds.min.Y, bounds.max.Y) or startPosition.Y
+					return Vector3.new(between(bounds.min.X, bounds.max.X), y, between(bounds.min.Z, bounds.max.Z))
+				end, function(goal)
+					return not inAvoid(goal)
+				end)
+			end,
+		}
 	end
 
 	if mode == "hotel" then
@@ -456,14 +552,16 @@ end
 
 -- spawn(name, startPosition, Config, levelOrKind, opts)
 --   levelOrKind  hotel level 1-3 (CREATURE_LEVEL_KINDS) or a CREATURE_KINDS name
---   opts         nil, or { mode = "hotel" | "outdoor", questId = defeat quest id }
+--   opts         nil, or { mode = "hotel" | "outdoor" | "castle", questId = defeat
+--                quest id, bounds = { min, max } and avoid = { { min, max }, ... }
+--                for castle mode }
 function EnemyAI.spawn(creatureName, startPosition, Config, levelOrKind, opts)
 	local kindName, kind = resolveKind(Config, levelOrKind)
 	local mode = opts and opts.mode
 	if not mode then
 		mode = NpcUtil.insideHotelFootprint(Config, startPosition) and "hotel" or "outdoor"
 	end
-	local behaviour = makeBehaviour(Config, startPosition, mode)
+	local behaviour = makeBehaviour(Config, startPosition, kind, mode, opts)
 
 	local build = BUILDERS[kindName] or buildWolf
 	local model, torso, _, humanoid, eyeLight = build(creatureName, startPosition)

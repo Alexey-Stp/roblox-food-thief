@@ -485,6 +485,86 @@ describe("EnemyAI", function()
     end)
 
     -- -----------------------------------------------------------------------
+    -- Castle mode: a bounds box minus avoid boxes
+    -- -----------------------------------------------------------------------
+    describe("castle mode", function()
+        local BOUNDS = { min = Vector3.new(0, 300, 0), max = Vector3.new(60, 320, 60) }
+        local KNIGHT_AT = Vector3.new(45, 303, 45)
+
+        local function insideBox(p, box)
+            return p.X >= box.min.X and p.X <= box.max.X and p.Y >= box.min.Y and p.Y <= box.max.Y
+                and p.Z >= box.min.Z and p.Z <= box.max.Z
+        end
+
+        local function castleKnight(avoid)
+            local EnemyAI = loadEnemyAI()
+            local Config  = loadConfig()
+            local model, loop = spawnWithLoop(EnemyAI, Config, "Castle Knight", KNIGHT_AT, "knight",
+                { mode = "castle", bounds = BOUNDS, avoid = avoid or {} })
+            local humanoid = model:FindFirstChildOfClass("Humanoid")
+            return { Config = Config, model = model, loop = loop, humanoid = humanoid,
+                     torso = model:FindFirstChild("Torso"), moves = recordMoves(humanoid) }
+        end
+
+        it("spawns a knight by kind name with 200 HP and a Head", function()
+            local t = castleKnight()
+            assert.equals("knight", t.model:GetAttribute("CreatureKind"))
+            assert.equals(200, t.humanoid.MaxHealth)
+            assert.equals(200, t.humanoid.Health)
+            assert.not_nil(t.model:FindFirstChild("Head"))
+            assert.not_nil(t.model:FindFirstChild("Head"):FindFirstChild("EyeGlow"))
+            assert.equals(BOUNDS.min, t.model:GetAttribute("AreaMin"))
+            assert.equals(BOUNDS.max, t.model:GetAttribute("AreaMax"))
+        end)
+
+        it("keeps castle wander goals inside its bounds and out of its avoid boxes", function()
+            local avoid = { min = Vector3.new(0, 300, 0), max = Vector3.new(30, 320, 30) }
+            local t = castleKnight({ avoid })
+            -- Arrive at every goal at once, so each tick picks a new one
+            runTicks(t.loop, 50, function()
+                if #t.moves > 0 then t.torso.Position = t.moves[#t.moves] end
+            end)
+            assert.is_true(#t.moves >= 40, ("only %d goals"):format(#t.moves))
+            for _, goal in ipairs(t.moves) do
+                assert.is_true(insideBox(goal, BOUNDS), "goal outside the bounds")
+                assert.is_false(insideBox(goal, avoid), "goal inside an avoid box")
+            end
+        end)
+
+        it("notices a player only inside its castle area", function()
+            -- A knight (targets "any") chases a player without food in its area...
+            local t = castleKnight()
+            local player = makePlayer("Visitor", KNIGHT_AT + Vector3.new(-10, 0, 0))
+            table.insert(game:GetService("Players")._playerList, player)
+            runTicks(t.loop, 1)
+            assert.equals(t.Config.CREATURE_KINDS.knight.speeds.chase, t.humanoid.WalkSpeed)
+
+            -- ...but not one standing in an avoid box, even within hearing range
+            local u = castleKnight({ { min = Vector3.new(30, 300, 40), max = Vector3.new(40, 320, 50) } })
+            local inside = makePlayer("Visitor", KNIGHT_AT + Vector3.new(-10, 0, 0))
+            table.insert(game:GetService("Players")._playerList, inside)
+            runTicks(u.loop, 1)
+            assert.equals(u.Config.CREATURE_KINDS.knight.speeds.wander, u.humanoid.WalkSpeed)
+        end)
+
+        it("gives up on wander goals when avoid boxes cover the whole castle area", function()
+            local t = castleKnight({ BOUNDS })
+            local realRandom = math.random
+            local draws = 0
+            finally(function() math.random = realRandom end)
+            math.random = function(...)
+                draws = draws + 1
+                return realRandom(...)
+            end
+            runTicks(t.loop, 3)
+            math.random = realRandom
+            assert.equals(0, #t.moves)
+            assert.is_true(draws > 0)
+            assert.is_true(draws <= 3 * 8 * 3, ("%d random draws in 3 ticks"):format(draws))
+        end)
+    end)
+
+    -- -----------------------------------------------------------------------
     -- The telegraphed attack: wind-up, strike or miss, stagger, aggro
     -- -----------------------------------------------------------------------
     describe("attack", function()
