@@ -1,8 +1,9 @@
 -- Localizer.client.lua
 -- Shows shared world text in this player's language. The server stamps
--- prompts, labels, tools and NPC name tags with Strings keys (LocaleStamp.stamp:
--- TextKey / TipKey / ActionKey / ObjectKey attributes, Arg_<name> params and
--- the "Localized" tag) and writes the English text. This script is the only
+-- prompts, labels, tools and NPC name tags with Strings keys (LocaleStamp:
+-- TextKey / TipKey / ActionKey / ObjectKey / NameKey attributes, Arg_<name>
+-- params and the "Localized" tag) and writes the English text (an NPC's
+-- English tag is the model's own name). This script is the only
 -- client writer of that text: it rewrites every tagged instance with
 -- LocaleStamp.render when the instance appears, when its keys or text change (the
 -- server re-stamped it, or a local script changed its keys) and when the

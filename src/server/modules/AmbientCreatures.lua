@@ -101,7 +101,7 @@ local function buildDog(pos, parent)
 	humanoid.WalkSpeed = 4
 	humanoid.MaxHealth = 50
 	humanoid.Health = 50
-	LocaleStamp.stamp(humanoid, "npc.Dog")
+	LocaleStamp.stampName(humanoid, "Dog")
 	humanoid.Parent = model
 
 	return model, body, humanoid
@@ -185,7 +185,7 @@ local function buildCat(pos, parent)
 	humanoid.WalkSpeed = 3
 	humanoid.MaxHealth = 30
 	humanoid.Health = 30
-	LocaleStamp.stamp(humanoid, "npc.Cat")
+	LocaleStamp.stampName(humanoid, "Cat")
 	humanoid.Parent = model
 
 	return model, body, humanoid

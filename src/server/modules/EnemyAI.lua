@@ -729,11 +729,8 @@ function EnemyAI.spawn(creatureName, startPosition, Config, levelOrKind, opts)
 	-- A skin model from ServerStorage.CreatureSkins, if one is stored for this
 	-- kind; the blocks stay underneath as hitboxes
 	SkinUtil.apply(Config, model, torso, kindName)
-	-- Its name tag in each player's language (npc.<name without its number>)
-	local nameKey = "npc." .. string.gsub(creatureName, "%d+$", "")
-	if Locale.has(nameKey) then
-		LocaleStamp.stamp(humanoid, nameKey)
-	end
+	-- Its name tag in each player's language (English shows the model name)
+	LocaleStamp.stampName(humanoid, creatureName)
 
 	-- Health bar over the Head part, for every player within 60 studs
 	humanoid.MaxHealth = kind.hp

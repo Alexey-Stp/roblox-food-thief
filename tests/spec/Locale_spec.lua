@@ -160,6 +160,13 @@ describe("Locale", function()
         end)
     end)
 
+    describe("npcKey", function()
+        it("is npc.<name> without a trailing number", function()
+            assert.equals("npc.Growler", Locale.npcKey("Growler12"))
+            assert.equals("npc.Officer Rex", Locale.npcKey("Officer Rex"))
+        end)
+    end)
+
     describe("ref", function()
         it("makes a param value that reads a key in the reader's language", function()
             assert.equals("В подарке: Пицца", Locale.format("В подарке: {food}", "ru", { food = Locale.ref("food.Pizza") }))

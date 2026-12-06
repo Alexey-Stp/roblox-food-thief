@@ -300,6 +300,12 @@ function Locale.has(key)
 	return type(Strings[key]) == "table"
 end
 
+-- The Strings key of an NPC's name: npc.<name without a trailing number>
+-- ("Growler3" → "npc.Growler")
+function Locale.npcKey(name)
+	return "npc." .. string.gsub(name, "%d+$", "")
+end
+
 -- Makes a param value that resolves a key in the reader's language
 function Locale.ref(key)
 	return "@" .. key

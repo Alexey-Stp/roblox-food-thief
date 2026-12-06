@@ -300,7 +300,6 @@ Config.DROPPED_FOOD_LIFETIME = 60
 Config.CREATURE_LEVEL_KINDS = { "wolf", "bear", "occultist" }
 Config.CREATURE_KINDS = {
 	wolf = {
-		label = "wolf",
 		hp = 80,
 		damage = 10,
 		windup = 0.7,
@@ -315,7 +314,6 @@ Config.CREATURE_KINDS = {
 		flies = false,
 	},
 	bear = {
-		label = "bear",
 		hp = 120,
 		damage = Config.HIT_DAMAGE,
 		windup = 0.7,
@@ -330,7 +328,6 @@ Config.CREATURE_KINDS = {
 		flies = false,
 	},
 	occultist = {
-		label = "occultist",
 		hp = 100,
 		damage = 20,
 		windup = 0.7,
@@ -346,7 +343,6 @@ Config.CREATURE_KINDS = {
 	},
 	-- Sky Castle kinds (SkyCastle creatureSpots, castle mode)
 	knight = { -- slow and tough; goes for anyone
-		label = "knight",
 		hp = 200,
 		damage = 20,
 		windup = 1.0,
@@ -361,7 +357,6 @@ Config.CREATURE_KINDS = {
 		flies = false,
 	},
 	ghost = { -- hovers; steals one food item instead of knocking it out
-		label = "ghost",
 		hp = 60,
 		damage = 5,
 		windup = 0.7,
@@ -377,7 +372,6 @@ Config.CREATURE_KINDS = {
 		steals = true,
 	},
 	bat = { -- small and fast, circles the towers; no knockback
-		label = "bat",
 		hp = 30,
 		damage = 5,
 		windup = 0.5,

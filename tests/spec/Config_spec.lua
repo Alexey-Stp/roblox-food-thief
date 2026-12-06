@@ -84,7 +84,7 @@ describe("Config", function()
         it("gives every kind the fields EnemyAI reads", function()
             assert.not_nil(Config.CREATURE_KINDS)
             for name, k in pairs(Config.CREATURE_KINDS) do
-                for _, f in ipairs({ "label", "hp", "damage", "windup", "attackRange", "recover", "speeds",
+                for _, f in ipairs({ "hp", "damage", "windup", "attackRange", "recover", "speeds",
                                      "targets", "foodKnock", "knockback", "reward", "agent" }) do
                     assert.not_nil(k[f], name .. "." .. f)
                 end
@@ -447,10 +447,14 @@ describe("Config", function()
     describe("localization", function()
         local Strings = require("src.shared.Strings")
 
+        -- english: the English text the entry must have (nil: any)
         local function assertTranslated(key, english)
             local entry = Strings[key]
             assert.is_table(entry, key .. " is missing from Strings.lua")
-            assert.equals(english, entry.en, key .. ": the English text must be the name itself")
+            assert.is_true(type(entry.en) == "string" and #entry.en > 0, key .. " has no English text")
+            if english then
+                assert.equals(english, entry.en, key .. ": the English text must be the name itself")
+            end
             assert.is_string(entry.ru, key .. " has no Russian text")
             assert.is_true(#entry.ru > 0, key .. " has empty Russian text")
         end
@@ -462,8 +466,8 @@ describe("Config", function()
         end)
 
         it("names every creature kind", function()
-            for kind, def in pairs(Config.CREATURE_KINDS) do
-                assertTranslated("creature." .. kind, def.label)
+            for kind in pairs(Config.CREATURE_KINDS) do
+                assertTranslated("creature." .. kind)
             end
         end)
 
@@ -474,7 +478,7 @@ describe("Config", function()
                 Config.CREATURE_NAMES_OCCULTIST,
             }) do
                 for _, name in ipairs(list) do
-                    assertTranslated("npc." .. name, name)
+                    assertTranslated(require("src.shared.Locale").npcKey(name))
                 end
             end
         end)

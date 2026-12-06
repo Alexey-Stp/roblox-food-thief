@@ -488,6 +488,13 @@ describe("SkyCastle", function()
 				and p.Z >= box.min.Z and p.Z <= box.max.Z
 		end
 
+		it("names every castle creature in Strings", function()
+			local Locale = require("src.shared.Locale")
+			for _, spot in ipairs(build().refs.creatureSpots) do
+				assert.is_true(Locale.has(Locale.npcKey(spot.name)), spot.name)
+			end
+		end)
+
 		it("lists 11 castle creatures, each inside its bounds and out of its avoid boxes", function()
 			local env = build()
 			local spots = env.refs.creatureSpots

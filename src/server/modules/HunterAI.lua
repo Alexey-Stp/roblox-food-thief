@@ -15,7 +15,6 @@
 local Players = game:GetService("Players")
 
 local ToolUtil = require(script.Parent.ToolUtil)
-local Locale = require(game:GetService("ReplicatedStorage"):WaitForChild("Shared"):WaitForChild("Locale"))
 local LocaleStamp = require(game:GetService("ReplicatedStorage"):WaitForChild("Shared"):WaitForChild("LocaleStamp"))
 local NpcUtil = require(script.Parent.NpcUtil)
 
@@ -26,8 +25,9 @@ local GameSystems = nil
 
 local TICK = 0.3 -- controller loop interval
 
--- Guard name pool
+-- Guard name pool (each needs an npc.<name> entry in Strings; a spec checks)
 local GUARD_NAMES = { "Officer Rex", "Deputy Mal", "Constable Vex" }
+HunterAI.GUARD_NAMES = GUARD_NAMES
 
 -- guardData[model] = { state, target, chaseStartedAt, patrolGoal, path = { waypoints, index, target, computedAt } }
 local guardData = {}
@@ -123,10 +123,8 @@ local function buildGuard(name, startPos)
 
 	-- Humanoid
 	local humanoid = Instance.new("Humanoid")
-	-- Name tag in each player's language (the model name keeps the Guard_ prefix)
-	if Locale.has("npc." .. name) then
-		LocaleStamp.stamp(humanoid, "npc." .. name)
-	end
+	-- Name tag in each player's language (English shows the model name)
+	LocaleStamp.stampName(humanoid, name)
 	humanoid.WalkSpeed = Config.GUARD_PATROL_SPEED
 	humanoid.MaxHealth = 100
 	humanoid.Health = 100
