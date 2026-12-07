@@ -79,6 +79,7 @@ end
 local function buildCarpetTool(isNightCarpet)
 	local tool = Instance.new("Tool")
 	tool.RequiresHandle = true
+	tool.TextureId = Config.TOOL_ICONS.Carpet -- the hotbar icon, night carpet too
 	LocaleStamp.stampKeys(tool, {
 		TextKey = "tool.carpet",
 		TipKey = isNightCarpet and "tool.carpet_night_tip" or "tool.carpet_tip",

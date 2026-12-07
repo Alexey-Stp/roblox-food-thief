@@ -66,6 +66,7 @@ local function buildPistol()
 	tool.RequiresHandle = true
 	-- The id the client sends when firing: the Name is translated on each client
 	tool:SetAttribute("WeaponId", "Pistol")
+	tool.TextureId = Config.TOOL_ICONS.Pistol -- the hotbar icon
 	LocaleStamp.stampKeys(tool, { TextKey = "tool.pistol", TipKey = "tool.pistol_tip" })
 
 	local handle = Instance.new("Part")
@@ -96,6 +97,7 @@ local function buildRifle()
 	local tool = Instance.new("Tool")
 	tool.RequiresHandle = true
 	tool:SetAttribute("WeaponId", "Rifle")
+	tool.TextureId = Config.TOOL_ICONS.Rifle -- the hotbar icon
 	LocaleStamp.stampKeys(tool, { TextKey = "tool.rifle", TipKey = "tool.rifle_tip" })
 
 	local handle = Instance.new("Part")

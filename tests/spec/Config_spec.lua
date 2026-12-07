@@ -293,12 +293,10 @@ describe("Config", function()
             end
         end)
 
-        it("every table food has a non-empty texture string", function()
+        it("every food has a non-empty texture string", function()
             for i, ft in ipairs(Config.FOOD_TYPES) do
-                if not ft.giftOnly then
                 assert.is_string(ft.texture, ("FOOD_TYPES[%d].texture should be a string"):format(i))
                 assert.is_true(#ft.texture > 0, ("FOOD_TYPES[%d].texture must not be empty"):format(i))
-                end
             end
         end)
 

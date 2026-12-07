@@ -73,6 +73,7 @@ end
 local function buildBat()
 	local tool = Instance.new("Tool")
 	tool.RequiresHandle = true
+	tool.TextureId = Config.TOOL_ICONS.Bat -- the hotbar icon
 	LocaleStamp.stampKeys(tool, { TextKey = "tool.bat", TipKey = "tool.bat_tip" })
 	tool.GripForward = Vector3.new(0, -1, 0)
 

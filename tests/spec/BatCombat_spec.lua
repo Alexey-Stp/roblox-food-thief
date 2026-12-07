@@ -591,4 +591,21 @@ describe("BatCombat", function()
 			assert.is_true(Config.BAT_DAMAGE < Config.CASTLE_PART_HEALTH)
 		end)
 	end)
+
+	describe("hotbar icon", function()
+		it("the bat shows its picture", function()
+			local BatCombat = loadBatCombat()
+			local Config = loadConfig()
+			BatCombat.init(makeRemoteEvents(), Config)
+			local bat
+			for _, item in ipairs(game:GetService("StarterPack"):GetChildren()) do
+				local handle = item:FindFirstChild("Handle")
+				if handle and handle:GetAttribute("IsBat") then
+					bat = item
+				end
+			end
+			assert.is_not_nil(bat, "a bat in StarterPack")
+			assert.equals(Config.TOOL_ICONS.Bat, bat.TextureId)
+		end)
+	end)
 end)

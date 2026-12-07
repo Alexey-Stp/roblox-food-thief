@@ -627,6 +627,12 @@ local function makeService(name)
         return nil
     end
 
+    function svc:GetChildren()
+        local copy = {}
+        for i, c in ipairs(self._children) do copy[i] = c end
+        return copy
+    end
+
     if name == "Players" then
         svc._playerList = {}
         svc._onPlayerAdded = nil
