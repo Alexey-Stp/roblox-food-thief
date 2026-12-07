@@ -194,7 +194,9 @@ Every merge to `main` is a release, and about a minute later anyone can play it:
 2. New servers run the new version straight away, so join a new server to play it. Servers already running keep the version they started with until they close; restarting the servers from Creator Hub moves everyone over at once.
 3. The workflow records the release on GitHub: a [release](https://github.com/Alexey-Stp/roblox-food-thief/releases) tagged `v<N>`, where N is the Roblox place version, listing the pull requests merged since the previous one, and a deployment to the `roblox` environment (**Deployments** on the repo page).
 
-Publishes run one at a time, in merge order, so an older build can't land after a newer one; if several merges arrive while one publishes, only the newest of them publishes next, since it contains the others. Nothing reaches players without a merge: pull requests and pushes to other branches only run the checks. To roll back, revert the pull request on GitHub and merge the revert, which releases the old code as a new version. A publish can also be started by hand (Actions → Publish to Roblox → **Run workflow**), and it makes a release too.
+Publishes never overlap, and a run whose commit is already behind `main` skips the upload, since the run for the newer commit publishes it; so an older build can't land after a newer one. Pull requests and pushes to other branches only run the checks: automatic publishing happens only on a merge. To roll back, revert the pull request on GitHub and merge the revert, which releases the old code as a new version.
+
+A publish can also be started by hand (Actions → Publish to Roblox → **Run workflow**), and it makes a release too. It publishes the branch picked under **Use workflow from**, and there is only one live game, so pick `main` for a production publish.
 
 ## CI/CD
 

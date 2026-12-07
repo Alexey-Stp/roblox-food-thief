@@ -9,8 +9,9 @@ on:
     branches: [main]
   workflow_dispatch:   # also allow manual trigger from the GitHub Actions UI
 
-# One publish at a time, in merge order: a newer merge waits for the running
-# publish instead of racing it, so an older build can never land last.
+# One publish at a time: a newer run waits for the running one instead of
+# overlapping it. This does not guarantee commit order, so the "Skip if main
+# has moved on" step below keeps an older commit from uploading last.
 concurrency:
   group: publish-roblox
   cancel-in-progress: false
@@ -51,6 +52,27 @@ jobs:
         run: rojo build default.project.json -o game.rbxl
 
       # -----------------------------------------------------------------------
+      # Skip the upload when this commit is older than main's head: main has
+      # moved on, and the run for the newer commit publishes it. "behind" means
+      # this commit is an ancestor of main; a manual run on another branch
+      # compares as "ahead" or "diverged" and still publishes.
+      # -----------------------------------------------------------------------
+      - name: Skip if main has moved on
+        id: fresh
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: |
+          STATUS=$(gh api "repos/$GH_REPO/compare/main...$GITHUB_SHA" --jq .status)
+          echo "This commit compared with main: $STATUS"
+          if [ "$STATUS" = "behind" ]; then
+            echo "main has a newer commit, so this run publishes nothing"
+            echo "stale=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "stale=false" >> "$GITHUB_OUTPUT"
+          fi
+
+      # -----------------------------------------------------------------------
       # Publish to Roblox via Open Cloud API
       # Required secrets (Settings → Secrets → Actions):
       #   ROBLOX_API_KEY       — API key with "Universe Place Management: write"
@@ -59,6 +81,7 @@ jobs:
       # -----------------------------------------------------------------------
       - name: Publish to Roblox
         id: publish
+        if: steps.fresh.outputs.stale != 'true'
         run: |
           HTTP_CODE=$(curl --silent --output response.json --write-out "%{http_code}" \
             -X POST \
@@ -85,6 +108,7 @@ jobs:
       # the pull requests merged since the previous release as its notes
       # -----------------------------------------------------------------------
       - name: Create GitHub release
+        if: steps.fresh.outputs.stale != 'true'
         env:
           GH_TOKEN: ${{ github.token }}
           GH_REPO: ${{ github.repository }}
