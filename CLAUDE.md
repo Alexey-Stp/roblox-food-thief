@@ -24,7 +24,7 @@ busted tests/spec/FoodSystem_spec.lua       # run one spec file
 busted --filter "steal" tests/spec          # run tests whose names match a pattern
 ```
 
-CI ([.github/workflows/pr-checks.yml](.github/workflows/pr-checks.yml)) runs build, lint, format and test on every PR and on every push to a non-`main` branch. A push to `main` builds and publishes the place to Roblox through the Open Cloud API ([publish.yml](.github/workflows/publish.yml)).
+CI ([.github/workflows/pr-checks.yml](.github/workflows/pr-checks.yml)) runs build, lint, format and test on every PR and on every push to a non-`main` branch. A push to `main` is a release: it builds and publishes the place to Roblox through the Open Cloud API ([publish.yml](.github/workflows/publish.yml)), then creates a GitHub release tagged `v<place version>` and a deployment to the `roblox` environment. Publishes run one at a time, in merge order.
 
 StyLua uses **tabs** ([.stylua.toml](.stylua.toml)) and only checks `src/`. Specs under `tests/` use spaces and are not format-checked.
 

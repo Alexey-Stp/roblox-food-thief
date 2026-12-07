@@ -1,11 +1,14 @@
 # Grand Hotel Heist
 
-![Build](https://github.com/YOUR_USERNAME/RobloxSample/actions/workflows/publish.yml/badge.svg)
-![License](https://img.shields.io/badge/license-MIT-blue.svg)
+[![Publish to Roblox](https://github.com/Alexey-Stp/roblox-food-thief/actions/workflows/publish.yml/badge.svg)](https://github.com/Alexey-Stp/roblox-food-thief/actions/workflows/publish.yml)
+[![Latest release](https://img.shields.io/github/v/release/Alexey-Stp/roblox-food-thief)](https://github.com/Alexey-Stp/roblox-food-thief/releases/latest)
+[![License: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](LICENSE)
 
 ## What is it?
 
-PvE heist game on Roblox. Players sneak into the Grand Hotel, steal food from 3 floors of increasingly dangerous creatures, evade guards, and bring it back to their base to sell for money or store for points.
+A co-op PvE heist game on Roblox, in English and Russian. Players sneak into the Grand Hotel, steal food from 3 floors of increasingly dangerous creatures, evade guards, and bring it back to their base to sell for money or store for points. Above it all floats the Sky Castle, with the Castle Keeper's quests.
+
+**Every merge to `main` is a release.** GitHub Actions publishes it to Roblox in about a minute, and the next server you join runs it. See [Releases](#releases).
 
 ## Gameplay Loop
 
@@ -14,14 +17,17 @@ PvE heist game on Roblox. Players sneak into the Grand Hotel, steal food from 3 
 3. Fight back with the **Bat** (always in your backpack) — knock out guards and creatures (they respawn later). Creatures show a health bar and pay everyone who helped defeat them
 4. Return to base → sell food at the Market Stall for Money
 5. Store food in your personal **Fridge** (levels 1–10, saved between sessions) to boost its sell value before cashing out
-6. Give food to teammates (**F** key near a player) or drop it (**G** key) for coordination
-7. At night: grab the **Flying Carpet** near the restaurant entrance to fly over walls (one carpet per player)
-8. Watch the sky — **Airplanes** occasionally fly over and drop free food
-9. Ride the glass **Sky Elevator** (behind the hotel) up to the **Sky Castle**: a Great Hall with healing food and a carpet chest, a library, a picture gallery, a throne room, and three towers with their own lifts and beacons. Knights, ghosts and bats roam it (see Castle creatures). Nobody can hurt other players in the castle. After your first ride, the purple **Sky Portal** next to the elevator takes you straight up, and the **Home** portal in the courtyard takes you back down
-10. Scores, money, upgrades, fridge level and carried food persist between sessions via DataStore
-11. **Christmas** 🎄: snow everywhere, a giant twinkling tree between the hotel and the base, presents to open (press **E**), snowmen, candy canes and a card from Pip the little cloud dragon
-12. **Quests** 📜: a chain of quests (tracker on the left) that pay Money and Score: steal, sell, find the Sky Elevator behind the hotel, ride it up, meet the Castle Keeper, light the three tower beacons, find the lost library key, and **Clear the Castle** by defeating 5 castle creatures. Talk to the Keeper (press **E**) for a hint about your current quest
-13. **Pip's letters** ✉: Pip the little cloud dragon hid 8 glowing letters around the world. Each letter's riddle leads to the next; press **L** to read the ones you found again
+6. Put a food item into the **Food Multiplier** at the base (press **E**) and come back a minute later to collect two
+7. Open the **Lucky Prize Box** at the base for $5–50, once every 30 seconds
+8. Give food to teammates (**F** key near a player) or drop it (**G** key) for coordination
+9. At night: grab the **Flying Carpet** near the restaurant entrance to fly over walls (one carpet per player)
+10. Watch the sky — **Airplanes** occasionally fly over and drop free food
+11. Ride the glass **Sky Elevator** (behind the hotel) up to the **Sky Castle**: a Great Hall with healing food and a carpet chest, a library, a picture gallery, a throne room, and three towers with their own lifts and beacons. Knights, ghosts and bats roam it (see Castle creatures). Nobody can hurt other players in the castle. After your first ride, the purple **Sky Portal** next to the elevator takes you straight up, and the **Home** portal in the courtyard takes you back down
+12. Scores, money, upgrades, fridge level and carried food persist between sessions via DataStore
+13. **Christmas** 🎄: snow everywhere, a giant twinkling tree between the hotel and the base, presents to open (press **E**), snowmen, candy canes and a card from Pip the little cloud dragon
+14. **Quests** 📜: a chain of quests (tracker on the left) that pay Money and Score: steal, sell, find the Sky Elevator behind the hotel, ride it up, meet the Castle Keeper, light the three tower beacons, find the lost library key, and **Clear the Castle** by defeating 5 castle creatures. Talk to the Keeper (press **E**) for a hint about your current quest
+15. **Pip's letters** ✉: Pip the little cloud dragon hid 8 glowing letters around the world. Each letter's riddle leads to the next; press **L** to read the ones you found again
+16. **Christmas Mystery** 🎄: six animals in red scarves each tell a clue about who leaves the presents under the big tree (see [Christmas Mystery](#christmas-mystery))
 
 ## Key Controls
 
@@ -45,7 +51,7 @@ PvE heist game on Roblox. Players sneak into the Grand Hotel, steal food from 3 
 | 2     | Bears      | Medium     |
 | 3     | Occultists | Hard       |
 
-Use the lift platforms (press **E** on the lift) or the exterior staircase (east wall) to travel between floors.
+Two lifts join the floors (press **E** on the platform): the east lift runs between floors 1 and 2, the west lift between 2 and 3. Or take the stairs inside the hotel: along the north wall up to floor 2, along the south wall up to floor 3.
 
 ### Fighting creatures
 
@@ -71,11 +77,15 @@ Use the lift platforms (press **E** on the lift) or the exterior staircase (east
 | Sell food at stall              | +Money (varies by food type)      |
 | Fridge Level N sell bonus       | ×(1 + 0.3×N) on sell price        |
 | Collect air-dropped food        | No score bonus; sells at base price |
+| Collect food from the Food Multiplier | +50 Score per item; sells at base price |
+| Open the Lucky Prize Box        | +$5–50 (once every 30 s per player) |
 | Buy Speed Boost                 | −100 Money: +2 WalkSpeed, up to 32 |
 | Buy Jump Boost                  | −150 Money: +5 JumpPower, up to 80 |
 | Open a Christmas present        | $20–60 or a Gingerbread / Candy Cane (one per player every 10 min) |
 | Finish a quest step             | Money + Score (set per step in `Config.QUEST_REWARDS`) |
 | Find one of Pip's letters       | +$15, +25 Score (first time only) |
+| Hear a Christmas Mystery clue   | +$20, +25 Score (first time only) |
+| Solve the Christmas Mystery     | +$500, +500 Score and a Gingerbread (once) |
 | Open the Sky Castle carpet chest | +$50 and a Flying Carpet (once every 30 s per player) |
 | Defeat a wolf / bear / occultist | +$10 / $20 / $35 and +5 / 10 / 15 Score, for everyone who hit it in the last 10 s |
 | Defeat a knight / ghost / bat   | +$40 / $25 / $5 and +20 / 10 / 3 Score, for everyone who hit it in the last 10 s |
@@ -84,17 +94,22 @@ You can carry at most 25 food items. The shop won't charge you once you're at th
 
 ## Development Setup
 
-**Prerequisites:** [Rojo 7.x](https://rojo.space) and Roblox Studio with the Rojo plugin.
+**Prerequisites:** Roblox Studio with the [Rojo](https://rojo.space) plugin, and Rojo 7.x. On Windows the repo root has `rojo.exe` (7.6.1, as in `aftman.toml`); CI builds with 7.4.4.
 
 ```bash
-# Start live-sync dev server
-rojo serve
-
-# Build a .rbxl place file
-rojo build default.project.json -o game.rbxl
+./rojo.exe serve default.project.json               # live-sync into Studio
+./rojo.exe build default.project.json -o game.rbxl  # build a place file
 ```
 
-Then open the Rojo plugin in Studio and click **Connect**, then press **Play**.
+In Studio, open the Rojo plugin, click **Connect**, then press **Play**.
+
+Before opening a pull request, run what CI runs (LuaJIT with busted, Selene 0.27.1, StyLua 0.20.0):
+
+```bash
+busted                # tests, on a mock of the Roblox API (tests/mock/RobloxMock.lua)
+selene src/           # lint; run `selene generate-roblox-std` once first
+stylua --check src/   # format check (tabs); drop --check to fix
+```
 
 ## Project Structure
 
@@ -106,12 +121,12 @@ src/
 │       ├── Config.lua              all constants & food type definitions
 │       ├── GameSystems.lua         leaderboard, money, DataStore persistence
 │       ├── LanguageSystem.lua      the ⚙ language buttons (SetLanguage): validates, debounces, hands to GameSystems
-│       ├── RestaurantBuilder.lua   hotel construction (floors, lifts, doors, exterior staircase)
+│       ├── RestaurantBuilder.lua   hotel construction (floors, lifts, doors, staircases, parkour)
 │       ├── FoodSystem.lua          food spawning & E-key pickup
 │       ├── EnemyAI.lua             creature kinds: sight, search, telegraphed attacks, fliers, ghost theft, rewards
-│       ├── BaseBuilder.lua         safe base, fridges, shop, sell stand
+│       ├── BaseBuilder.lua         safe base: fridges, shop, sell stand, Food Multiplier, Prize Box
 │       ├── DayNight.lua            day/night cycle & lighting
-│       ├── BatCombat.lua           server-validated bat PvP weapon
+│       ├── BatCombat.lua           server-validated bat: creatures, guards, castle crates, players (PvP on)
 │       ├── FoodInventory.lua       food give & drop between players
 │       ├── RefrigeratorSystem.lua  fridge levelling & sell-value bonus
 │       ├── FlyingCarpet.lua        night carpet spawn + server flight validation
@@ -122,6 +137,8 @@ src/
 │       ├── AmbientCreatures.lua    cosmetic dogs & cats
 │       ├── WorldPopulation.lua     places imported buildings, spawns outdoor enemies
 │       ├── ChristmasDecor.lua      seasonal tree, presents, snowmen, lights (Config.SEASONAL_THEME)
+│       ├── ChristmasMystery.lua    the Christmas Mystery: messenger animals, clues, the Mystery Present
+│       ├── MysteryModels.lua       builds the mystery's animals, present and sign
 │       ├── QuestSystem.lua         Castle Keeper quest chain + Pip's hidden letters
 │       ├── LiftUtil.lua            multi-stop glass elevator builder
 │       ├── NpcUtil.lua             NPC helpers: fair damage, safe spots, line of sight, paths
@@ -132,7 +149,10 @@ src/
 │   ├── CreatureFX.client.lua       creature wind-up "!", strike flash, hit sparks, a ghost's stolen 🍕 (local only)
 │   ├── FlyingCarpetClient.client.lua  carpet flight input (WASD + Space/Shift)
 │   ├── FridgeClient.client.lua     per-player fridge display, give/drop keys
+│   ├── BaseEffects.client.lua      the Food Multiplier's pulsing status light (local only)
 │   ├── Hud.client.lua              heads-up display + notification toasts
+│   ├── HealthBar.client.lua        your own health bar at the bottom of the screen
+│   ├── EventState.lua              hands the latest server update to every client script that listens
 │   ├── BatClient / WeaponClient    bat swing & gun input
 │   ├── AirplaneClient.client.lua   animates the fly-by airplane
 │   ├── AmbientBirds.client.lua     cosmetic birds
@@ -143,6 +163,8 @@ src/
 │   ├── MusicPlayer.lua             the playlist: shuffled rounds, fades, skips a track that won't load
 │   ├── QuestUI.client.lua          quest tracker, Keeper dialogue, quest-complete banner
 │   ├── LetterUI.client.lua         Pip's letter popup, letters list (L key)
+│   ├── MysteryPage.lua             the 🎄 Mystery tab: countdown, suspects board, clues found
+│   ├── MysteryClient.client.lua    the mystery's local effects: animals' bob, Pip's finale, fireworks, gold star
 │   ├── Localizer.client.lua        shows prompts, signs, tool names and NPC tags in the player's language
 │   ├── RobloxLanguage.lua          follows the language picked in Roblox's own menu
 │   └── SettingsUI.client.lua       ⚙ Settings button: English / Русский, Music On / Off
@@ -152,23 +174,36 @@ src/
     ├── Locale.lua                  translation helper: language choice, templates, plurals, story overlay
     ├── LocaleStamp.lua             stamps prompts, signs, tools and NPC tags with keys each client renders
     ├── MusicTracks.lua             the Christmas playlist (Roblox-licensed APM tracks) and its volume
+    ├── MysteryRules.lua            the mystery's rules for server and client: sleeps left, next clue, suspects
     ├── StringsEn.lua               every UI string in English
     ├── StringsRu.lua               the same strings in Russian (same keys, same order)
     ├── StoryContent.lua            all story text and block-art pictures — edit to change the story
     └── StoryContentRu.lua          the story's Russian text (same ids, text fields only)
 
+src/world/                  → Workspace: imported buildings and models (WorldPopulation places them)
 src/assets/CreatureSkins/   → ServerStorage.CreatureSkins: one <kind>.rbxmx skin model per creature kind
 src/materials/              → MaterialService: MaterialVariant textures that fill Config.SURFACES slots
+tests/                      busted specs (spec/) and the Roblox mock they run on (mock/RobloxMock.lua)
 ```
+
+## Releases
+
+Every merge to `main` is a release, and about a minute later anyone can play it:
+
+1. The [Publish to Roblox](.github/workflows/publish.yml) workflow builds the place with Rojo and publishes it through the Open Cloud API.
+2. New servers run the new version straight away, so join a new server to play it. Servers already running keep the version they started with until they close; restarting the servers from Creator Hub moves everyone over at once.
+3. The workflow records the release on GitHub: a [release](https://github.com/Alexey-Stp/roblox-food-thief/releases) tagged `v<N>`, where N is the Roblox place version, listing the pull requests merged since the previous one, and a deployment to the `roblox` environment (**Deployments** on the repo page).
+
+Publishes run one at a time, in merge order, so an older build can't land after a newer one; if several merges arrive while one publishes, only the newest of them publishes next, since it contains the others. Nothing reaches players without a merge: pull requests and pushes to other branches only run the checks. To roll back, revert the pull request on GitHub and merge the revert, which releases the old code as a new version. A publish can also be started by hand (Actions → Publish to Roblox → **Run workflow**), and it makes a release too.
 
 ## CI/CD
 
 | Trigger           | Action                                          |
 |-------------------|-------------------------------------------------|
-| Push to `main`    | Build & publish to Roblox via Open Cloud API    |
-| Open / update PR  | Rojo build check + Selene lint + StyLua format + busted tests |
+| Merge to `main`, or **Run workflow** | Build, publish to Roblox through the Open Cloud API, create the GitHub release and deployment |
+| Pull request to `main`, push to any other branch | Rojo build check + Selene lint + StyLua format + busted tests |
 
-Required GitHub secrets for the publish pipeline:
+Required GitHub secrets for the publish pipeline (repository secrets; the `roblox` environment needs none of its own):
 
 | Secret                | Description                                    |
 |-----------------------|------------------------------------------------|
@@ -263,4 +298,4 @@ Your clues are saved, so you can come back over several days. Story text lives i
 
 ## License
 
-MIT
+The code is under the [MIT License](LICENSE). Models imported into `src/world` and `src/assets`, and the Roblox assets the game loads by id (images, music), keep their creators' terms.

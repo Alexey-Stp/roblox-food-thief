@@ -1,9 +1,22 @@
 name: Publish to Roblox
 
+# Every merge to main is a release: the place is published to Roblox, where
+# new servers run it at once, and recorded on GitHub as a release tagged
+# v<place version> and a deployment to the "roblox" environment.
+
 on:
   push:
     branches: [main]
   workflow_dispatch:   # also allow manual trigger from the GitHub Actions UI
+
+# One publish at a time, in merge order: a newer merge waits for the running
+# publish instead of racing it, so an older build can never land last.
+concurrency:
+  group: publish-roblox
+  cancel-in-progress: false
+
+permissions:
+  contents: write   # create the release and its tag
 
 env:
   FORCE_JAVASCRIPT_ACTIONS_TO_NODE24: true
@@ -11,6 +24,7 @@ env:
 jobs:
   publish:
     runs-on: ubuntu-latest
+    environment: roblox   # each publish is listed under Deployments
 
     steps:
       - name: Checkout repository
@@ -44,6 +58,7 @@ jobs:
       #   ROBLOX_PLACE_ID      — Place ID from the game URL on Roblox.com
       # -----------------------------------------------------------------------
       - name: Publish to Roblox
+        id: publish
         run: |
           HTTP_CODE=$(curl --silent --output response.json --write-out "%{http_code}" \
             -X POST \
@@ -63,3 +78,24 @@ jobs:
 
           VERSION=$(cat response.json | grep -o '"versionNumber":[0-9]*' | grep -o '[0-9]*')
           echo "Published successfully — place version: $VERSION"
+          echo "version=$VERSION" >> "$GITHUB_OUTPUT"
+
+      # -----------------------------------------------------------------------
+      # Record the release on GitHub: tag v<place version> on this commit, with
+      # the pull requests merged since the previous release as its notes
+      # -----------------------------------------------------------------------
+      - name: Create GitHub release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          VERSION: ${{ steps.publish.outputs.version }}
+        run: |
+          if [ -z "$VERSION" ]; then
+            echo "The game is live, but Roblox sent no version number, so no release was created"
+            exit 1
+          fi
+          gh release create "v$VERSION" \
+            --target "$GITHUB_SHA" \
+            --title "Version $VERSION" \
+            --notes "Live on Roblox as place version $VERSION: join a new server to play it." \
+            --generate-notes
