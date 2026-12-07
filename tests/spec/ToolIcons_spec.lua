@@ -33,6 +33,11 @@ end
 local function picturesEveryTool(source)
     return countPlain(source, ".TextureId =") >= countPlain(source, 'Instance.new("Tool")')
 end
+-- sideTexture is optional; when present it must be a picture of its own
+local function sidePictureOk(ft)
+    local side = ft.sideTexture
+    return side == nil or (side:match(ICON) ~= nil and side ~= ft.texture)
+end
 local GEAR = { "Bat", "Pistol", "Rifle", "Carpet" }
 
 describe("Tool icons", function()
@@ -40,8 +45,16 @@ describe("Tool icons", function()
         for _, ft in ipairs(loadConfig().FOOD_TYPES) do
             assert.is_string(ft.texture, ft.name)
             assert.is_truthy(ft.texture:match(ICON), ft.name .. ": " .. ft.texture)
-            assert.is_nil(ft.sideTexture, ft.name .. " squashes its picture onto a side face")
+            assert.is_true(sidePictureOk(ft), ft.name .. " squashes its picture onto a side face")
         end
+    end)
+
+    it("a food may have a side picture of its own, but not its icon squashed onto the sides", function()
+        local icon = "rbxassetid://1"
+        assert.is_true(sidePictureOk({ texture = icon }))
+        assert.is_true(sidePictureOk({ texture = icon, sideTexture = "rbxassetid://2" }))
+        assert.is_false(sidePictureOk({ texture = icon, sideTexture = icon }))
+        assert.is_false(sidePictureOk({ texture = icon, sideTexture = "not an id" }))
     end)
 
     it("the bat, guns and carpet have pictures", function()
@@ -77,6 +90,18 @@ describe("Tool icons", function()
         local ToolUtil = loadToolUtil()
         for _, ft in ipairs(Config.FOOD_TYPES) do
             assert.equals(ft.texture, ToolUtil.makeFoodTool(ft).TextureId, ft.name)
+        end
+    end)
+
+    -- A slot with a picture hides the tool's name, so hovering shows the
+    -- ToolTip instead, in the reader's language (TipKey)
+    it("a food tool names its food when hovered", function()
+        local Config = loadConfig()
+        local ToolUtil = loadToolUtil()
+        for _, ft in ipairs(Config.FOOD_TYPES) do
+            local tool = ToolUtil.makeFoodTool(ft)
+            assert.equals("food." .. ft.name, tool:GetAttribute("TipKey"), ft.name)
+            assert.equals(tool.Name, tool.ToolTip, ft.name)
         end
     end)
 

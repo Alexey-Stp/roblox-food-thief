@@ -135,7 +135,8 @@ Config.DAY_LENGTH = 240 -- seconds for a full day/night cycle
 --              decal on the Top face of food in the world. Must be a Roblox
 --              Image asset id (a Decal's id shows nothing); each food needs
 --              its own (ToolIcons_spec)
--- sideTexture: decal shown on Front and Back faces (optional)
+-- sideTexture: decal shown on Front and Back faces (optional): a picture of
+--              its own, never the texture squashed onto a side face
 -- sellPrice  : money awarded when player sells this food at the sell stand
 -- giftOnly   : true = never spawns on tables or in air drops (Christmas
 --              presents only). Gift foods stay listed after the season so
