@@ -1,9 +1,23 @@
 name: Publish to Roblox
 
+# Every merge to main is a release: the place is published to Roblox, where
+# new servers run it at once, and recorded on GitHub as a release tagged
+# v<place version> and a deployment to the "roblox" environment.
+
 on:
   push:
     branches: [main]
   workflow_dispatch:   # also allow manual trigger from the GitHub Actions UI
+
+# One publish at a time: a newer run waits for the running one instead of
+# overlapping it. This does not guarantee commit order, so the "Skip if main
+# has moved on" step below keeps an older commit from uploading last.
+concurrency:
+  group: publish-roblox
+  cancel-in-progress: false
+
+permissions:
+  contents: write   # create the release and its tag
 
 env:
   FORCE_JAVASCRIPT_ACTIONS_TO_NODE24: true
@@ -11,6 +25,7 @@ env:
 jobs:
   publish:
     runs-on: ubuntu-latest
+    environment: roblox   # each publish is listed under Deployments
 
     steps:
       - name: Checkout repository
@@ -37,6 +52,27 @@ jobs:
         run: rojo build default.project.json -o game.rbxl
 
       # -----------------------------------------------------------------------
+      # Skip the upload when this commit is older than main's head: main has
+      # moved on, and the run for the newer commit publishes it. "behind" means
+      # this commit is an ancestor of main; a manual run on another branch
+      # compares as "ahead" or "diverged" and still publishes.
+      # -----------------------------------------------------------------------
+      - name: Skip if main has moved on
+        id: fresh
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: |
+          STATUS=$(gh api "repos/$GH_REPO/compare/main...$GITHUB_SHA" --jq .status)
+          echo "This commit compared with main: $STATUS"
+          if [ "$STATUS" = "behind" ]; then
+            echo "main has a newer commit, so this run publishes nothing"
+            echo "stale=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "stale=false" >> "$GITHUB_OUTPUT"
+          fi
+
+      # -----------------------------------------------------------------------
       # Publish to Roblox via Open Cloud API
       # Required secrets (Settings → Secrets → Actions):
       #   ROBLOX_API_KEY       — API key with "Universe Place Management: write"
@@ -44,6 +80,8 @@ jobs:
       #   ROBLOX_PLACE_ID      — Place ID from the game URL on Roblox.com
       # -----------------------------------------------------------------------
       - name: Publish to Roblox
+        id: publish
+        if: steps.fresh.outputs.stale != 'true'
         run: |
           HTTP_CODE=$(curl --silent --output response.json --write-out "%{http_code}" \
             -X POST \
@@ -63,3 +101,25 @@ jobs:
 
           VERSION=$(cat response.json | grep -o '"versionNumber":[0-9]*' | grep -o '[0-9]*')
           echo "Published successfully — place version: $VERSION"
+          echo "version=$VERSION" >> "$GITHUB_OUTPUT"
+
+      # -----------------------------------------------------------------------
+      # Record the release on GitHub: tag v<place version> on this commit, with
+      # the pull requests merged since the previous release as its notes
+      # -----------------------------------------------------------------------
+      - name: Create GitHub release
+        if: steps.fresh.outputs.stale != 'true'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          VERSION: ${{ steps.publish.outputs.version }}
+        run: |
+          if [ -z "$VERSION" ]; then
+            echo "The game is live, but Roblox sent no version number, so no release was created"
+            exit 1
+          fi
+          gh release create "v$VERSION" \
+            --target "$GITHUB_SHA" \
+            --title "Version $VERSION" \
+            --notes "Live on Roblox as place version $VERSION: join a new server to play it." \
+            --generate-notes
